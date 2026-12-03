@@ -2,6 +2,8 @@
 
 [Back to the download and quick start](../README.md)
 
+For the investigation history, matched hardware audit results, and runnable AEON checks, see the [research handoff](research-record.md).
+
 ## Supported hardware path
 
 The Windows executable uses AMD ADL over direct HDMI to reach the MStar ISP bridge. It uses fixed ADL indices `adapter=0` and `display=4`, as tested on one unit. An AMD GPU by itself does not establish compatibility. The monitor EDID, Flash parameters, [original backup SHA-256](#image-hashes), and live sectors must also match. The [original read-only reader source](https://github.com/ruhui12621-hub/testssss/blob/38013a86efa8b2fb658ba50eeb646c061cc6d772/src/MstarReader/ADLMstarFullFirmwareReader.cpp) shows how the verified full backup was obtained. Back up the target monitor itself before attempting a firmware write.

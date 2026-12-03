@@ -48,4 +48,4 @@ These are **panel gain values from the simulator**, not measured brightness. “
 
 **What was verified on hardware.** One monitor was flashed, restarted, and worked at HDMI 240 Hz in 10-bit HDR. Its Flash was read back in a separate session. Physical brightness after 40 minutes, a cold boot after disconnecting power, and long-term OLED wear remain unverified.
 
-[Technical notes](docs/technical.md) cover the exact firmware image, the instruction patch, how the app checks before and after writing, and the limits of the tests.
+[Technical notes](docs/technical.md) explain the exact firmware image, instruction patch, and Flash checks. The [research handoff](docs/research-record.md) preserves the evidence, findings that did not pan out, and steps to reproduce the offline tests.

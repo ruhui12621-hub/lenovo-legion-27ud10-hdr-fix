@@ -1,0 +1,444 @@
+{
+  "format_version": 1,
+  "scope": "Curated simulation and single-unit hardware results. No firmware dump, device-specific EDID, or raw session logs.",
+  "release": {
+    "tag": "v0.1.0",
+    "source_commit": "f7fe9a258559c56581ee0fe7efa8f9375393b663",
+    "windows_x64_exe_sha256": "a8452e19602f4bc3c53ae659e42f2c51108395fba68178610a40e88f57a440a9"
+  },
+  "images": {
+    "size_bytes": 8388608,
+    "original_sha256": "aa4284d0e4117760b77be1b2447a08244858262a7c9475f52fe966c3dab3fafc",
+    "candidate_sha256": "1c18c9a00f2d1a3386bd41a1b46f1622ed48a5df7d299559647c4a819423df46",
+    "flash_patch_windows": [
+      {
+        "purpose": "main CRC32",
+        "offset": "0x010014",
+        "old": "c93bdce6",
+        "new": "462c3a0c",
+        "sector": "0x010000",
+        "contains_zero_to_one_bits": true,
+        "modified_bytes": 4
+      },
+      {
+        "purpose": "same-length DEFLATE rewrite",
+        "offset": "0x145983",
+        "old": "2d473c7f3138b2e388b154b4f6e6624d57968acf1fe6",
+        "new": "ad9ed493c1cdcd71c4582a5a7b73b1a62b4b055e2ee4",
+        "sector": "0x145000",
+        "contains_zero_to_one_bits": true,
+        "modified_bytes": 22
+      },
+      {
+        "purpose": "package CRC32",
+        "offset": "0x1d0c40",
+        "old": "81670874",
+        "new": "28fcfdb3",
+        "sector": "0x1d0000",
+        "contains_zero_to_one_bits": true,
+        "modified_bytes": 4
+      }
+    ]
+  },
+  "emulator_upstream": {
+    "repository": "niklas389/dough_es07d03_firmware",
+    "commit": "a809b6c63982c8419deeb0a2c2afc6dc1f65b622",
+    "directory": "tools/aeon",
+    "upstream_sha256": {
+      "aeonemu.py": "f290d25d70a1ac0768a691bb967fef3f25331b086871d30625e88b830d938c2b",
+      "aeondis.py": "f9e61ff4a1a8b1780169d4f79877f85c75b90b88a62495c6e210ec57c655b689",
+      "isa_r2.json": "c17c65c5bab78a0ac9d1547be96117429fa3e9387754b70a4ec97ea055b154b9"
+    }
+  },
+  "runtime_simulation": {
+    "timed_callbacks": [
+      {
+        "image": "reference",
+        "preset": "HDR Photo",
+        "seconds": 2701,
+        "dimming_writes": 111,
+        "first": [
+          2401,
+          1019
+        ],
+        "last": [
+          2511,
+          578
+        ]
+      },
+      {
+        "image": "reference",
+        "preset": "TB400",
+        "seconds": 2701,
+        "dimming_writes": 111,
+        "first": [
+          2401,
+          1019
+        ],
+        "last": [
+          2511,
+          578
+        ]
+      },
+      {
+        "image": "candidate",
+        "preset": "HDR Photo",
+        "seconds": 2701,
+        "dimming_writes": 0,
+        "first": null,
+        "last": null
+      },
+      {
+        "image": "candidate",
+        "preset": "TB400",
+        "seconds": 2701,
+        "dimming_writes": 0,
+        "first": null,
+        "last": null
+      }
+    ],
+    "normal_gain_and_profiles": "pass",
+    "same_preset_reset": "pass",
+    "oled_maintenance_fixtures": "pass",
+    "full_board_boot_emulated": false
+  },
+  "loader_simulation": {
+    "scope": "Normal single-image SPI boot from AEON code, with modeled clocks, DDR, BDMA and serial log.",
+    "cases_with_firmware_inflater": {
+      "reference": {
+        "input_sha256": "aa4284d0e4117760b77be1b2447a08244858262a7c9475f52fe966c3dab3fafc",
+        "entry": "0x257b",
+        "trailer_bytes": "db6b",
+        "crc32_fields_main_and_package": [
+          "0xe6dc3bc9",
+          "0x81670874"
+        ],
+        "expected_output_bytes": 2054576,
+        "observed_output_bytes": 2054576,
+        "full_runtime_verified": true,
+        "handoff": "0x200100",
+        "firmware_instructions": 52001612
+      },
+      "candidate": {
+        "input_sha256": "1c18c9a00f2d1a3386bd41a1b46f1622ed48a5df7d299559647c4a819423df46",
+        "entry": "0x257b",
+        "trailer_bytes": "db6b",
+        "crc32_fields_main_and_package": [
+          "0x0c3a2c46",
+          "0x28fcfdb3"
+        ],
+        "expected_output_bytes": 2054576,
+        "observed_output_bytes": 2054576,
+        "full_runtime_verified": true,
+        "handoff": "0x200100",
+        "firmware_instructions": 52001594
+      },
+      "candidate_changed_trailer": {
+        "input_sha256": "790b9b6b4302aac2021dbfbe2eda7287c2d3d83d15c0ad74d9dd5179112eea36",
+        "entry": "0x257b",
+        "trailer_bytes": "0000",
+        "crc32_fields_main_and_package": [
+          "0xa0ec12f6",
+          "0x0e967436"
+        ],
+        "expected_output_bytes": 2054576,
+        "observed_output_bytes": 2054576,
+        "full_runtime_verified": true,
+        "handoff": "0x200100",
+        "firmware_instructions": 52001594
+      },
+      "candidate_deliberately_short_output": {
+        "input_sha256": "9731c21391c018cf4199b2a89c2cfb8bc359230695200516580297fb26610ba2",
+        "entry": "0x100",
+        "trailer_bytes": "db6b",
+        "crc32_fields_main_and_package": [
+          "0x6ba07d6c",
+          "0x9be710c4"
+        ],
+        "expected_output_bytes": 4096,
+        "observed_output_bytes": 4096,
+        "full_runtime_verified": false,
+        "handoff": "0x200100",
+        "firmware_instructions": 882203
+      }
+    },
+    "loader_flash_offsets": {
+      "decoded_length_reads": "0x8b94 through 0x8baf",
+      "raw_inflater_wrapper_call": "0x8bc8",
+      "ap_handoff": "0x88a3"
+    },
+    "original_footer_offsets": [
+      "0x1a0c1c through 0x1a0c1f",
+      "0x1a0c20 through 0x1a0c21"
+    ],
+    "candidate_ap_entry_with_host_inflate": "0x396fd0"
+  },
+  "flash_interruption_simulation": {
+    "scope": "4 KiB sector erase and first 256-byte page snapshots, known CRC32 fields only",
+    "orders": [
+      [
+        {
+          "sector": "0x010000",
+          "after_erasing": "Main image CRC32 disagrees.",
+          "after_one_page": "Main image CRC32 disagrees.",
+          "after_sector_complete": "Main image CRC32 disagrees."
+        },
+        {
+          "sector": "0x145000",
+          "after_erasing": "Main image CRC32 disagrees.",
+          "after_one_page": "Main image CRC32 disagrees.",
+          "after_sector_complete": "Package CRC32 disagrees."
+        },
+        {
+          "sector": "0x1d0000",
+          "after_erasing": "Package CRC32 disagrees.",
+          "after_one_page": "Package CRC32 disagrees.",
+          "after_sector_complete": "known CRC32 fields pass"
+        }
+      ],
+      [
+        {
+          "sector": "0x010000",
+          "after_erasing": "Main image CRC32 disagrees.",
+          "after_one_page": "Main image CRC32 disagrees.",
+          "after_sector_complete": "Main image CRC32 disagrees."
+        },
+        {
+          "sector": "0x1d0000",
+          "after_erasing": "Main image CRC32 disagrees.",
+          "after_one_page": "Main image CRC32 disagrees.",
+          "after_sector_complete": "Main image CRC32 disagrees."
+        },
+        {
+          "sector": "0x145000",
+          "after_erasing": "Main image CRC32 disagrees.",
+          "after_one_page": "Main image CRC32 disagrees.",
+          "after_sector_complete": "known CRC32 fields pass"
+        }
+      ],
+      [
+        {
+          "sector": "0x145000",
+          "after_erasing": "Main image CRC32 disagrees.",
+          "after_one_page": "Main image CRC32 disagrees.",
+          "after_sector_complete": "Main image CRC32 disagrees."
+        },
+        {
+          "sector": "0x010000",
+          "after_erasing": "Main image CRC32 disagrees.",
+          "after_one_page": "Package CRC32 disagrees.",
+          "after_sector_complete": "Package CRC32 disagrees."
+        },
+        {
+          "sector": "0x1d0000",
+          "after_erasing": "Package CRC32 disagrees.",
+          "after_one_page": "Package CRC32 disagrees.",
+          "after_sector_complete": "known CRC32 fields pass"
+        }
+      ],
+      [
+        {
+          "sector": "0x145000",
+          "after_erasing": "Main image CRC32 disagrees.",
+          "after_one_page": "Main image CRC32 disagrees.",
+          "after_sector_complete": "Main image CRC32 disagrees."
+        },
+        {
+          "sector": "0x1d0000",
+          "after_erasing": "Main image CRC32 disagrees.",
+          "after_one_page": "Main image CRC32 disagrees.",
+          "after_sector_complete": "Main image CRC32 disagrees."
+        },
+        {
+          "sector": "0x010000",
+          "after_erasing": "Main image CRC32 disagrees.",
+          "after_one_page": "Package CRC32 disagrees.",
+          "after_sector_complete": "known CRC32 fields pass"
+        }
+      ],
+      [
+        {
+          "sector": "0x1d0000",
+          "after_erasing": "Package CRC32 disagrees.",
+          "after_one_page": "Package CRC32 disagrees.",
+          "after_sector_complete": "Package CRC32 disagrees."
+        },
+        {
+          "sector": "0x010000",
+          "after_erasing": "Main image CRC32 disagrees.",
+          "after_one_page": "Main image CRC32 disagrees.",
+          "after_sector_complete": "Main image CRC32 disagrees."
+        },
+        {
+          "sector": "0x145000",
+          "after_erasing": "Main image CRC32 disagrees.",
+          "after_one_page": "Main image CRC32 disagrees.",
+          "after_sector_complete": "known CRC32 fields pass"
+        }
+      ],
+      [
+        {
+          "sector": "0x1d0000",
+          "after_erasing": "Package CRC32 disagrees.",
+          "after_one_page": "Package CRC32 disagrees.",
+          "after_sector_complete": "Package CRC32 disagrees."
+        },
+        {
+          "sector": "0x145000",
+          "after_erasing": "Main image CRC32 disagrees.",
+          "after_one_page": "Main image CRC32 disagrees.",
+          "after_sector_complete": "Main image CRC32 disagrees."
+        },
+        {
+          "sector": "0x010000",
+          "after_erasing": "Main image CRC32 disagrees.",
+          "after_one_page": "Package CRC32 disagrees.",
+          "after_sector_complete": "known CRC32 fields pass"
+        }
+      ]
+    ],
+    "hardware_recovery_tested": false
+  },
+  "hardware": {
+    "unit_count": 1,
+    "monitor": "Lenovo Legion Pro 27UD-10",
+    "edid_model_code": "LEN68CE",
+    "transport": "Windows AMD ADL, direct HDMI",
+    "adapter_index": 0,
+    "display_index": 4,
+    "jedec_id": "c22017",
+    "read_only_registers": {
+      "0x5": [
+        0,
+        0
+      ],
+      "0x2b": [
+        0,
+        0
+      ],
+      "0x15": [
+        0,
+        0
+      ]
+    },
+    "sfdp_erase_size_bytes": 4096,
+    "sfdp_erase_opcode": "0x20",
+    "verified_payload_bytes": 128,
+    "rejected_long_probe_payload_bytes": 256,
+    "preflight_result": "read_only_checks_passed",
+    "write_result": "repair_written_and_verified",
+    "written_sector_order": [
+      "0x145000",
+      "0x1d0000",
+      "0x010000"
+    ],
+    "page_readbacks_verified": 48,
+    "independent_followup_result": "already_repaired",
+    "after_reset_edid_matches_before": true,
+    "after_write_link_observation": {
+      "output": "HDMI",
+      "refresh_hz": 240,
+      "color_mode": "HDR",
+      "bits_per_channel": 10,
+      "ddcci_responded": true
+    },
+    "read_passes_per_audited_sector_before_and_after": 2,
+    "audited_sectors": [
+      {
+        "flash_offset": "0x00f000",
+        "size_bytes": 4096,
+        "before_sha256": "1670e0567b768e6e03345b8a401dc08691b713912a4145e401c5856fe1935731",
+        "after_sha256": "1670e0567b768e6e03345b8a401dc08691b713912a4145e401c5856fe1935731",
+        "after_matches_candidate": true,
+        "after_matches_original": true
+      },
+      {
+        "flash_offset": "0x010000",
+        "size_bytes": 4096,
+        "before_sha256": "6b496b0630f08c42e5aad3b839429fd84c2b6538cf2d8d815de5a90aee01fc49",
+        "after_sha256": "785967976992a6ea3a42374a03c36ae75f9e163bef2b74fefb130ad36f55b0e7",
+        "after_matches_candidate": true,
+        "after_matches_original": false
+      },
+      {
+        "flash_offset": "0x011000",
+        "size_bytes": 4096,
+        "before_sha256": "27191e2e17a554b53ed1aa9dc03b0714e3444fc0a649811ed78e6d00851336d2",
+        "after_sha256": "27191e2e17a554b53ed1aa9dc03b0714e3444fc0a649811ed78e6d00851336d2",
+        "after_matches_candidate": true,
+        "after_matches_original": true
+      },
+      {
+        "flash_offset": "0x144000",
+        "size_bytes": 4096,
+        "before_sha256": "88519869f6e7963b77f3b147eed9ec728642a854f04773034c94d633d53a4902",
+        "after_sha256": "88519869f6e7963b77f3b147eed9ec728642a854f04773034c94d633d53a4902",
+        "after_matches_candidate": true,
+        "after_matches_original": true
+      },
+      {
+        "flash_offset": "0x145000",
+        "size_bytes": 4096,
+        "before_sha256": "7ebdc83f2103c18ec8351a308980abdca51e2b7e467053ba39445e3ce6e96f94",
+        "after_sha256": "f477cdfd5f9da86b224cdace2ae2c98ca334e5f7822d0fad63e979f993c4a991",
+        "after_matches_candidate": true,
+        "after_matches_original": false
+      },
+      {
+        "flash_offset": "0x146000",
+        "size_bytes": 4096,
+        "before_sha256": "50c401ed8a5b9a800aaf66410b90ed42596815e2c50f06979e152ae3b562bea4",
+        "after_sha256": "50c401ed8a5b9a800aaf66410b90ed42596815e2c50f06979e152ae3b562bea4",
+        "after_matches_candidate": true,
+        "after_matches_original": true
+      },
+      {
+        "flash_offset": "0x1a0000",
+        "size_bytes": 4096,
+        "before_sha256": "dbae02eb5abe75d50c3c9d8aacfda7f7ecffc6841b8de7dffd5444a30ed11bc1",
+        "after_sha256": "dbae02eb5abe75d50c3c9d8aacfda7f7ecffc6841b8de7dffd5444a30ed11bc1",
+        "after_matches_candidate": true,
+        "after_matches_original": true
+      },
+      {
+        "flash_offset": "0x1cf000",
+        "size_bytes": 4096,
+        "before_sha256": "900ea7c381b0bfa527f37fdc79e0c80452f23b71b282d8feb80aeecc9f0e9e5d",
+        "after_sha256": "900ea7c381b0bfa527f37fdc79e0c80452f23b71b282d8feb80aeecc9f0e9e5d",
+        "after_matches_candidate": true,
+        "after_matches_original": true
+      },
+      {
+        "flash_offset": "0x1d0000",
+        "size_bytes": 4096,
+        "before_sha256": "d21524b89db8996a34d8611273c04185572d76e98221f690875f9a219f705a34",
+        "after_sha256": "33a32989022639efad5847c1ce1c26cface45f9de0230924b9ca6fd0c83c95ce",
+        "after_matches_candidate": true,
+        "after_matches_original": false
+      },
+      {
+        "flash_offset": "0x1d1000",
+        "size_bytes": 4096,
+        "before_sha256": "f47a8ec3e9aff2318d896942282ad4fe37d6391c82914f54a5da8a37de1300c6",
+        "after_sha256": "f47a8ec3e9aff2318d896942282ad4fe37d6391c82914f54a5da8a37de1300c6",
+        "after_matches_candidate": true,
+        "after_matches_original": true
+      }
+    ]
+  },
+  "not_established": [
+    "Physical luminance past the trigger time after patching, or long-term OLED behavior.",
+    "A power-disconnected cold boot, or an ISP-independent recovery route on this board.",
+    "Live SERDB access to the timer or gain RAM.",
+    "Flash programming over an NVIDIA or Intel display output."
+  ],
+  "reproduction_check": {
+    "pinned_upstream_emulator_used": true,
+    "same_length_encoder_matches_release": true,
+    "runtime_gain_cases_match_original_report": true,
+    "original_firmware_reset_and_guard_cases": "pass",
+    "flash_interruption_cases_match_original_report": true,
+    "modeled_reset_entry_cases": "pass",
+    "native_inflater_cases": "all four re-run with the published scripts"
+  }
+}
