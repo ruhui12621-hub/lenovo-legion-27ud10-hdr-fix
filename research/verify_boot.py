@@ -9,15 +9,9 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent / 'vendor' / 'aeon')]
 import mst9u6_hdr_repair as repair
-
-try:
-    from aeonemu import CPU, Stop, A
-except ModuleNotFoundError as error:
-    if error.name != 'aeonemu':
-        raise
-    raise SystemExit('Set PYTHONPATH to the pinned AEON tools directory. See docs/research-record.md.') from error
+from aeonemu import CPU, Stop, A
 
 
 STAGE2_SOURCE = 0x87BD

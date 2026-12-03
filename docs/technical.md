@@ -6,7 +6,7 @@ For the investigation history, matched hardware audit results, and runnable AEON
 
 ## Supported hardware path
 
-The Windows executable uses AMD ADL over direct HDMI to reach the MStar ISP bridge. It uses fixed ADL indices `adapter=0` and `display=4`, as tested on one unit. An AMD GPU by itself does not establish compatibility. The monitor EDID, Flash parameters, [original backup SHA-256](#image-hashes), and live sectors must also match. The [original read-only reader source](https://github.com/ruhui12621-hub/testssss/blob/38013a86efa8b2fb658ba50eeb646c061cc6d772/src/MstarReader/ADLMstarFullFirmwareReader.cpp) shows how the verified full backup was obtained. Back up the target monitor itself before attempting a firmware write.
+The Windows executable uses AMD ADL over direct HDMI to reach the MStar ISP bridge. It uses fixed ADL indices `adapter=0` and `display=4`, as tested on one unit. An AMD GPU by itself does not establish compatibility. The monitor EDID, Flash parameters, [original backup SHA-256](#image-hashes), and live sectors must also match. The [backup guide and full read-only reader](backup.md) document how to acquire and verify the source image.
 
 ## Firmware timing
 
@@ -76,4 +76,4 @@ python mst9u6_hdr_repair.py build $backup --candidate .\candidate.bin --audit .\
 python mst9u6_test_flash.py $backup
 ```
 
-[Original MST9U6 analysis](https://github.com/ruhui12621-hub/testssss/blob/38013a86efa8b2fb658ba50eeb646c061cc6d772/MST9U6_firmware_static_analysis_20261202.md) · [Lenovo product information](https://support.lenovo.com/us/en/solutions/pd500819-lenovo-legion-pro-27ud-10-overview) · [MStar DDC ISP implementation](https://github.com/flashrom/flashrom/blob/main/programmers/mstarddc_spi.c) · [AMD ADL documentation](https://gpuopen-librariesandsdks.github.io/adl/group__I2CDDCEDIDAPI.html) · [Macronix serial Flash documentation](https://www.macronix.com/Lists/Datasheet/Attachments/8602/MX25L6436E%2C%203V%2C%2064Mb%2C%20v2.0.pdf)
+[Archived MST9U6 analysis](archive/MST9U6_firmware_static_analysis_20261202.md) · [Lenovo product information](https://support.lenovo.com/us/en/solutions/pd500819-lenovo-legion-pro-27ud-10-overview) · [MStar DDC ISP implementation](https://github.com/flashrom/flashrom/blob/main/programmers/mstarddc_spi.c) · [AMD ADL documentation](https://gpuopen-librariesandsdks.github.io/adl/group__I2CDDCEDIDAPI.html) · [Macronix serial Flash documentation](https://www.macronix.com/Lists/Datasheet/Attachments/8602/MX25L6436E%2C%203V%2C%2064Mb%2C%20v2.0.pdf)

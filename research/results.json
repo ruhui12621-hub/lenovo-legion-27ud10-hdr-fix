@@ -48,7 +48,8 @@
       "aeonemu.py": "f290d25d70a1ac0768a691bb967fef3f25331b086871d30625e88b830d938c2b",
       "aeondis.py": "f9e61ff4a1a8b1780169d4f79877f85c75b90b88a62495c6e210ec57c655b689",
       "isa_r2.json": "c17c65c5bab78a0ac9d1547be96117429fa3e9387754b70a4ec97ea055b154b9"
-    }
+    },
+    "bundled_directory": "research/vendor/aeon"
   },
   "runtime_simulation": {
     "timed_callbacks": [
@@ -100,7 +101,153 @@
     "normal_gain_and_profiles": "pass",
     "same_preset_reset": "pass",
     "oled_maintenance_fixtures": "pass",
-    "full_board_boot_emulated": false
+    "full_board_boot_emulated": false,
+    "panel_gain_trace": {
+      "source": "research/trace_gain_path.py",
+      "scope": "Executed AEON code with modeled I2C hardware in the stable HDR Photo fixture.",
+      "timer_flag_ram": "0x48ad6f",
+      "gain_accumulator_ram": "0x48418a",
+      "panel_device_i2c_address_7bit": "0x30",
+      "panel_gain_register": "0x005e",
+      "gain_conversion": "(internal_gain * 1023 + 127) // 255",
+      "original_first_reduction_second": 2401,
+      "original_final_reduction_second": 2511,
+      "original_first_reduction": {
+        "entries": [
+          {
+            "address": "0x397165",
+            "label": "millisecond tick",
+            "r3": 0,
+            "r4": 3671464
+          },
+          {
+            "address": "0x3814e7",
+            "label": "periodic display handler",
+            "r3": 0,
+            "r4": 4718592
+          },
+          {
+            "address": "0x38190f",
+            "label": "patched call site",
+            "r3": 0,
+            "r4": 2293760
+          },
+          {
+            "address": "0x3851fe",
+            "label": "timed gain ramp",
+            "r3": 0,
+            "r4": 2293760
+          },
+          {
+            "address": "0x341e4a",
+            "label": "8-bit gain wrapper",
+            "r3": 254,
+            "r4": 4718592
+          },
+          {
+            "address": "0x3dd694",
+            "label": "OLEDAdjustBrightness log and gain scaling",
+            "r3": 254,
+            "r4": 254
+          },
+          {
+            "address": "0x38142e",
+            "label": "panel register writer",
+            "r3": 94,
+            "r4": 1019
+          },
+          {
+            "address": "0x3503af",
+            "label": "panel I2C transfer",
+            "r3": 96,
+            "r4": 94
+          }
+        ],
+        "gain_ram_after": 254,
+        "gain_on_bus": 1019,
+        "i2c_frame_hex": "60 00 5e 03 fb"
+      },
+      "original_final_reduction": {
+        "entries": [
+          {
+            "address": "0x397165",
+            "label": "millisecond tick",
+            "r3": 0,
+            "r4": 3671464
+          },
+          {
+            "address": "0x3814e7",
+            "label": "periodic display handler",
+            "r3": 0,
+            "r4": 4718592
+          },
+          {
+            "address": "0x38190f",
+            "label": "patched call site",
+            "r3": 0,
+            "r4": 2293760
+          },
+          {
+            "address": "0x3851fe",
+            "label": "timed gain ramp",
+            "r3": 0,
+            "r4": 2293760
+          },
+          {
+            "address": "0x341e4a",
+            "label": "8-bit gain wrapper",
+            "r3": 144,
+            "r4": 4718592
+          },
+          {
+            "address": "0x3dd694",
+            "label": "OLEDAdjustBrightness log and gain scaling",
+            "r3": 144,
+            "r4": 144
+          },
+          {
+            "address": "0x38142e",
+            "label": "panel register writer",
+            "r3": 94,
+            "r4": 578
+          },
+          {
+            "address": "0x3503af",
+            "label": "panel I2C transfer",
+            "r3": 96,
+            "r4": 94
+          }
+        ],
+        "gain_ram_after": 144,
+        "gain_on_bus": 578,
+        "i2c_frame_hex": "60 00 5e 02 42"
+      },
+      "patched_at_first_threshold": {
+        "entries": [
+          {
+            "address": "0x397165",
+            "label": "millisecond tick",
+            "r3": 0,
+            "r4": 3671464
+          },
+          {
+            "address": "0x3814e7",
+            "label": "periodic display handler",
+            "r3": 0,
+            "r4": 4718592
+          },
+          {
+            "address": "0x38190f",
+            "label": "patched call site",
+            "r3": 0,
+            "r4": 2293760
+          }
+        ],
+        "gain_ram_after": 255,
+        "gain_on_bus": null,
+        "i2c_frame_hex": ""
+      }
+    }
   },
   "loader_simulation": {
     "scope": "Normal single-image SPI boot from AEON code, with modeled clocks, DDR, BDMA and serial log.",

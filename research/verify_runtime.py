@@ -6,7 +6,8 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+RESEARCH = Path(__file__).resolve().parent
+sys.path[:0] = [str(RESEARCH.parent), str(RESEARCH / 'vendor' / 'aeon')]
 import mst9u6_hdr_repair as repair
 
 
@@ -110,12 +111,7 @@ def main():
     original = repair.load_reference(args.reference)
     candidate = args.candidate.read_bytes()
     repair.require(candidate == repair.build(original), 'Candidate differs from the audited build.')
-    try:
-        emulation = verify_callbacks(original, candidate)
-    except ModuleNotFoundError as error:
-        if error.name not in ('aeonemu', 'aeondis'):
-            raise
-        parser.error('Set PYTHONPATH to the pinned AEON tools directory. See docs/research-record.md.')
+    emulation = verify_callbacks(original, candidate)
     report = {'reference_sha256': repair.BASE_SHA, 'candidate_sha256': repair.sha(candidate),
               'emulation': emulation,
               'flash_interruption_model': verify_interrupted_updates(original, candidate)}

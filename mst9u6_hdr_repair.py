@@ -1,7 +1,7 @@
 """Build an offline candidate and audit the matching live Flash sectors.
 
 Target: Lenovo Legion Pro 27UD-10, the exact firmware identified by BASE_SHA.
-The live path uses the read transactions from testssss ADLMstarFullFirmwareReader.
+The live path uses the read transactions documented in tools/ADLMstarFullFirmwareReader.cpp.
 It has no erase/program/Flash status-write commands.
 """
 

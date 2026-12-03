@@ -6,7 +6,7 @@
 
 This investigation concerns one 8 MiB SPI Flash image from a Lenovo Legion Pro 27UD-10. The symptom was a visible loss of HDR brightness after approximately 30–40 minutes. The original observation was timing by eye, without a panel luminance trace. Firmware execution in an AEON simulator established a specific dimming path that starts at 40:01 in stable HDR. A 30-byte Flash patch disables that call. It was applied to one monitor, then confirmed in a second ISP session. No long-duration photometric result or power-disconnected cold boot was recorded.
 
-Read the [older acquisition and static-analysis notes](https://github.com/ruhui12621-hub/testssss/blob/38013a86efa8b2fb658ba50eeb646c061cc6d772/MST9U6_firmware_static_analysis_20261202.md) for the backup and early hypotheses. Use this handoff for the later timer mapping, loader tests, and completed write. The [machine-readable results](../research/results.json) record the image hashes, simulated checkpoints, both hardware audits, and the Release binary hash. The public record contains selected technical results and omits the full Flash dump, raw EDID, device logs, and local paths.
+The [backup guide](backup.md), [archived acquisition notes](archive/KNOWN_STATUS.md), and [archived static analysis](archive/MST9U6_firmware_static_analysis_20261202.md) cover the original dump and early hypotheses. Use this handoff for the later timer mapping, loader tests, and completed write. The [machine-readable results](../research/results.json) record the image hashes, simulated checkpoints, both hardware audits, and the Release binary hash. The public record contains selected technical results and omits the full Flash dump, raw EDID, device logs, and local paths.
 
 ## Evidence map
 
@@ -27,8 +27,11 @@ Read the [older acquisition and static-analysis notes](https://github.com/ruhui1
 | Flash `[0x0CEAF8, 0x1A0C1C)` | Raw DEFLATE stream, 860,452 bytes. It expands to `0x1F59B0` bytes placed at AEON `0x28EA78`. |
 | Flash `[0x1A0C1C, 0x1A0C22)` | `B0 59 1F 00 DB 6B`. The first four bytes give the decompressed size. The last two remain unchanged in the released patch. |
 | AEON `0x397165`, `0x3814E7` | Millisecond tick and periodic display handler. The 1,000-tick control established the one-second event. Long simulations advance to the last millisecond of each second, then execute the actual tick and display handlers. |
-| RAM `0x48418E`, `0x48418A`, `0x484195` | Elapsed or ramp counter, gain accumulator, and active-ramp flag. The fixture observes these through the emulator. Their live contents were not read on hardware. |
+| RAM `0x48AD6F`, `0x48418E`, `0x48418A`, `0x484195` | The one-second flag, elapsed or ramp counter, gain accumulator, and active-ramp flag. The fixture observes these through the emulator. Their live contents were not read on hardware. |
 | AEON `0x38190F` → `0x3851FE` | Call into the timed dimming routine. Replace `E4 00 71 DE` with `80 01 80 01` and resume at `0x381913`. The caller restores its link register and reloads `r7`. The skipped call's return value is unused. |
+| AEON `0x341E4A` → `0x3DD694` → `0x38142E` → `0x3503AF` | The ramp passes through an 8-bit gain wrapper and the converter. The panel writer is dispatched through the function pointer in RAM at `0x55018C`, then calls the I²C transfer routine. |
+
+The converter at `0x3DD694` references the strings `OLEDAdjustBrightness` and `BrightnessReg`. Its instructions at `0x3DD6AC–0x3DD6B9` multiply by `0x3FF`, add `0x7F`, and divide by `0xFF`. The panel writer uses 7-bit I²C address `0x30` (write byte `0x60`), register `0x005E`, and a two-byte big-endian gain. The [address trace](../research/trace_gain_path.py) and [results](../research/results.json) capture `60 00 5E 03 FB` at the first reduction and `60 00 5E 02 42` at the final reduction. The patched trace still reaches `0x38190F` but emits no timed I²C write. The patch removes a call and preserves the shared register writer. The ordinary gain-setting entry at `0x341E71` remains available.
 
 The same-length [DEFLATE re-encoder](../research/deflate_local.py) parses the stream's Huffman blocks and backreferences. It widens the local token window when a later match can read the edited bytes, then searches for a replacement of exactly the original bit length. It reproduces the released 22-byte compressed difference. The shipping patch builder uses the verified fixed byte ranges and recomputes the two CRC32 values. It does not rely on running this search during a flash.
 
@@ -46,7 +49,7 @@ The emulator's normal single-image fixture can log a dual-image CRC failure whil
 
 ## HDRReset, VCP and alternative leads
 
-The inspected HDRReset application had a configurable host refresh timer with a default of 30 minutes. A host refresh and the scaler's timer are separate. Under steady HDR, the same-preset `VCP 0xEF` with value `0x09` writes panel gain `1023` without clearing the timer or active-ramp state in the fixture. Re-running HDR input configuration explicitly clears that state. Timing and input reconfiguration can therefore change what someone sees on hardware, and the stable fixture does not explain every refresh schedule.
+The inspected HDRReset application had a configurable host refresh timer with a default of 30 minutes. The user reported seeing no dimming by eye while it refreshed every 30 minutes, before the expected threshold. That observation did not record the exact commands or panel gain across the threshold. A host refresh and the scaler's timer are separate. Under steady HDR, the same-preset `VCP 0xEF` with value `0x09` writes panel gain `1023` without clearing the timer or active-ramp state in the fixture. Re-running HDR input configuration explicitly clears that state. Timing and input reconfiguration can therefore change what someone sees on hardware, and the stable fixture does not explain every refresh schedule.
 
 | Original firmware experiment | Simulated result |
 | --- | --- |
@@ -59,7 +62,7 @@ The inspected HDRReset application had a configurable host refresh timer with a 
 
 Before and after the flash, live DDC/CI spot checks were useful for confirming link and scaler responsiveness. They were not synchronized with a measured dimming event. In particular, a steady `VCP 0x10` value is not evidence that internal panel gain stayed fixed. The panel profile at `0x001E`, gain at `0x005E`, and the low-power setting at `0x00A0` are separate commands. Idle maintenance checks at 25, 30, 35, 40 and 45 minutes found no panel writes without an active maintenance event. Separate EL/OFF sensing tests showed temperature-related waits around 20 minutes at selected stages. Those waits do not identify the 40-minute path or establish the behavior of every OLED protection feature.
 
-The AMD HDMI MStar ISP bridge at 7-bit address `0x49` is the confirmed Flash transport. The SERDB investigation at `0x59` did not establish a working live RAM read or write for the timer or gain. An EDID response, an address probe, and a successful Flash read verify different things. No supported RAM-only bypass or recovery path has been demonstrated. The older probes and distinctions are recorded in [the acquisition notes](https://github.com/ruhui12621-hub/testssss/blob/38013a86efa8b2fb658ba50eeb646c061cc6d772/KNOWN_STATUS.md).
+The AMD HDMI MStar ISP bridge at 7-bit address `0x49` is the confirmed Flash transport. The SERDB investigation at `0x59` did not establish a working live RAM read or write for the timer or gain. An EDID response, an address probe, and a successful Flash read verify different things. No supported RAM-only bypass or recovery path has been demonstrated. The older probes and distinctions are recorded in the [archived acquisition notes](archive/KNOWN_STATUS.md).
 
 The shipping writer uses AMD ADL only. NVIDIA has a possible Windows transport through [NVAPI I²C](https://docs.nvidia.com/nvapi/group__i2capi.html), but Nvidia/Intel Flash sessions were never verified. A future NVIDIA backend would first need to pass an ISP identity check, duplicate reads of the target ranges, and the read-only 128-byte transport test. Passing ordinary DDC/CI is insufficient. No NVIDIA or Intel support was added to the release.
 
@@ -74,18 +77,13 @@ $backup = 'C:\path\to\original-8m.bin'
 python mst9u6_hdr_repair.py build $backup --candidate .\candidate.bin --audit .\build-report.json
 python mst9u6_test_flash.py $backup
 python research/deflate_local.py $backup
+python research/extract_regions.py $backup .\local-extract
+python research/trace_gain_path.py $backup
 ```
 
-For the AEON tests, get only `aeonemu.py`, `aeondis.py`, and `isa_r2.json` from the [pinned upstream tools](https://github.com/niklas389/dough_es07d03_firmware/tree/a809b6c63982c8419deeb0a2c2afc6dc1f65b622/tools/aeon). The two Python files match the lab copies byte for byte. The JSON table matches after parsing, with a trailing-newline difference. Expected upstream file hashes are in [results.json](../research/results.json). The upstream emulator remains an external dependency.
+The AEON tests load the [bundled, pinned tool sources](../research/vendor/aeon/README.md) from this checkout. Expected tool hashes are in [results.json](../research/results.json). These offline tests require Python and the original backup.
 
 ```powershell
-$upstream = 'https://raw.githubusercontent.com/niklas389/dough_es07d03_firmware/a809b6c63982c8419deeb0a2c2afc6dc1f65b622/tools/aeon'
-$aeon = Join-Path $env:TEMP '27ud10-aeon-tools-a809b6c'
-New-Item -ItemType Directory -Path $aeon -Force | Out-Null
-foreach ($name in 'aeonemu.py', 'aeondis.py', 'isa_r2.json') {
-    Invoke-WebRequest "$upstream/$name" -OutFile (Join-Path $aeon $name)
-}
-$env:PYTHONPATH = $aeon
 python research/verify_runtime.py $backup .\candidate.bin --report .\runtime-results.json
 python research/verify_boot.py $backup .\candidate.bin --report .\boot-results.json
 python research/verify_boot.py $backup .\candidate.bin --native --entry 0x257B --report .\native-boot-results.json
