@@ -1,104 +1,111 @@
-# Lenovo Legion Pro 27UD-10 HDR 定时降亮修复
+# Lenovo Legion Pro 27UD-10 HDR dimming repair
 
-适用于一份经过验证的 Legion Pro 27UD-10（68CE / LEN68CE）MST9U6 固件。程序从用户自己的 8 MiB 原始 Flash 备份生成补丁，并可通过 Windows 上的 AMD ADL 和 HDMI 写回三个目标扇区。补丁跳过固件里约 40 分钟后启动的一条 HDR 降亮调用。
+[Download Lenovo-27UD10-HDR-Fix.exe for 64-bit Windows](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/v0.1.0/Lenovo-27UD10-HDR-Fix.exe) · [Release notes and checksum](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/v0.1.0)
+
+This tool patches one verified MST9U6 firmware image for the Lenovo Legion Pro 27UD-10 (`68CE`, EDID `LEN68CE`). It skips a firmware call that progressively lowers panel gain after about 40 minutes of HDR. The download is one executable with Python bundled in. You supply the original 8 MiB SPI Flash backup from your monitor.
 
 > [!CAUTION]
-> 这是第三方固件修改，会擦除并重写包含启动相关数据的 SPI Flash 扇区。掉电、失联或写入错误可能让显示器持续黑屏、无法启动（变砖），原有 HDMI 刷写通道也可能失联。一次实机刷写和重启成功只能证明该样机与环境的结果。只做诊断时使用 `check`，`apply` 会实际擦写。
+> This is an unofficial hardware firmware modification. Flashing erases three sectors, including one that contains boot data. An interruption or incompatible device can leave the screen black and HDMI recovery unavailable. Related damage may be excluded from warranty coverage. The app starts with a read-only check and only begins flashing after you type `APPLY`.
 
-## 风险和适用范围
+## What the original firmware does
 
-| 风险 | 实际影响 |
+In the tested firmware, a one-second timer feeds the periodic display handler at `0x3814E7`. When HDR is active and the picture mode passes the guard, the handler calls the timed dimming routine at `0x3851FE` from `0x38190F`. In stable HDR, the first gain reduction occurs at **40:01**. The firmware then sends one lower gain per second to the OLED panel over I²C, using register `0x005E`. It sends **111** dimming commands and stops at **41:51** in the tested run.
+
+### Gain timeline
+
+The table applies to both **HDR Photo** and **HDR TB400** in the simulator. The HDR starting gain is `1023`. These numbers are the gain values the firmware sends to the panel. They are neither nits nor readings from a light meter. A row that says “held” reports the most recent gain value, without a new timed write.
+
+| Elapsed stable HDR | Original firmware gain | Original timed write | Patched firmware in the same test |
+| --- | ---: | --- | --- |
+| 30:00 | 1023, held | No | 1023, held |
+| 35:00 | 1023, held | No | 1023, held |
+| 39:59 | 1023, held | No | 1023, held |
+| 40:00 | 1023, held | No | 1023, held |
+| **40:01** | **1019** | **First dimming write** | 1023, held |
+| 40:10 | 983 | Yes | 1023, held |
+| 40:30 | 903 | Yes | 1023, held |
+| 41:00 | 782 | Yes | 1023, held |
+| 41:30 | 662 | Yes | 1023, held |
+| **41:51** | **578** | **Last dimming write** | 1023, held |
+| 41:52 through 45:01 | 578, held | No further writes | 1023, held |
+
+The routine decreases its internal value from `255` to `144` and converts it to the panel value with integer arithmetic, `(gain * 1023 + 127) // 255`. The test advanced the firmware's actual timer and display callbacks for 2,701 seconds in each mode. Input changes or a different initial state can shift when dimming is noticed in everyday use. The display's DDC/CI brightness value and physical brightness are separate measurements. The gain table covers this firmware path only, so a drop caused by another panel or input mechanism can still occur.
+
+## Before running it
+
+| Risk | What can happen |
 | --- | --- |
-| 变砖和恢复 | 镜像只有 30 字节差异，但 NOR Flash 擦除粒度为 4 KiB，合计要处理三个扇区。`0x010000` 扇区还包含启动相关数据。多扇区更新无法原子提交，中途失电、HDMI 中断、GPU 驱动重置或主机崩溃，都可能留下无法启动的镜像。备份提供恢复所需的原始内容。若 HDMI ISP 随启动一起失联，可能需要拆机和用外部 SPI 编程器恢复，或送修、更换主板。本项目尚未在该主板上验证独立恢复路径。 |
-| 保修 | 非官方刷写可能影响保修，因修改引起的故障可能被拒保或按保外维修处理。具体以购买地、产品随附条款、当地法定权利及故障原因的认定为准。[联想中国消费显示器保修信息](https://iknow.lenovo.com.cn/detail/431230) · [联想中国服务政策](https://newsupport.lenovo.com.cn/policyDetails.html?docid=1282893416968) |
-| OLED 老化与热负荷 | 长时间维持更高亮度可能增加功耗、热负荷或面板老化风险。固件分析确认了定时写低亮度的机制，联想设计这条路径的用途、移除后的长期影响以及烧屏风险增幅仍未知。已测试的 OLED 维护用例见下文。 |
-| 固件或板卡不匹配 | 同型号、同菜单版本或同 JEDEC ID 都不足以确认镜像可互换。当前实现绑定完整备份的 SHA-256，并检查真实设备和目标区域的字节。其他固件版本、显卡、HDMI 路由和单机差异均需独立验证。 |
-| 首次启动与功能回归 | 真机只验证了一台样机的写入、ISP 退出后重启和 DDC/CI 响应。拔电后的冷启动、所有输入和预设，以及长期 HDR 使用仍待验证。 |
+| **Bricking** | Losing power or HDMI, a GPU driver reset, or a programming fault can leave the Flash partly erased or programmed. Update of the three sectors is non-atomic. A black screen may require board-level SPI recovery, service, or board replacement. The ability to recover via a separate programmer has not been verified on this board. The original dump is necessary recovery data but does not guarantee a working recovery channel. |
+| **Warranty** | Unofficial firmware modification can affect a warranty claim. Damage attributed to the modification may be excluded or billed as an out-of-warranty repair. Coverage depends on the terms for your unit, the country of purchase, the cause of damage, and statutory rights. See [Lenovo's consumer monitor warranty information for China](https://iknow.lenovo.com.cn/detail/431230) and [its China service terms](https://newsupport.lenovo.com.cn/policyDetails.html?docid=1282893416968). |
+| **OLED wear and heat** | Maintaining higher brightness for longer can increase energy use, heat, and OLED wear. The dimming behavior is established by firmware tracing, but Lenovo's purpose for this routine and the long-term wear or burn-in impact of bypassing it are unknown. Selected OLED maintenance paths passed simulation. |
+| **Different units or firmware** | A matching model name, menu version, or JEDEC ID alone cannot establish compatibility. The program requires the exact verified full-dump hash, the expected display and Flash geometry, and exact live bytes. Other firmware builds, board variants, GPUs, and display routes remain untested. |
+| **Incomplete real-world testing** | One monitor accepted the patch, restarted on leaving ISP, and responded to DDC/CI in HDMI 240 Hz, 10-bit HDR. Long-duration brightness on hardware, a power-disconnected cold boot, other modes, and long-term reliability remain to be tested. |
 
-保护措施可以减少误写和检测失败，但无法消除擦除与重写之间的掉电窗口。没有独立恢复条件时，请把刷写失败视为可能需要硬件维修的故障。
+## Run the single-file download
 
-## 固件里发生了什么
+You need Windows 64-bit, an AMD GPU driver with ADL, a direct HDMI connection, and your monitor's original 8 MiB SPI Flash backup. The tested ADL route is `adapter=0`, `display=4`. These are AMD driver indices. A different display route may fail the read-only check. See the [original read-only firmware reader and analysis](https://github.com/ruhui12621-hub/testssss) for how the verified backup was obtained.
 
-在所分析的镜像中，HDR 输入有效且图像模式通过条件检查时，AEON R2 固件消耗一个每秒产生的计时标志。稳定 HDR 的模拟用例在第 `2401` 秒，也就是 `40:01`，首次由周期显示处理程序中的 `0x38190F` 调用降亮函数 `0x3851FE`。其后每秒向 OLED 面板 I²C 设备的 `0x005E` 寄存器发送更低的增益，直到第 `2511` 秒。
+1. Close HDRReset and other monitor control tools. Download and double-click `Lenovo-27UD10-HDR-Fix.exe`.
+2. Choose the original `.bin` in the file picker. The app checks the backup and reads the monitor. The screen can briefly reconnect when the program exits ISP mode for the check.
+3. Review the result. `already_repaired` means the live sectors already match the patch. If the check passes and you accept the risks, type `APPLY` and press Enter. Keep the computer and monitor powered and the HDMI cable connected until the operation ends.
+4. `repair_written_and_verified` means the affected areas passed readback and the same EDID returned after ISP exit. A fresh read-only check can independently confirm the installed patch. Allow the monitor to run in HDR past the original trigger time to evaluate the actual brightness behavior separately.
 
-| 模式 | 原版首次降亮 | 45 分 01 秒模拟中的降亮写入 | 补丁版 |
-| --- | --- | ---: | ---: |
-| HDR Photo | `40:01` | 111 次，增益 `1019 → 578` | 0 次 |
-| HDR TB400 | `40:01` | 111 次，增益 `1019 → 578` | 0 次 |
+The executable prints each journal path and stores logs in `%LOCALAPPDATA%\Lenovo27UD10HDRFix\logs`. If a log contains `isp_reset_withheld`, keep power and HDMI connected and save the log before taking further action. That message means an erase or program operation may be incomplete and the app held off on sending its reset command. A regular rerun does not recover a mixed original/patched image.
 
-表中的数值是面板命令的编码值，物理亮度须另行测量。计时基于固件内 HDR 条件，进入 HDR、切换输入及其状态变化可能影响实际观察起点。该路径直达面板内部亮度控制，VCP 亮度值只能作为独立观测项，单靠它无法判定面板有没有收到降亮命令。回归测试还覆盖了普通 HDR/SDR 增益设置、同预设重设和部分 OLED 维护逻辑。其他机制导致的变暗需要分别诊断。
+The release is unsigned. The [release notes](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/v0.1.0) give the executable's SHA-256. In PowerShell, use `Get-FileHash -Algorithm SHA256 .\Lenovo-27UD10-HDR-Fix.exe` to compare the download. The backup and patched Flash images stay on your computer.
 
-## 补丁如何生成
+## How the patch is built
 
-1. 对 8 MiB 原始备份检查精确 SHA-256、解压尾部和两处原始 CRC32。
-2. 将运行地址 `0x38190F` 的 `b.jal 0x3851FE`（`E4 00 71 DE`）替换为两条 2 字节 NOP（`80 01 80 01`）。调用后的下一条指令位于 `0x381913`，后续路径会重新加载 `r7`，没有消费该调用的返回值。补丁只跳过这一处调用，普通亮度设置仍可访问 `0x005E`。
-3. 在原始 raw DEFLATE 流中做等长的局部重编码，保持整个压缩流长度与布局。分别完整解压原版和补丁版，逐字节比较，只允许上述一条指令所在的四个字节有差异。
-4. 重算主映像与整包的 MStar CRC32（MSB-first，多项式 `0x04C11DB7`，初值及最终异或均为 `0`），再核对候选镜像的固定 SHA-256 和允许变更的窗口。
+1. Require the exact 8 MiB backup SHA-256. Confirm both original CRC32 values and the compression trailer before creating a candidate.
+2. At **AEON runtime address** `0x38190F`, replace the four-byte `b.jal 0x3851FE` instruction (`E4 00 71 DE`) with two NOPs (`80 01 80 01`). Execution resumes at `0x381913`. The caller reloads `r7` and does not consume the dimming function's return value. Ordinary brightness setters can still write the panel gain register.
+3. Modify the raw DEFLATE stream using same-length local re-encoding. Fully decompress both images and compare the entire output byte for byte. The four instruction bytes are the sole difference in the decoded program.
+4. Update both stored MStar CRC32 fields. The polynomial is `0x04C11DB7`, processed MSB-first with initial and final XOR values of zero. Check the candidate SHA-256 and the allowed byte ranges again.
 
-| Flash 偏移 | 差异 | 用途 |
+| Flash offset | Changed bytes | Purpose |
 | --- | ---: | --- |
-| `0x145983–0x145998` | 22 字节 | 保持压缩流长度的局部重编码 |
-| `0x010014–0x010017` | 4 字节 | 主映像 CRC32，小端，覆盖 `[0x040080, 0x1A0C22)` |
-| `0x1D0C40–0x1D0C43` | 4 字节 | 整包 CRC32，大端，覆盖 `[0x000000, 0x1D0C40)` |
+| `0x145983–0x145998` | 22 | Same-length DEFLATE re-encoding |
+| `0x010014–0x010017` | 4 | Little-endian main image CRC32 over `[0x040080, 0x1A0C22)` |
+| `0x1D0C40–0x1D0C43` | 4 | Big-endian package CRC32 over `[0x000000, 0x1D0C40)` |
 
-原始压缩尾部保留 `B0 59 1F 00 DB 6B`。从该镜像提取的引导代码将前四字节读为解压长度 `0x1F59B0`。在常规 SPI 启动模拟中，原版、补丁版，以及只将末两字节改成 `00 00` 后重算两处 CRC32 的对照镜像，都通过了固件自带解压器，并完整生成了预期的运行镜像。将解压长度改成 4096 的对照只生成了 4096 字节，却仍跳到了主程序入口。因此验证同时检查实际解压输出和跳转结果。末两字节仍包含在这两处 CRC32 的覆盖范围内。模拟使用了硬件模型，整块板的上电流程未在模拟器里完整复现。
+The compression footer stays `B0 59 1F 00 DB 6B`. The firmware's SPI boot code reads the first four bytes as the decoded length, `0x1F59B0`. In emulation, the firmware's own inflater produced the entire expected decoded program from the original and patched images. A control with `00 00` as the last two bytes and both CRC32 values recomputed also passed the same boot path. Another control with the decoded length set to 4,096 produced only 4,096 bytes, yet still jumped to the application entry point. This is why the boot test compares the full decoded program as well as checking the jump. Both stored CRC32 calculations cover the trailing two bytes.
 
-## 写入流程与安全设计
+| Image | SHA-256 |
+| --- | --- |
+| Required original backup | `aa4284d0e4117760b77be1b2447a08244858262a7c9475f52fe966c3dab3fafc` |
+| Expected patched image | `1c18c9a00f2d1a3386bd41a1b46f1622ed48a5df7d299559647c4a819423df46` |
 
-1. **识别设备。** 验证 Windows AMD ADL 路由上 EDID 的型号标识和校验。各读两遍 JEDEC ID、SFDP 和状态相关寄存器。要求芯片 ID 为 `C2 20 17`，并由 SFDP 确认容量、三字节地址及 `0x20` 对应 **4 KiB** 扇区擦除。同一 JEDEC ID 可对应多个芯片，因此擦除粒度来自实际读取的参数表。检测到保护或异常状态立即停止。
-2. **写前双读。** 两遍回读三个目标扇区、它们两侧的相邻扇区，以及压缩尾部所在扇区，共十个 4 KiB 扇区。全部与原始备份精确匹配才允许进入写入路径。如果十个扇区均已匹配补丁，返回 `already_repaired`。原版与补丁混合的状态或未知内容会阻止擦写。
-3. **验证传输与写入许可。** 用只读 SPI 命令验证 **128 字节**的数据段确实经 ADL 和 ISP 到达芯片。实测该 ADL 路由拒绝带完整 256 字节数据的写长度，因此每个 256 字节页分两段写，再整页回读。正式 `apply` 还先用 Write Enable / Write Disable 验证易失的写使能锁存器。它们本身不会修改 Flash 数组。
-4. **逐扇区写入。** 顺序为 `0x145000`（压缩代码）、`0x1D0000`（整包 CRC）、`0x010000`（主映像 CRC 和启动相关数据）。每个扇区擦除前再核对一次旧数据。擦除后验证整扇区空白和两侧邻居，写入时轮询 WIP、检查 WEL 和失败位，验证每一页与整扇区。最后重读十个审计扇区。写入接口只用于这三个扇区，保护寄存器和整片擦除均在允许命令之外。
-5. **记录和退出。** 写入进程使用 Windows 会话锁防止同一程序并发访问，并在 `apply` 期间阻止主机因空闲而自动休眠。JSONL 日志记录擦除开始、页验证、扇区验证和退出结果。若擦写已尝试且最终校验未完成，程序保留 ISP 状态并记录 `isp_reset_withheld`，让操作者保留诊断现场。全部比对通过后才发送正常退出命令，然后等相同的 EDID 返回。
+## What the Flash writer checks
 
-擦写顺序让启动相关扇区最后处理。断电模型覆盖了三个扇区的全部六种写入顺序。每次擦除后立即断电的 18 个检查点均未通过已知 CRC32 校验。这个结果反映中间镜像的校验状态，不能拿来估计实际变砖概率。
+1. **Identify the device and Flash.** Verify the monitor's EDID signature and checksum. Read JEDEC ID, SFDP, and status registers twice. Require JEDEC `C2 20 17`, 8 MiB capacity, three-byte addressing, and confirmed 4 KiB sector erase support with opcode `0x20`. Chip variants can share a JEDEC ID, which is why the erase size comes from SFDP. Unexpected protection, busy, or failure flags block the operation.
+2. **Read and compare before writing.** Read ten 4 KiB sectors twice, covering the three target sectors, both neighbors of each, and the compression footer. For an update, all audited bytes must match the original backup. A fully matching patched set returns `already_repaired`. Mixed or unknown contents block writing. The `apply` operation repeats the audit in its own ISP session.
+3. **Verify the transport and write latch.** Check that a full 128-byte payload can pass through ADL and the ISP bridge using a read command. The tested Windows route rejects a 256-byte programming payload, so the writer uses two aligned 128-byte operations per 256-byte page and reads back the whole page. Before the first erase, `apply` tests the volatile Write Enable and Write Disable latch.
+4. **Program three sectors in order.** Write `0x145000` (code), `0x1D0000` (package CRC32), then `0x010000` (main image CRC32 and boot-related data). Recheck the original sector immediately before erasing. Confirm all `FF` after erase and verify both neighboring sectors. Poll status, validate each programmed page, validate every complete sector, and reread the ten-sector audit set before exiting ISP.
+5. **Keep a failure record.** A Windows session lock prevents two instances of the same writer from accessing ISP at once. `apply` also asks Windows to prevent idle sleep. The journal is flushed during the update. If a write may have started and final readback fails, the program leaves ISP reset unsent. On success, it exits ISP and checks that the same EDID returns.
 
-## 使用方法
+The program changes **30 bytes of content** but must erase and rewrite **three 4 KiB sectors** because NOR Flash programming alone cannot change a zero bit back to one. A power-cut model checked all six sector orders. Every one of the 18 snapshots taken immediately after an erase failed at least one known CRC32 check. This shows the non-atomic failure window. It does not estimate the rate at which real hardware will brick.
 
-需要 Windows、64 位 Python（实测 3.12）、AMD 显卡驱动提供的 `atiadlxx.dll`、直连 HDMI，以及从**目标显示器**保存的原始 8 MiB SPI Flash 备份。可以参考既有的 [只读固件读取工具与分析](https://github.com/ruhui12621-hub/testssss)。发布文件包含源码和离线测试程序，固件备份、补丁镜像和本地日志应保存在用户本机。
+## Source and validation
 
-当前代码使用已实测的 ADL `adapter=0`、`display=4`。这些是 AMD 驱动索引，和 Windows 设置中的显示器编号无关。其他连接布局可能在识别时即停止。保留型号、SFDP、摘要和读回核对条件。
+| Source file | Role |
+| --- | --- |
+| [`mst9u6_hdr_repair.py`](mst9u6_hdr_repair.py) | Validates the original backup, produces the patch, calculates CRCs, and implements the read-only ADL transport. |
+| [`mst9u6_flash.py`](mst9u6_flash.py) | Checks the device and implements the guarded erase, program, readback, and logging flow. |
+| [`launch_mst9u6_repair.py`](launch_mst9u6_repair.py) | Runs the file picker and confirmation flow. The single-file executable bundles this entry point and the two core modules. |
+| [`mst9u6_test_flash.py`](mst9u6_test_flash.py) | Runs the same writer against a simulated SPI NOR device and tests interruption, protection, and readback failures. |
 
-以下是原始备份和候选镜像的 SHA-256。
-
-```text
-原始  aa4284d0e4117760b77be1b2447a08244858262a7c9475f52fe966c3dab3fafc
-候选  1c18c9a00f2d1a3386bd41a1b46f1622ed48a5df7d299559647c4a819423df46
-```
-
-先关闭 HDRReset、其他显示器控制软件和正在运行的固件读取器。退出 ISP 时显示器可能短暂重连。以下命令在仓库目录的 PowerShell 中运行，请将示例路径替换为实际备份路径。
-
-交互入口为 `python launch_mst9u6_repair.py`。输入备份路径后先做只读预检，预检通过后输入 `APPLY` 才会启动刷写。日志保存在仓库目录下的 `日志` 文件夹。
+With Python 3.12 installed, these commands run the launcher, generate a candidate offline, or run the simulated writer from the repository folder. Replace the example path with your original backup.
 
 ```powershell
 $backup = 'C:\path\to\original-8m.bin'
-Get-FileHash -Algorithm SHA256 -LiteralPath $backup
-python mst9u6_flash.py check $backup --journal .\preflight.jsonl
-```
-
-`read_only_checks_passed` 表示可以判断机型、传输和原始字节都符合预期。`already_repaired` 表示真机回读已匹配补丁。如果决定承担刷写风险，在供电和 HDMI 连接稳定的条件下执行下列命令。`apply` 会在同一次 ISP 会话里重新跑检查。
-
-```powershell
-python mst9u6_flash.py apply $backup --journal .\apply.jsonl
-```
-
-`repair_written_and_verified` 表示目标页、目标扇区及周边审计区通过回读，退出 ISP 后重新取得了同一 EDID。可以在程序结束后再跑一次 `check`，使用新的日志文件名来独立复核。这个状态不足以判断 HDR 定时变暗的实机表现。如果日志含 `isp_reset_withheld`，先保持显示器供电和 HDMI 连接，保存日志与原始备份，再评估恢复途径。继续运行本程序无法恢复已处于混合状态的镜像。
-
-只生成离线候选或在模拟 NOR Flash 上验证写入流程，可使用以下命令。输出文件必须使用新的文件名。
-
-```powershell
+python launch_mst9u6_repair.py $backup
 python mst9u6_hdr_repair.py build $backup --candidate .\candidate.bin --audit .\build-report.json
 python mst9u6_test_flash.py $backup
 ```
 
-## 验证记录
+The writer simulation produced an exact match across all 8 MiB, and fault tests covered bad erase geometry, write protection, data truncation, neighbor erasure, incorrect readback, and lost communication during programming. The firmware simulation produced no timed dimming writes after patching in either tested HDR mode. Ordinary HDR/SDR gain changes, the same-preset reset path, and selected OLED maintenance paths passed regression checks. The real monitor accepted the three-sector update. A separate, later ISP session read the ten audit sectors twice and found them identical to the candidate. The decoded firmware, flash contents, and actual light output are three distinct checks.
 
-- **固件级模拟**覆盖原版和补丁版的 45 分 01 秒 HDR 定时用例、普通 HDR/SDR 亮度、同预设重设及部分 OLED 维护。启动模拟执行了原固件解压器并核对完整输出。
-- **离线刷写模拟**完成一次完整流程，重建的 8 MiB 与预期候选逐字节一致。模拟覆盖错误的擦除粒度、保护状态、传输截断、原字节不同、WEL 未置位、擦除失败、邻区误擦、写后短写以及写入过程中断链。重复运行时能够识别已安装的补丁。
-- **单机实测**完成了三个扇区的刷写和回读。退出 ISP 后另开会话两遍回读十个审计扇区，三个改动扇区均匹配候选，七个对照扇区仍匹配原始备份。显示器回到 HDMI 240 Hz、10-bit HDR，并响应 DDC/CI。该记录覆盖固件已写入并启动，40 分钟后的真实亮度、长期稳定性和其他设备仍待验证。
+### References
 
-## 参考
-
-- [原始固件结构与静态分析](https://github.com/ruhui12621-hub/testssss/blob/38013a86efa8b2fb658ba50eeb646c061cc6d772/MST9U6_firmware_static_analysis_20261202.md)
-- [flashrom 的 MStar DDC ISP 实现](https://github.com/flashrom/flashrom/blob/main/programmers/mstarddc_spi.c) · [AMD ADL I²C/DDC 文档](https://gpuopen-librariesandsdks.github.io/adl/group__I2CDDCEDIDAPI.html)
-- [Macronix 64 Mbit 串行 NOR Flash 资料](https://www.macronix.com/Lists/Datasheet/Attachments/8602/MX25L6436E%2C%203V%2C%2064Mb%2C%20v2.0.pdf) · [联想 27UD-10 产品资料](https://support.lenovo.com/us/en/solutions/pd500819-lenovo-legion-pro-27ud-10-overview)
+- [Original MST9U6 firmware analysis](https://github.com/ruhui12621-hub/testssss/blob/38013a86efa8b2fb658ba50eeb646c061cc6d772/MST9U6_firmware_static_analysis_20261202.md) · [Lenovo product information](https://support.lenovo.com/us/en/solutions/pd500819-lenovo-legion-pro-27ud-10-overview)
+- [flashrom MStar DDC ISP implementation](https://github.com/flashrom/flashrom/blob/main/programmers/mstarddc_spi.c) · [AMD ADL I²C and DDC](https://gpuopen-librariesandsdks.github.io/adl/group__I2CDDCEDIDAPI.html)
+- [Macronix serial Flash documentation](https://www.macronix.com/Lists/Datasheet/Attachments/8602/MX25L6436E%2C%203V%2C%2064Mb%2C%20v2.0.pdf) · [PyInstaller one-file packaging](https://www.pyinstaller.org/en/stable/operating-mode.html)
