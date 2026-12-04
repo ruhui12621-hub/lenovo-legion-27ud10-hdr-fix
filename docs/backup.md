@@ -2,23 +2,47 @@
 
 [Back to the repair quick start](../README.md) · [Research handoff](research-record.md)
 
-The repair application expects an original 8 MiB `.bin` from the target monitor. The [full Flash reader source](../tools/ADLMstarFullFirmwareReader.cpp) is the one used to acquire the reference image. It reads the entire chip twice and compares the two passes. Entries and exits from MStar ISP change the monitor's operating state briefly. The reader sends Flash identification and read commands only.
+Use the original 8 MiB `.bin` saved from the target monitor before flashing. [Already have the file? Verify it offline.](#verify-an-existing-backup) [Need the file? Read an original backup.](#read-an-original-backup)
 
-## Build the Windows reader
+## Verify an existing backup
 
-You need the Desktop development with C++ workload for Visual Studio or the equivalent Build Tools. Open an **x64 Native Tools Command Prompt** at the repository root and run the following command.
+In PowerShell, open the folder containing the downloaded EXE. If your backup is in the same folder, replace `original-backup.bin` with its filename. You can also use its full path in quotes.
+
+```powershell
+.\Lenovo-27UD10-HDR-Fix.exe --verify-backup '.\original-backup.bin'
+```
+
+Look for `Backup and offline patch verified.` This command checks the file and candidate hash locally. The app's later read-only preflight checks the actual monitor and its Flash contents. Keep the backup even after a successful repair.
+
+## Read an original backup
+
+The [full Flash reader](../tools/ADLMstarFullFirmwareReader.cpp) is the tool used to acquire the reference image. It enters MStar ISP, reads the Flash twice, and compares the two passes. ISP exit may briefly reinitialize the display. The reader only sends Flash identification and read commands.
+
+### Check the HDMI route
+
+The reader and repair EXE both use fixed AMD ADL indices `adapter=0`, `display=4`. These indices can differ from the display numbers shown in Windows Settings. On a PC with multiple monitors of this model, disconnect the others before the route check so the model match identifies your intended monitor. Use the same connections for the route check and the reader.
+
+From the repository root, with Python installed, run the [EDID-only route check](../tools/check_adl_route.py).
+
+```powershell
+python tools/check_adl_route.py
+```
+
+Continue only if it reports `ADL route matched` for your monitor. It checks the model and EDID checksum on that exact route without entering ISP or reading Flash. If the check fails, confirm the direct AMD HDMI connection and retry. A setup requiring different ADL indices needs a different build. The reader identifies the Flash chip after entering ISP, and the repair EXE later verifies the image and live Flash contents.
+
+### Build the Windows reader
+
+Install the **Desktop development with C++** workload in Visual Studio or Visual Studio Build Tools. Open an **x64 Native Tools Command Prompt** at the repository root and run the following command.
 
 ```cmd
 cl /nologo /EHsc /std:c++17 /O2 /utf-8 tools\ADLMstarFullFirmwareReader.cpp /Fe:MstarFullFirmwareReader.exe bcrypt.lib
 ```
 
-The reader expects a direct HDMI connection to an AMD GPU and uses ADL adapter `0`, display `4`. Those indices are driver indices. Confirm that they refer to your 27UD-10 on your system before running the historical reader. It checks the Flash ID after entering ISP. The repair application's preflight separately checks the expected monitor EDID and live sector contents.
-
-## Read and verify the backup
+### Save and verify the dump
 
 1. Close HDRReset and other monitor tools. Keep the computer, monitor, and HDMI connection active throughout both passes. Run `MstarFullFirmwareReader.exe`.
 2. Wait for both passes. The reader produces a timestamped `MstarFullRead_*.bin` and a text log beside the executable. Use a dump only if the two passes complete, the file size is exactly **8,388,608 bytes**, and the log reports `Byte differences=0` with matching SHA-256 values. Retain a copy separately.
-3. Compare the backup with the [required original SHA-256](technical.md#image-hashes). A successful full read can belong to a firmware image that this patch does not support. A hash mismatch will stop both the repair builder and the writer.
+3. [Verify the backup offline](#verify-an-existing-backup) before following the repair quick start. You can also compare the file's SHA-256 with the [required original hash](technical.md#image-hashes). A successful read can belong to a different firmware version, and the repair stops on a hash mismatch.
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\MstarFullRead_YYYYMMDD_HHMMSS.bin
