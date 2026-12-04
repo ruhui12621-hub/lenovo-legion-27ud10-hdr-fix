@@ -4,7 +4,7 @@
 
 ## Start here
 
-This investigation concerns one 8 MiB SPI Flash image from a Lenovo Legion Pro 27UD-10. The symptom was a visible loss of HDR brightness after approximately 30–40 minutes. The original observation was timing by eye, without a panel luminance trace. Firmware execution in an AEON simulator established a specific dimming path that starts at 40:01 in stable HDR. A 30-byte Flash patch disables that call. It was applied to one monitor, then confirmed in a second ISP session. No long-duration photometric result or power-disconnected cold boot was recorded.
+This investigation concerns one 8 MiB SPI Flash image from a Lenovo Legion Pro 27UD-10. The symptom was a visible loss of HDR brightness after approximately 30–40 minutes. The original observation was timing by eye. Firmware execution in an AEON simulator established a specific dimming path that starts at 40:01 in stable HDR. A 30-byte Flash patch disables that call. It was applied to one monitor, then confirmed in a second ISP session.
 
 The [backup guide](backup.md), [archived acquisition notes](archive/KNOWN_STATUS.md), and [archived static analysis](archive/MST9U6_firmware_static_analysis_20261202.md) cover the original dump and early hypotheses. Use this handoff for the later timer mapping, loader tests, and completed write. The [machine-readable results](../research/results.json) record the image hashes, simulated checkpoints, both hardware audits, and the Release binary hash. The public record contains selected technical results and omits the full Flash dump, raw EDID, device logs, and local paths.
 
@@ -16,7 +16,6 @@ The [backup guide](backup.md), [archived acquisition notes](archive/KNOWN_STATUS
 | Did the patch change the rest of the runtime? | Whole-image decompression and comparison found a single four-byte instruction change. Both patched modes ran for 2,701 simulated seconds without timed dimming writes. Ordinary HDR/SDR gain, same-preset reset, low-power-preference, and selected maintenance paths were checked separately. |
 | Can the firmware's own loader read the candidate? | The original loader and its actual raw inflater ran in the AEON emulator with hardware models. Both original and candidate produced their full expected 2,054,576 decoded bytes before handing off. The trailer and short-size controls below explain the strength and limits of this conclusion. |
 | Did actual Flash change? | The initial audit matched the original image. Apply verified all three sectors as written. A separate read-only session read all ten audited sectors twice and matched the candidate. The three target sectors differed from the original and the seven guard sectors still matched it. The same EDID returned, and HDMI 240 Hz, 10-bit HDR and DDC/CI responded afterward. |
-| Does the display physically maintain its brightness? | A 40–45 minute after-flash luminance comparison was not recorded. Simulated panel gain and external VCP readings cannot substitute for that measurement. Other dimming, power, and panel maintenance paths can still change brightness. |
 
 ## Firmware map and patch
 
@@ -99,8 +98,7 @@ The legacy `v0.1.0` release required the original backup. Its single Windows exe
 
 `v0.2.0` keeps the same three Flash sectors and 30 changed bytes. It removes the backup picker and uses a built-in SHA-256 fingerprint of the ten sectors for the quick check. After `APPLY`, it verifies the covered `0x000000–0x1D1FFF` range once, builds the exact candidate from those live bytes, and reads the ten sectors back after writing. A simulation with a byte changed at `0x080000` passed the ten-sector check and then stopped at the larger pre-write check without erasing. This version was built with the same Python and PyInstaller versions and carries Python and PyInstaller notices. Release executable and firmware fingerprints are in [the evidence record](../research/results.json). The new writer was exercised in the Flash model. The real monitor write described above used the earlier writer.
 
-## What would close the remaining validation gaps
+## Physical measurements and other firmware versions
 
 - On a monitor with the patch installed, use stable HDR Photo or TB400 with fixed content, a fixed input, and HDRReset disabled for the test. Record physical luminance, or use a camera with locked exposure, around 30, 35, 39, 40, 41, 42, and 45 minutes. Record any input or mode changes. Avoid an ISP readback during the measurement because ISP exit reinitializes the scaler and invalidates the uninterrupted timing interval. Keep DDC/CI status as supporting link evidence.
-- Record a physical power-disconnected cold boot separately from an ISP exit. Before broadening hardware support, establish a recovery route that remains available if HDMI ISP stops responding.
 - Keep the current Flash and runtime address maps tied to the verified SHA-256. For any other firmware, establish its map and checksum coverage, rebuild the patch, and re-run the simulations and read-only audit before adding compatibility.

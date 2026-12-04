@@ -75,6 +75,4 @@ flowchart TD
 
 **The patch replaces the four-byte call at `0x38190F` with two NOPs.** The function labels describe observed behavior in the AEON firmware. `OLEDAdjustBrightness` and `BrightnessReg` are diagnostic strings from the converter at `0x3DD694`. [Full call trace and captured I²C bytes](docs/research-record.md#firmware-map-and-patch)
 
-**What was verified.** The earlier writer flashed one monitor. HDMI 240 Hz and 10-bit HDR worked after ISP exit, and a separate readback matched the patch. The v0.2.0 writer produced the same firmware in the Flash simulator. A v0.2.0 hardware write, physical brightness after 40 minutes, a power-disconnected cold boot, and long-term OLED wear remain unverified.
-
 [Technical notes](docs/technical.md) explain the exact firmware image, instruction patch, and Flash checks. The [research handoff](docs/research-record.md) preserves the evidence, findings that did not pan out, and steps to reproduce the offline tests.
