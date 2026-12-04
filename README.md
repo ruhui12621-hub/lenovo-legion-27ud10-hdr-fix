@@ -26,31 +26,25 @@ The download is a single executable. Python is bundled. Logs are saved in `%LOCA
 
 ## What changes after 40 minutes
 
-The original firmware starts lowering panel gain at **40:01** in both tested HDR presets, HDR Photo and HDR TB400. It writes a lower value once a second, for 111 writes total. The patch skips that specific routine. Normal HDR and SDR brightness controls passed the simulator checks.
+In the HDR Photo and HDR TB400 simulations, the original firmware starts at **1023**, first drops to **1019 at 40:01**, and reaches **578 at 41:51**. The patched firmware holds **1023** throughout the same timed test. Ordinary HDR and SDR brightness controls passed separate simulator checks.
 
 ### Gain timeline
 
-The table follows the OLED panel gain register **`0x005E`** on the panel's internal I²C bus (7-bit device address `0x30`). Values are simulated firmware gain units. **Write** marks a value sent by the timer. **Held** displays the last value still in effect with no new timed write. A light meter would be needed to measure physical luminance.
+These are simulated values for the OLED panel gain register **`0x005E`**. **Held** means the timer left the previous value in effect.
 
-| Time in stable HDR | Original 8-bit gain | Original `0x005E` | Patched `0x005E` |
-| --- | ---: | --- | --- |
-| 30:00 | 255 | Held 1023 (`0x03FF`) | Held 1023 (`0x03FF`) |
-| 35:00 | 255 | Held 1023 (`0x03FF`) | Held 1023 (`0x03FF`) |
-| 39:59 | 255 | Held 1023 (`0x03FF`) | Held 1023 (`0x03FF`) |
-| 40:00 | 255 | Held 1023 (`0x03FF`) | Held 1023 (`0x03FF`) |
-| **40:01** | **254** | **First write 1019 (`0x03FB`)** | Held 1023 (`0x03FF`) |
-| 40:10 | 245 | Write 983 (`0x03D7`) | Held 1023 (`0x03FF`) |
-| 40:30 | 225 | Write 903 (`0x0387`) | Held 1023 (`0x03FF`) |
-| 41:00 | 195 | Write 782 (`0x030E`) | Held 1023 (`0x03FF`) |
-| 41:30 | 165 | Write 662 (`0x0296`) | Held 1023 (`0x03FF`) |
-| **41:51** | **144** | **Final write 578 (`0x0242`)** | Held 1023 (`0x03FF`) |
-| 41:52–45:01 | 144 | Held 578 (`0x0242`) | Held 1023 (`0x03FF`) |
-
-The original timer subtracts 1 from its internal gain at each step, from `255` down to `144`. The converter scales the 8-bit range (0–255) to the panel's 10-bit range (0–1023) using integer division with rounding to the nearest value.
-
-```text
-panel_gain = (internal_gain * 1023 + 127) // 255
-```
+| Time in stable HDR | Original `0x005E` | Patched `0x005E` |
+| --- | --- | --- |
+| 30:00 | Held 1023 (`0x03FF`) | Held 1023 (`0x03FF`) |
+| 35:00 | Held 1023 (`0x03FF`) | Held 1023 (`0x03FF`) |
+| 39:59 | Held 1023 (`0x03FF`) | Held 1023 (`0x03FF`) |
+| 40:00 | Held 1023 (`0x03FF`) | Held 1023 (`0x03FF`) |
+| **40:01** | **First write 1019 (`0x03FB`)** | Held 1023 (`0x03FF`) |
+| 40:10 | Write 983 (`0x03D7`) | Held 1023 (`0x03FF`) |
+| 40:30 | Write 903 (`0x0387`) | Held 1023 (`0x03FF`) |
+| 41:00 | Write 782 (`0x030E`) | Held 1023 (`0x03FF`) |
+| 41:30 | Write 662 (`0x0296`) | Held 1023 (`0x03FF`) |
+| **41:51** | **Final write 578 (`0x0242`)** | Held 1023 (`0x03FF`) |
+| 41:52–45:01 | Held 578 (`0x0242`) | Held 1023 (`0x03FF`) |
 
 ### Function chain and register
 
