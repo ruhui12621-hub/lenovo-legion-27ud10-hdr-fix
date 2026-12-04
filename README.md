@@ -60,19 +60,18 @@ The timed dimming path and ordinary brightness controls use the same panel write
 flowchart TD
     accTitle: Original and patched HDR gain paths
     accDescr: The one-second timer leads to a call that lowers panel gain in the original firmware. The patch skips that call, while ordinary brightness controls can still reach the shared OLED register writer.
-    tick["Millisecond tick · 0x397165<br/>Sets the one-second flag at RAM 0x48AD6F"]
-    handler["Periodic display handler · 0x3814E7"]
-    callsite{"Timed call at 0x38190F"}
-    ramp["Lower gain at RAM 0x48418A<br/>Timed ramp · 0x3851FE"]
-    resume["Resume at 0x381913<br/>No timed panel write"]
-    scale["8-bit gain wrapper · 0x341E4A<br/>10-bit gain conversion · 0x3DD694"]
-    normal["Ordinary brightness setter<br/>0x341E71"]
-    writer["Shared panel writer · 0x38142E<br/>I²C transfer · 0x3503AF"]
-    panel["OLED at I²C address 0x30<br/>Gain register 0x005E"]
+    tick["Tick · 0x397165<br/>1 s flag · RAM 0x48AD6F"]
+    callsite["Handler · 0x3814E7<br/>Timed call · 0x38190F"]
+    ramp["Timed ramp · 0x3851FE<br/>Gain RAM · 0x48418A"]
+    resume["Resume · 0x381913<br/>No timed write"]
+    scale["8-bit wrapper · 0x341E4A<br/>10-bit scaling · 0x3DD694"]
+    normal["Ordinary brightness<br/>Setter · 0x341E71"]
+    writer["Panel writer · 0x38142E<br/>I²C send · 0x3503AF"]
+    panel["OLED I²C · 0x30<br/>Gain register · 0x005E"]
 
-    tick --> handler --> callsite
-    callsite -->|Original firmware| ramp
-    callsite -.->|Patched firmware| resume
+    tick --> callsite
+    callsite -->|Original| ramp
+    callsite -.->|Patched| resume
     ramp --> scale --> writer
     normal --> writer
     writer --> panel

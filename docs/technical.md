@@ -36,25 +36,25 @@ The launcher first runs a read-only audit. Typing `APPLY` starts a new ISP sessi
 flowchart TD
     accTitle: Flash audit, confirmation, and readback
     accDescr: The launcher audits the monitor before any erase. An audit failure or an already repaired monitor ends the run without a write. For original Flash contents, the user must type APPLY before the tool repeats its checks, writes the three sectors, and verifies the result.
-    backup["Select the original 8 MiB backup"]
-    audit{"Read-only audit result"}
+    backup["Original 8 MiB<br/>backup"]
+    audit{"Read-only audit"}
     stopped["Stop before erasing"]
     installed["Already repaired<br/>No erase or program"]
-    confirm{"Did the user type APPLY?"}
-    repeatCheck["Recheck in a new ISP session<br/>Test the write-enable latch"]
-    writeSectors["Erase, program and verify<br/>three 4 KiB sectors"]
-    verify["Read back all ten audited sectors"]
-    reconnect["Exit ISP and verify the same EDID"]
+    confirm{"Type APPLY?"}
+    repeatCheck["Repeat ISP audit<br/>Test write-enable latch"]
+    writeSectors["Erase, write and verify<br/>3 × 4 KiB sectors"]
+    verify["Read back all<br/>10 audited sectors"]
+    reconnect["Exit ISP and<br/>verify the same EDID"]
 
     backup --> audit
     audit -->|Failed check| stopped
-    audit -->|Patch already present| installed
-    audit -->|Original Flash matches| confirm
+    audit -->|Patched image| installed
+    audit -->|Original matches| confirm
     confirm -->|No| stopped
     confirm -->|Yes| repeatCheck
     repeatCheck -->|Checks pass| writeSectors
-    writeSectors -->|Page and sector checks pass| verify
-    verify -->|Matches the patched image| reconnect
+    writeSectors -->|Sectors verified| verify
+    verify -->|Patched image matches| reconnect
 ```
 
 If an erase or program may be incomplete, the writer records the failure in the journal and withholds the ISP reset. Follow the launcher's message about keeping power and HDMI connected.
