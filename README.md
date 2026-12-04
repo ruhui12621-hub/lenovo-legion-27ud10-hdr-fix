@@ -135,6 +135,43 @@ python mst9u6_hdr_repair.py build $reference --candidate .\candidate.bin --audit
 
 The encoder command checks that the search reproduces the released stream. The builder writes the candidate and records its SHA-256 for comparison with the [verified image hashes](docs/technical.md#image-hashes).
 
+### How the firmware runs in the emulator
+
+**Emulator source.** The AEON R2 emulator came from `niklas389`'s public Dough ES07D03 firmware research project. This repository bundles the interpreter, disassembler, and instruction table from upstream commit `a809b6c`. The bundled files match the pinned upstream files. The custom code for the 27UD-10 lives in separate Python test scripts. [Upstream source and licenses](research/vendor/aeon/README.md)
+
+**Load the firmware and set up HDR.** The runtime harness joins the uncompressed prefix and decoded main stream, loads the result at `0x200000`, and provides RAM for the settings and stack. It sets up the HDR input and picture mode, then executes the original HDR initialization branch at `0x37D2BA` to initialize the gain and timer state. The fixtures hold unrelated input activity and hardware status steady. [Runtime fixtures](research/runtime_fixtures.py)
+
+**Advance time with the firmware's own timer.** A control runs all 1,000 millisecond ticks and confirms exactly when the one-second event is raised. The longer test moves the countdown to the final millisecond of each interval. The real tick routine at `0x397165` raises the event, and the real handler at `0x3814E7` consumes it. This runs 45:01 of simulated HDR without a wall-clock wait of 45 minutes.
+
+```python
+def run_sampled_second(cpu):
+    cpu.sh(TICK_COUNTDOWN, 1)
+    run_millisecond_tick(cpu)
+    assert cpu.lb(SECOND_PENDING) == 1 and cpu.lh(TICK_COUNTDOWN) == 1000
+    for event in range(0x48AD68, SECOND_PENDING):
+        cpu.sb(event, 0)
+    cpu.call(DISPLAY_UPDATE, sp=STACK, limit=1600)
+    assert cpu.lb(SECOND_PENDING) == 0
+```
+
+**Capture the panel writes.** Hooks record the I²C start, outgoing bytes, and stop, while the firmware still chooses the register and calculates the gain. The byte-sending hook records the low eight bits of `r3`.
+
+```python
+hook(0x34FFF8, lambda c: bytes_on_bus.append(c.r[3] & 255))
+```
+
+In both HDR Photo and TB400, the original produced 111 timed writes and the patch produced zero. The address trace captured `60 00 5E 03 FB` at the first reduction and `60 00 5E 02 42` at the final reduction. [Runtime checks](research/verify_runtime.py) · [I²C address trace](research/trace_gain_path.py)
+
+**Check that the loader can unpack the patch.** A separate `BootCpu` subclass models Flash, SRAM, DDR readiness, memory-mapped registers, and BDMA copies. The quick run uses Python zlib for inflation. With `--native --entry 0x257B`, the emulator executes the firmware's own inflater from the normal bank-selection checkpoint. The test checks both the handoff at `0x200100` and all 2,054,576 bytes of inflated output. A short-size control showed that the handoff can still occur with incomplete output. [Boot harness](research/verify_boot.py) · [Recorded loader controls](docs/research-record.md#loader-controls)
+
+With the reference and candidate from the preceding section, run the trace, timed comparison, and native candidate boot check offline.
+
+```powershell
+python research/trace_gain_path.py $reference
+python research/verify_runtime.py $reference .\candidate.bin --report .\runtime-results.json
+python research/verify_boot.py $reference .\candidate.bin --native --entry 0x257B --case candidate --report .\native-boot-results.json
+```
+
 ### AMD ADL read and write commands
 
 Both paths use `ADL2_Display_DDCBlockAccess_Get` in an open ISP session. The tested route uses adapter `0`, display `4`, and option `0x10` when receiving bytes or `0x00` for send-only calls. The frames start with `0x92`, the address byte for the MStar ISP bridge at 7-bit address `0x49`.
