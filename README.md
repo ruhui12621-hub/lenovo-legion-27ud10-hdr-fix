@@ -306,4 +306,4 @@ The comparison starts from the dimming-patched image. The re-encoder fits a 738-
 
 The updater checks 13 sectors twice, then verifies the SHA-256 of the whole `0x000000–0x1D1FFF` range before erasing. It rewrites `0x14B000`, `0x1D0000`, then `0x010000`. It verifies each programmed page and all 13 audited sectors before ISP exit. [Exact compressed bytes and fingerprints](mst9u6_hdr_neutral.py)
 
-The firmware's own inflater decoded all 2,054,576 runtime bytes and reached `0x200100` in the boot simulator. On one physical monitor, the update completed with all 13 sectors verified on readback and the same EDID present after ISP exit. The owner reported normal operation after the update. [Reproduce the checks](docs/neutral-saturation.md#patch-and-verification)
+The firmware's own inflater decoded all 2,054,576 runtime bytes and reached `0x200100` in the boot simulator. On one physical monitor, the update completed with all 13 sectors verified on readback and the same EDID present after ISP exit. Normal operation was reported after the update. [Reproduce the checks](docs/neutral-saturation.md#patch-and-verification)
