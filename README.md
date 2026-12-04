@@ -267,3 +267,43 @@ TB400 reads saved per-input saturation settings. The first table shows the firmw
 The second table covers the tested Dolby software HDR path. Initial HDR setup can load the Photo, Movie, or Game LUT from the first table. Later Dolby setup calls `0x37D200` → `0x293655` → `0x29D2B3`, which clears and reloads the same Gamma RAM starting at `0xC23840`. The loader reads shared calibration data and uses the firmware default if the data fails validation. In the default test, all 3,072 final entries matched across the four presets. Each channel followed `output = 16 × input code`.
 
 With HDR active, `0x380CF6` selects panel profile `0` for Photo, Movie, and Game and profile `1` for TB400. The author observed Photo, Movie, and Game looking brighter than TB400 with Dolby Vision. Physical luminance was unmeasured.
+
+---
+
+## HDR neutral-saturation firmware repair
+
+**Requires the exact firmware with the dimming repair already installed, plus 64-bit Windows and direct HDMI from an AMD GPU.** [Supported HDMI route](docs/backup.md#check-the-hdmi-route)
+
+[Download Lenovo-27UD10-HDR-Neutral-Saturation.exe](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/neutral-saturation-v0.1.0/Lenovo-27UD10-HDR-Neutral-Saturation.exe) · [Release and download checksum](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/neutral-saturation-v0.1.0)
+
+This second firmware update sets all six saturation axes to **50** in HDR Photo, Movie, and Game. It preserves the dimming bypass, hue values, Gamma LUTs, and panel brightness settings. TB400 uses its own saturation settings in ordinary HDR.
+
+Double-click the EXE for a read-only audit. Press Enter to exit, or type `APPLY NEUTRAL` to begin the pre-write checks. Firmware flashing can brick the monitor if the write fails or is interrupted. Keep power and HDMI connected throughout the update. [Usage and offline verification](docs/neutral-saturation.md) · [Risks and recovery](docs/technical.md#risks-and-recovery)
+
+### Changes in decoded code
+
+The shared preset routine at `0x38DA6F` copies a saturation value for each of the six axes. For Photo, Movie, and Game, the patch supplies `0x32` (decimal `50`) at the copy site. The next instruction stores that value, and the separate hue copy still runs.
+
+| AEON address | Before | After |
+| --- | --- | --- |
+| `0x38DB5A` | `10 E7 00` · `b.lbz r7,0(r7)` | `50 E0 32` · `b.ori r7,r0,0x32` |
+
+| Preset | Original saturation values in firmware call order | Patched values |
+| --- | --- | --- |
+| HDR Photo | `78, 40, 45, 55, 68, 78` | `50, 50, 50, 50, 50, 50` |
+| HDR Movie | `83, 65, 60, 78, 60, 83` | `50, 50, 50, 50, 50, 50` |
+| HDR Game | `95, 50, 62, 60, 60, 99` | `50, 50, 50, 50, 50, 50` |
+
+### Changes deployed to SPI Flash
+
+The comparison starts from the dimming-patched image. The re-encoder fits a 738-byte decoded window into the original 3,783-bit span. The compressed stream remains 860,452 bytes and the Flash layout stays fixed.
+
+| SPI Flash offsets | Installed dimming repair → neutral-saturation update | Purpose |
+| --- | --- | --- |
+| `0x010014–0x010017` | `46 2C 3A 0C` → `47 E8 DE 6F` | Main image CRC32, little-endian |
+| `0x14B7D8–0x14B96D` | 395 bytes change in this 406-byte window | Same-length DEFLATE rewrite containing the three decoded instruction bytes |
+| `0x1D0C40–0x1D0C43` | `28 FC FD B3` → `18 DB 1C E0` | Package CRC32, big-endian |
+
+The updater checks 13 sectors twice, then verifies the SHA-256 of the whole `0x000000–0x1D1FFF` range before erasing. It rewrites `0x14B000`, `0x1D0000`, then `0x010000`. It verifies each programmed page and all 13 audited sectors before ISP exit. [Exact compressed bytes and fingerprints](mst9u6_hdr_neutral.py)
+
+The firmware's own inflater decoded all 2,054,576 runtime bytes and reached `0x200100` in the boot simulator. On one physical monitor, the update completed with all 13 sectors verified on readback and the same EDID present after ISP exit. The owner reported normal operation after the update. [Reproduce the checks](docs/neutral-saturation.md#patch-and-verification)

@@ -12,7 +12,9 @@ import struct
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -37,11 +39,37 @@ READ_SECTORS = tuple(sorted(set(repair.VERIFY_SECTORS) | {
 ERASED = b'\xff' * SECTOR
 
 
+@dataclass(frozen=True)
+class FlashUpdate:
+    name: str
+    source_sha: str
+    target_sha: str
+    source_prefix_sha: str
+    target_prefix_sha: str
+    source_audit_sha: str
+    target_audit_sha: str
+    write_order: tuple[int, ...]
+    audit_sectors: tuple[int, ...]
+    build: Callable[[bytes], bytes]
+    audit_mismatch: str
+
+
+DIMMING_UPDATE = FlashUpdate(
+    name='hdr-dimming', source_sha=repair.BASE_SHA, target_sha=CANDIDATE_SHA,
+    source_prefix_sha=ORIGINAL_PREFIX_SHA, target_prefix_sha=CANDIDATE_PREFIX_SHA,
+    source_audit_sha=ORIGINAL_AUDIT_SHA, target_audit_sha=CANDIDATE_AUDIT_SHA,
+    write_order=WRITE_ORDER, audit_sectors=READ_SECTORS, build=repair.build,
+    audit_mismatch='The ten Flash sectors do not match the reference or the installed repair.',
+)
+
+
 class FlashIsp(repair.AdlReadOnly):
     readable_sectors = range(0, PREFIX_SIZE, SECTOR)
+    update = DIMMING_UPDATE
 
-    def __init__(self):
+    def __init__(self, update=DIMMING_UPDATE):
         super().__init__()
+        self.update = update
         self.armed = False
         self.mutation_attempted = False
 
@@ -52,7 +80,7 @@ class FlashIsp(repair.AdlReadOnly):
         return self._read_spi(b'\x5a\x00\x00\x00\x00', 128)
 
     def read_page(self, address):
-        repair.require(address % PAGE == 0 and address // SECTOR * SECTOR in READ_SECTORS,
+        repair.require(address % PAGE == 0 and address // SECTOR * SECTOR in self.update.audit_sectors,
                        'Page outside the audit range.')
         return self._read_spi(b'\x03' + address.to_bytes(3, 'big'), PAGE)
 
@@ -99,7 +127,7 @@ class FlashIsp(repair.AdlReadOnly):
         repair.require(security & 0xfc == 0, f'Flash reported a failure or protection mode (0x{security:02x}).')
 
     def erase_sector(self, address):
-        repair.require(address in WRITE_ORDER, 'Erase outside the three target sectors.')
+        repair.require(address in self.update.write_order, 'Erase outside the three target sectors.')
         self._enable_write()
         self.mutation_attempted = True
         self._write_spi(b'\x20' + address.to_bytes(3, 'big'))
@@ -107,7 +135,7 @@ class FlashIsp(repair.AdlReadOnly):
 
     def program_chunk(self, address, data):
         repair.require(address % CHUNK == 0 and len(data) == CHUNK
-                       and address // SECTOR * SECTOR in WRITE_ORDER,
+                       and address // SECTOR * SECTOR in self.update.write_order,
                        'Program outside an aligned 128-byte range in the target sectors.')
         self._enable_write()
         self._write_spi(b'\x02' + address.to_bytes(3, 'big') + data)
@@ -159,8 +187,9 @@ def read_prefix(link, phase, log):
 
 
 def check_sectors(link, log):
+    update = link.update
     sectors = {}
-    for address in READ_SECTORS:
+    for address in update.audit_sectors:
         first, second = link.read_sector(address), link.read_sector(address)
         log('audit_sector', address=hex(address), length=SECTOR, first_sha256=repair.sha(first),
             second_sha256=repair.sha(second), identical=first == second)
@@ -169,9 +198,8 @@ def check_sectors(link, log):
         sectors[address] = first
     digest = repair.sha(b''.join(sectors.values()))
     log('sector_fingerprint', sha256=digest)
-    repair.require(digest in (ORIGINAL_AUDIT_SHA, CANDIDATE_AUDIT_SHA),
-                   'The ten Flash sectors do not match the reference or the installed repair.')
-    return sectors, digest == ORIGINAL_AUDIT_SHA
+    repair.require(digest in (update.source_audit_sha, update.target_audit_sha), update.audit_mismatch)
+    return sectors, digest == update.source_audit_sha
 
 
 def replace_sector(link, address, original, candidate, log):
@@ -200,6 +228,7 @@ def replace_sector(link, address, original, candidate, log):
 
 
 def run_session(link, apply, log, settle=time.sleep):
+    update = link.update
     link.mutation_attempted = False
     edid = link.edid()
     log('edid_before', sha256=repair.sha(edid))
@@ -217,24 +246,24 @@ def run_session(link, apply, log, settle=time.sleep):
         live = read_prefix(link, 'Pre-write audit', log)
         live_sha = repair.sha(live)
         log('prefix_audit', sha256=live_sha, length=len(live))
-        repair.require(live_sha == ORIGINAL_PREFIX_SHA,
+        repair.require(live_sha == update.source_prefix_sha,
                        'The live firmware range does not match the exact reference. No erase was started.')
         for address, data in sectors.items():
             repair.require(sector(live, address) == data, f'0x{address:06x} changed during the pre-write audit.')
 
-        candidate = repair.build(live)
-        repair.require(repair.sha(candidate) == CANDIDATE_PREFIX_SHA,
+        candidate = update.build(live)
+        repair.require(len(candidate) == len(live) and repair.sha(candidate) == update.target_prefix_sha,
                        'The candidate differs from the verified repair.')
         link.armed = True
         link.probe_write_latch()
         log('write_latch_verified')
-        for address in WRITE_ORDER:
+        for address in update.write_order:
             replace_sector(link, address, live, candidate, log)
-        for address in READ_SECTORS:
+        for address in update.audit_sectors:
             repair.require(link.read_sector(address) == sector(candidate, address),
                            f'Final readback differs at 0x{address:06x}.')
         final_verified = True
-        log('all_sectors_verified', count=len(READ_SECTORS))
+        log('all_sectors_verified', count=len(update.audit_sectors))
         return edid, 'repair_written_and_verified'
     finally:
         link.armed = False
@@ -283,19 +312,22 @@ def keep_system_awake():
         set_state(continuous | previous)
 
 
-def main(argv=None):
+def main(argv=None, *, update=DIMMING_UPDATE):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('operation', choices=('check', 'apply'))
-    parser.add_argument('reference', nargs='?', type=Path, help='Optional exact original 8 MiB backup to verify offline.')
+    parser.add_argument('reference', nargs='?', type=Path, help='Optional exact 8 MiB input image to verify offline.')
     parser.add_argument('--journal', type=Path, help='New journal path. Defaults to a unique file in the current folder.')
     args = parser.parse_args(argv)
     repair.require(sys.platform == 'win32', 'The hardware backend requires Windows with AMD ADL.')
     if args.reference is not None:
-        original = repair.load_reference(args.reference)
-        candidate = repair.build(original)
-        repair.require(repair.sha(original[:PREFIX_SIZE]) == ORIGINAL_PREFIX_SHA and
-                       repair.sha(candidate[:PREFIX_SIZE]) == CANDIDATE_PREFIX_SHA and
-                       repair.sha(candidate) == CANDIDATE_SHA,
+        original = args.reference.read_bytes()
+        repair.require(len(original) == repair.SIZE and repair.sha(original) == update.source_sha,
+                       'The reference must match the exact verified 8 MiB input image.')
+        repair.validate_known_checksums(original)
+        candidate = update.build(original)
+        repair.require(repair.sha(original[:PREFIX_SIZE]) == update.source_prefix_sha and
+                       repair.sha(candidate[:PREFIX_SIZE]) == update.target_prefix_sha and
+                       repair.sha(candidate) == update.target_sha,
                        'Backup or candidate differs from the verified Flash fingerprints.')
     journal = (args.journal.open('x', encoding='utf-8') if args.journal else tempfile.NamedTemporaryFile(
         mode='w', encoding='utf-8', dir=Path.cwd(), prefix='mst9u6-flash-', suffix='.jsonl', delete=False))
@@ -308,11 +340,11 @@ def main(argv=None):
             journal.flush()
             os.fsync(journal.fileno())
 
-        log('start', operation=args.operation, reference_image_sha256=repair.BASE_SHA,
-            reference_prefix_sha256=ORIGINAL_PREFIX_SHA, candidate_prefix_sha256=CANDIDATE_PREFIX_SHA,
-            prefix_length=PREFIX_SIZE, expected_write_order=[hex(a) for a in WRITE_ORDER])
+        log('start', operation=args.operation, repair=update.name, reference_image_sha256=update.source_sha,
+            reference_prefix_sha256=update.source_prefix_sha, candidate_prefix_sha256=update.target_prefix_sha,
+            prefix_length=PREFIX_SIZE, expected_write_order=[hex(a) for a in update.write_order])
         try:
-            link = FlashIsp()
+            link = FlashIsp(update)
             try:
                 edid, outcome = run_session(link, args.operation == 'apply', log)
             finally:

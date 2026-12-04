@@ -6,8 +6,10 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import call, patch
 
+import launch_mst9u6_neutral as neutral_launcher
 import launch_mst9u6_repair as launcher
 import mst9u6_flash as updater
+import mst9u6_hdr_neutral as neutral
 import mst9u6_hdr_repair as repair
 
 
@@ -119,6 +121,20 @@ class SimulatedIsp(updater.FlashIsp):
             raise RuntimeError('Simulated link loss during page programming.')
 
 
+def run(link, apply=True):
+    events = []
+
+    def log(event, **values):
+        events.append((event, values))
+
+    try:
+        with redirect_stdout(StringIO()):
+            _, status = updater.run_session(link, apply, log, settle=lambda _: None)
+    except RuntimeError as error:
+        status = str(error)
+    return status, events
+
+
 def test(reference):
     original = repair.load_reference(reference)
     candidate = repair.build(original)
@@ -128,19 +144,6 @@ def test(reference):
     for image, digest in ((original, updater.ORIGINAL_AUDIT_SHA), (candidate, updater.CANDIDATE_AUDIT_SHA)):
         audited = b''.join(updater.sector(image, address) for address in updater.READ_SECTORS)
         assert repair.sha(audited) == digest
-
-    def run(link, apply=True):
-        events = []
-
-        def log(event, **values):
-            events.append((event, values))
-
-        try:
-            with redirect_stdout(StringIO()):
-                _, status = updater.run_session(link, apply, log, settle=lambda _: None)
-        except RuntimeError as error:
-            status = str(error)
-        return status, events
 
     link = SimulatedIsp(original)
     result, events = run(link, False)
@@ -210,6 +213,54 @@ def test(reference):
     print('launcher without backup: check only, cancel, and explicit APPLY verified')
 
 
+def test_neutral(reference):
+    original = repair.load_reference(reference)
+    installed = repair.build(original)
+    expected = neutral.build(installed)
+    assert repair.sha(expected) == neutral.TARGET_IMAGE_SHA
+
+    link = SimulatedIsp(installed)
+    link.update = neutral.NEUTRAL_UPDATE
+    assert run(link, False)[0] == 'read_only_checks_passed'
+    assert not link.writes and link.data == installed
+    assert run(link)[0] == 'repair_written_and_verified'
+    assert link.data == expected
+    assert tuple(address for op, address in link.writes if op == 0x20) == neutral.WRITE_ORDER
+    writes = list(link.writes)
+    assert run(link)[0] == 'already_repaired' and link.writes == writes
+
+    link = SimulatedIsp(original)
+    link.update = neutral.NEUTRAL_UPDATE
+    assert 'does not match the installed HDR dimming repair' in run(link)[0]
+    assert not link.writes and link.resets == 1
+
+    link = SimulatedIsp(installed)
+    link.update = neutral.NEUTRAL_UPDATE
+    link.data[0x80000] ^= 1
+    assert run(link, False)[0] == 'read_only_checks_passed'
+    assert 'live firmware range does not match' in run(link)[0]
+    assert not link.writes and link.resets == 2
+
+    link = SimulatedIsp(installed, fault='link_lost_mid_write')
+    link.update = neutral.NEUTRAL_UPDATE
+    result, events = run(link)
+    assert 'Simulated link loss' in result and link.resets == 0
+    assert any(event == 'isp_reset_withheld' for event, _ in events)
+
+    with patch.object(neutral_launcher.sys, 'platform', 'win32'), redirect_stdout(StringIO()):
+        with patch('builtins.input', return_value='APPLY'), \
+                patch.object(launcher, 'run_core', return_value='read_only_checks_passed') as core:
+            assert neutral_launcher.main([]) == 0
+            core.assert_called_once_with('check', None, update=neutral.NEUTRAL_UPDATE)
+        with patch('builtins.input', return_value='APPLY NEUTRAL'), \
+                patch.object(launcher, 'run_core', side_effect=['read_only_checks_passed',
+                                                               'repair_written_and_verified']) as core:
+            assert neutral_launcher.main([]) == 0
+            assert core.call_args_list == [call('check', None, update=neutral.NEUTRAL_UPDATE),
+                                           call('apply', None, update=neutral.NEUTRAL_UPDATE)]
+    print('Neutral update checked on installed, stock, already-neutral and interrupted Flash.')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('reference', type=Path)
@@ -217,3 +268,4 @@ if __name__ == '__main__':
     if not __debug__:
         parser.error('Run with Python assertions enabled.')
     test(args.reference)
+    test_neutral(args.reference)

@@ -21,15 +21,16 @@ def log_directory():
     return logs
 
 
-def run_core(operation, backup):
+def run_core(operation, backup, *, update=flash.DIMMING_UPDATE):
     stamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
-    journal = log_directory() / f'{operation}-{stamp}.jsonl'
+    label = operation if update == flash.DIMMING_UPDATE else f'{update.name}-{operation}'
+    journal = log_directory() / f'{label}-{stamp}.jsonl'
     argv = [operation]
     if backup is not None:
         argv.append(str(backup.resolve()))
     argv.extend(['--journal', str(journal)])
     try:
-        flash.main(argv)
+        flash.main(argv, update=update)
     except (OSError, RuntimeError, KeyboardInterrupt) as error:
         print(f'Stopped. {error or type(error).__name__}')
         print(f'Journal: {journal}')
