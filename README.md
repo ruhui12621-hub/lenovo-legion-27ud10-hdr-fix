@@ -3,26 +3,26 @@
 This tool **writes a persistent patch to the monitor's SPI Flash** to skip the routine that lowers HDR brightness after about 40 minutes. HDRReset sends display-control commands from Windows while the monitor is running.
 
 > [!CAUTION]
-> **Unofficial firmware flashing can brick the monitor.** If programming fails or is interrupted, the monitor may no longer start and could need board-level service. Damage caused by the modification may affect warranty coverage. [Risks and recovery](docs/technical.md#risks-and-recovery) · [Lenovo warranty information](https://iknow.lenovo.com.cn/detail/431230)
+> **Unofficial firmware flashing can brick the monitor.** The app has no automatic backup or recovery. A failed or interrupted write can leave the monitor unable to start, and recovery may require board-level service. Damage caused by the modification may affect warranty coverage. [Risks and recovery](docs/technical.md#risks-and-recovery) · [Lenovo warranty information](https://iknow.lenovo.com.cn/detail/431230)
 
 > [!IMPORTANT]
-> **Requires 64-bit Windows and direct HDMI from an AMD GPU.** NVIDIA and Intel display outputs are unsupported. This release uses fixed AMD driver indices (`adapter=0`, `display=4`) and was tested on one Lenovo Legion Pro 27UD-10 with a matching firmware image. Check the route before reading a backup if you are unsure which GPU drives the port. [Check the HDMI route](docs/backup.md#check-the-hdmi-route)
+> **Requires 64-bit Windows and direct HDMI from an AMD GPU.** NVIDIA and Intel display outputs are unsupported. The repair uses fixed AMD driver indices (`adapter=0`, `display=4`) and supports one verified firmware image. Check the route if you are unsure which GPU drives the port. [Check the HDMI route](docs/backup.md#check-the-hdmi-route)
 
-[Download Lenovo-27UD10-HDR-Fix.exe](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/v0.1.0/Lenovo-27UD10-HDR-Fix.exe) · [Release and download checksum](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/v0.1.0)
+[Download Lenovo-27UD10-HDR-Fix.exe](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/v0.2.0/Lenovo-27UD10-HDR-Fix.exe) · [Release and download checksum](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/v0.2.0)
 
 ## Quick start
 
-1. **Get this monitor’s original 8 MiB `.bin` backup.** [Verify an existing backup](docs/backup.md#verify-an-existing-backup) (optional) or [read a backup before flashing](docs/backup.md#read-an-original-backup).
-2. **Open the app and pick the backup.** Close HDRReset and other monitor control apps. Double-click the downloaded `.exe` and select your `.bin`. The first check only reads the monitor's firmware. The screen may briefly go black and come back.
-3. **Wait for `Read-only check passed.`** Press Enter without typing to close without flashing. To start flashing, type `APPLY` and press Enter. Keep the PC and monitor powered and the HDMI cable connected until the app finishes.
+1. **Open the app.** Close HDRReset and other monitor control apps. Double-click the EXE. No backup file is required.
+2. **Wait for `Read-only check passed.`** The app reads ten Flash sectors twice and matches them against the reference. The display may go dark or reinitialize.
+3. **Choose whether to flash.** Press Enter to exit. If you accept the risk, type `APPLY` and press Enter. Before the first erase, the app checks the SHA-256 of the whole 1.82 MiB region covered by the firmware checksums and nearby guard sectors. This pass can take several minutes. Keep the PC and monitor powered and the HDMI cable connected until the app finishes.
 
 | What you see | What it means |
 | --- | --- |
-| `The audited Flash sectors already match the repair.` | The patch is already installed. There is nothing to flash. |
+| `The ten audited Flash sectors already match the repair.` | The checked sectors match the installed patch. There is nothing to flash. |
 | `Programming and sector readback passed.` | The app wrote the patch and read it back successfully. |
 | `Stopped.` | Save the log at the path shown after `Journal:`. If the app says `Keep the monitor powered and connected`, leave power and HDMI connected. Do not rerun the app or restart the monitor until the log has been reviewed. |
 
-The download is a single executable. Python is bundled. Logs are saved in `%LOCALAPPDATA%\Lenovo27UD10HDRFix\logs`.
+The download is a single executable with Python bundled. Logs are saved in `%LOCALAPPDATA%\Lenovo27UD10HDRFix\logs`. An [optional full Flash backup](docs/backup.md) is a separate procedure and cannot guarantee recovery.
 
 ## What changes after 40 minutes
 
@@ -73,6 +73,6 @@ flowchart TD
 
 **The patch replaces the four-byte call at `0x38190F` with two NOPs.** The function labels describe observed behavior in the AEON firmware. `OLEDAdjustBrightness` and `BrightnessReg` are diagnostic strings from the converter at `0x3DD694`. [Full call trace and captured I²C bytes](docs/research-record.md#firmware-map-and-patch)
 
-**What was verified on hardware.** One monitor was flashed and reinitialized on ISP exit. HDMI 240 Hz and 10-bit HDR worked afterward, and the audited Flash sectors matched the patch in a separate readback session. Physical brightness after 40 minutes, a cold boot after disconnecting power, and long-term OLED wear remain unverified.
+**What was verified.** The earlier writer flashed one monitor. HDMI 240 Hz and 10-bit HDR worked after ISP exit, and a separate readback matched the patch. The v0.2.0 writer produced the same firmware in the Flash simulator. A v0.2.0 hardware write, physical brightness after 40 minutes, a power-disconnected cold boot, and long-term OLED wear remain unverified.
 
 [Technical notes](docs/technical.md) explain the exact firmware image, instruction patch, and Flash checks. The [research handoff](docs/research-record.md) preserves the evidence, findings that did not pan out, and steps to reproduce the offline tests.

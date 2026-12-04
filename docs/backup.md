@@ -2,7 +2,7 @@
 
 [Back to the repair quick start](../README.md) · [Research handoff](research-record.md)
 
-Use the original 8 MiB `.bin` saved from the target monitor before flashing. [Already have the file? Verify it offline.](#verify-an-existing-backup) [Need the file? Read an original backup.](#read-an-original-backup)
+The current repair app verifies live Flash against built-in fingerprints and runs without a backup file. This guide is for optionally saving the original 8 MiB `.bin` before flashing or using it for offline research. The app has no recovery function. [Verify an existing backup](#verify-an-existing-backup) · [Read an original backup](#read-an-original-backup)
 
 ## Verify an existing backup
 
@@ -28,7 +28,7 @@ From the repository root, with Python installed, run the [EDID-only route check]
 python tools/check_adl_route.py
 ```
 
-Continue only if it reports `ADL route matched` for your monitor. It checks the model and EDID checksum on that exact route without entering ISP or reading Flash. If the check fails, confirm the direct AMD HDMI connection and retry. A setup requiring different ADL indices needs a different build. The reader identifies the Flash chip after entering ISP, and the repair EXE later verifies the image and live Flash contents.
+Continue only if it reports `ADL route matched` for your monitor. It checks the model and EDID checksum on that exact route without entering ISP or reading Flash. If the check fails, confirm the direct AMD HDMI connection and retry. A setup requiring different ADL indices needs a different build. The reader identifies the Flash chip after entering ISP, and the repair EXE verifies the live Flash contents independently.
 
 ### Build the Windows reader
 
@@ -42,13 +42,13 @@ cl /nologo /EHsc /std:c++17 /O2 /utf-8 tools\ADLMstarFullFirmwareReader.cpp /Fe:
 
 1. Close HDRReset and other monitor tools. Keep the computer, monitor, and HDMI connection active throughout both passes. Run `MstarFullFirmwareReader.exe`.
 2. Wait for both passes. The reader produces a timestamped `MstarFullRead_*.bin` and a text log beside the executable. Use a dump only if the two passes complete, the file size is exactly **8,388,608 bytes**, and the log reports `Byte differences=0` with matching SHA-256 values. Retain a copy separately.
-3. [Verify the backup offline](#verify-an-existing-backup) before following the repair quick start. You can also compare the file's SHA-256 with the [required original hash](technical.md#image-hashes). A successful read can belong to a different firmware version, and the repair stops on a hash mismatch.
+3. [Verify the backup offline](#verify-an-existing-backup) if you want to check its compatibility. You can also compare the file's SHA-256 with the [verified original hash](technical.md#image-hashes). A successful read can belong to a different firmware version.
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\MstarFullRead_YYYYMMDD_HHMMSS.bin
 ```
 
-Use your own target monitor's dump for any physical write. The date in the example filename is a placeholder. Store the full dump privately because the Flash can contain device-specific data. The repaired image and the full original image are generated locally.
+Use only your own monitor's dump if you pass an optional file to the repair app. The date in the example filename is a placeholder. Store the full dump privately because the Flash can contain device-specific data. The repaired image and the full original image are generated locally.
 
 ## Inspect the running display
 

@@ -6,7 +6,7 @@ For the investigation history, matched hardware audit results, and runnable AEON
 
 ## Supported hardware path
 
-The Windows executable uses AMD ADL over direct HDMI to reach the MStar ISP bridge. It uses fixed ADL indices `adapter=0` and `display=4`, as tested on one unit. An AMD GPU by itself does not establish compatibility. The monitor EDID, Flash parameters, [original backup SHA-256](#image-hashes), and live sectors must also match. The [backup guide and full read-only reader](backup.md) document how to acquire and verify the source image.
+The Windows executable uses AMD ADL over direct HDMI to reach the MStar ISP bridge. It uses fixed ADL indices `adapter=0` and `display=4`, as tested on one unit. The monitor EDID, Flash parameters, and the [verified Flash range](#image-hashes) must also match. The [optional backup guide](backup.md) documents source-image acquisition.
 
 ## Firmware timing
 
@@ -30,23 +30,23 @@ The raw DEFLATE change preserves the stream length and layout. The builder fully
 
 ### Writing and verifying Flash
 
-The launcher first runs a read-only audit. Typing `APPLY` starts a new ISP session that repeats the safety checks before any erase.
+The launcher first runs a quick read-only audit. Typing `APPLY` starts a new ISP session that repeats the quick checks and verifies the full checksum-covered Flash range before any erase.
 
 ```mermaid
 flowchart TD
     accTitle: Flash audit, confirmation, and readback
-    accDescr: The launcher audits the monitor before any erase. An audit failure or an already repaired monitor ends the run without a write. For original Flash contents, the user must type APPLY before the tool repeats its checks, writes the three sectors, and verifies the result.
-    backup["Original 8 MiB<br/>backup"]
+    accDescr: The launcher checks ten Flash sectors. An audit failure or an already repaired monitor ends the run without a write. After the user types APPLY, the tool verifies the larger firmware range before erase, writes the three sectors, and reads back all ten sectors.
+    launch["Open the<br/>repair tool"]
     audit{"Read-only audit"}
     stopped["Stop before erasing"]
     installed["Already repaired<br/>No erase or program"]
     confirm{"Type APPLY?"}
-    repeatCheck["Repeat ISP audit<br/>Test write-enable latch"]
+    repeatCheck["Repeat audit and verify<br/>1.82 MiB before erase"]
     writeSectors["Erase, write and verify<br/>3 × 4 KiB sectors"]
     verify["Read back all<br/>10 audited sectors"]
     reconnect["Exit ISP and<br/>verify the same EDID"]
 
-    backup --> audit
+    launch --> audit
     audit -->|Failed check| stopped
     audit -->|Patched image| installed
     audit -->|Original matches| confirm
@@ -60,15 +60,15 @@ flowchart TD
 If an erase or program may be incomplete, the writer records the failure in the journal and withholds the ISP reset. Follow the launcher's message about keeping power and HDMI connected.
 
 1. **Identify the hardware.** Match the EDID and its checksum, then reach the MStar ISP bridge at DDC I²C address `0x49` through AMD ADL. Read JEDEC, SFDP, and status registers twice. Require ID `C2 20 17`, 8 MiB, three-byte addressing, and SFDP confirmation that opcode `0x20` erases **4 KiB**. An unexpected protection, busy, or failure flag stops the run.
-2. **Audit live bytes and transport.** Read ten sectors twice, including the three targets, their immediate neighbors, and the compression footer. A write requires exact original bytes. A read opcode clocks a full **128-byte** payload to verify transport without programming Flash. `apply` repeats the audit in its own ISP session and checks the volatile Write Enable and Write Disable latch before the first erase.
+2. **Audit live bytes and transport.** Read ten sectors twice, covering the targets, neighbors, and compression footer. Require exact agreement between the two reads and match the SHA-256 of the concatenated sectors against the original or installed-patch fingerprint. A read opcode clocks a full **128-byte** payload to verify transport without programming Flash. In a fresh ISP session, `apply` repeats those checks and requires the original state. It then reads `0x000000–0x1D1FFF` (1,908,736 bytes) once and matches its SHA-256 against the reference. That range contains both CRC32 fields, all their input bytes, and the final guard sector. The original patch builder creates the candidate from the verified live bytes. Its SHA-256 and the volatile Write Enable and Write Disable latch must match expectations before the first erase.
 3. **Erase and program.** Recheck each original sector just before its erase. Process `0x145000` (compressed code), `0x1D0000` (package CRC), then `0x010000` (main CRC and boot-related data). Verify the erased sector is all `FF` and both neighbors still match the backup. Program in aligned 128-byte chunks because the tested ADL route rejected a full 256-byte programming payload. Poll status and verify each 256-byte page and each complete sector.
-4. **Finish or stop.** Reread all ten sectors against the candidate before requesting ISP exit. Check the EDID after reconnect. A Windows session lock prevents concurrent use of this writer, and `apply` asks Windows to prevent idle sleep. The journal records progress and failure even if the monitor goes black.
+4. **Finish or stop.** Reread all ten audited sectors and compare them byte-for-byte with the candidate before requesting ISP exit. Check the EDID after reconnect. A Windows session lock prevents concurrent use of this writer, and the writer asks Windows to prevent idle sleep during the audits and the write. The journal records progress and failure even if the monitor goes black.
 
 An erase is required because some target bits must change from zero to one. The **30 changed bytes** therefore require erasing and rewriting **three 4 KiB sectors**. The order keeps the boot-related sector last but does not make the operation atomic.
 
 ## Risks and recovery
 
-- An interruption such as a power cut, HDMI disconnect, GPU reset, or write failure can leave the monitor unable to start or respond to HDMI ISP. Keep the original backup. Board-level SPI recovery remains unverified on this monitor and may require hardware service.
+- An interruption such as a power cut, HDMI disconnect, GPU reset, or write failure can leave the monitor unable to start or respond to HDMI ISP. The repair app creates no backup and has no recovery function. Even with a separately saved original image, board-level SPI recovery remains unverified on this monitor and may require hardware service.
 - Damage attributed to an unofficial modification may be excluded from warranty coverage. The outcome depends on local law, the terms for the unit, and the cause of the damage. [Lenovo China monitor warranty](https://iknow.lenovo.com.cn/detail/431230) · [Lenovo China service terms](https://newsupport.lenovo.com.cn/policyDetails.html?docid=1282893416968)
 - Sustaining higher brightness can increase power use, heat, and OLED wear. Lenovo's purpose for this particular timer and the long-term impact of bypassing it are unknown.
 
@@ -79,13 +79,13 @@ An erase is required because some target bits must change from zero to one. The 
 | AEON runtime simulation | Original firmware sent 111 timed reductions in each of the two tested HDR presets. The patched images sent zero over 45:01. Normal HDR/SDR gain, same-preset reset, and selected OLED maintenance tests passed. |
 | Boot simulation | The firmware's own inflater produced the full expected runtime from both images. A control with `DB 6B` replaced by `00 00` also passed after recomputing both covering CRCs. The patch retains those bytes. A second control decoded only the 4,096 bytes specified in its modified footer but still reached the application entry. Validation checks the full decoded output. |
 | Flash writer and power-cut simulations | The simulated complete write matched the full 8 MiB candidate. Fault cases covered incompatible erase geometry, write protection, truncated transfers, neighbor erasure, and interrupted programming. Across all six sector orders, all 18 snapshots taken immediately after an erase failed at least one known CRC32. This measures the unsafe intermediate state, not the real-world probability of bricking. |
-| One real monitor | Flash write and soft restart after ISP exit succeeded. A later ISP session verified all ten audited sectors twice. HDMI 240 Hz, 10-bit HDR, and DDC/CI worked afterward. A power-disconnected cold boot, physical luminance after the trigger, and long-term use remain unverified. |
+| One real monitor | The earlier writer flashed one monitor and a later ISP session verified all ten audited sectors twice. HDMI 240 Hz, 10-bit HDR, and DDC/CI worked afterward. The v0.2.0 writer was verified in simulation against the same candidate image. A v0.2.0 hardware write, power-disconnected cold boot, physical luminance after the trigger, and long-term use remain unverified. |
 
 ## Source and offline checks
 
 | File | Role |
 | --- | --- |
-| [`launch_mst9u6_repair.py`](../launch_mst9u6_repair.py) | File picker and confirmation flow used by the executable |
+| [`launch_mst9u6_repair.py`](../launch_mst9u6_repair.py) | Console audit and confirmation flow used by the executable |
 | [`mst9u6_hdr_repair.py`](../mst9u6_hdr_repair.py) | Offline patch builder, checksum validation, and read-only ADL transport |
 | [`mst9u6_flash.py`](../mst9u6_flash.py) | Device audit, guarded write, readback, and journal |
 | [`mst9u6_test_flash.py`](../mst9u6_test_flash.py) | Simulated SPI NOR update and fault tests |
@@ -96,8 +96,10 @@ An erase is required because some target bits must change from zero to one. The 
 | --- | --- |
 | Original 8 MiB backup | `aa4284d0e4117760b77be1b2447a08244858262a7c9475f52fe966c3dab3fafc` |
 | Patched candidate | `1c18c9a00f2d1a3386bd41a1b46f1622ed48a5df7d299559647c4a819423df46` |
+| Original checked range | `0a02409349783d462e7c4322992d3d214d182a975d85e4c7edf702a3716568e1` |
+| Patched checked range | `bcc54ee1062883af4eae55e8f94f87eb624b0625cf3437dc4b3277ca6f17d06f` |
 
-Run these offline checks from the repository with Python 3.12. For a read-only hardware check with the download, use `Lenovo-27UD10-HDR-Fix.exe --check <backup>`.
+The final pre-write audit covers the range above, including all bytes needed by the repair. It leaves the rest of the 8 MiB Flash outside the compatibility check. Run `Lenovo-27UD10-HDR-Fix.exe --check` for the quick ten-sector read-only check without a backup. For offline research, run the following with Python 3.12 and the original backup.
 
 ```powershell
 $backup = 'C:\path\to\original-8m.bin'

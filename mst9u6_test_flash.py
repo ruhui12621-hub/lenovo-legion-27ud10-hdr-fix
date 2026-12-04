@@ -1,8 +1,12 @@
 """Run the complete updater against a modeled ISP bridge and SPI NOR, without hardware."""
 
 import argparse
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
+from unittest.mock import call, patch
 
+import launch_mst9u6_repair as launcher
 import mst9u6_flash as updater
 import mst9u6_hdr_repair as repair
 
@@ -26,9 +30,18 @@ class SimulatedIsp(updater.FlashIsp):
         self.resets = 0
         self.writes = []
         self.fault = fault
+        self.guard_reads = 0
 
     def edid(self):
         return b'simulated EDID'
+
+    def read_sector(self, offset):
+        data = super().read_sector(offset)
+        if self.fault == 'unstable_guard_read' and offset == 0x1D1000:
+            self.guard_reads += 1
+            if self.guard_reads == 2:
+                return bytes([data[0] ^ 1]) + data[1:]
+        return data
 
     def _xfer(self, sent, size=0):
         if sent == b'\x92MSTAR':
@@ -88,6 +101,8 @@ class SimulatedIsp(updater.FlashIsp):
             assert address % repair.SECTOR == 0 and len(command) == 4
             if self.fault == 'wrong_sector_erased':
                 self.data[address - repair.SECTOR:address] = updater.ERASED
+            if self.fault == 'late_guard_corruption' and address == updater.WRITE_ORDER[-1]:
+                self.data[0x146000] ^= 1
             if self.fault != 'erase_ignored':
                 self.data[address:address + repair.SECTOR] = updater.ERASED
             return
@@ -107,6 +122,12 @@ class SimulatedIsp(updater.FlashIsp):
 def test(reference):
     original = repair.load_reference(reference)
     candidate = repair.build(original)
+    assert repair.sha(original[:updater.PREFIX_SIZE]) == updater.ORIGINAL_PREFIX_SHA
+    assert repair.sha(candidate[:updater.PREFIX_SIZE]) == updater.CANDIDATE_PREFIX_SHA
+    assert repair.build(original[:updater.PREFIX_SIZE]) == candidate[:updater.PREFIX_SIZE]
+    for image, digest in ((original, updater.ORIGINAL_AUDIT_SHA), (candidate, updater.CANDIDATE_AUDIT_SHA)):
+        audited = b''.join(updater.sector(image, address) for address in updater.READ_SECTORS)
+        assert repair.sha(audited) == digest
 
     def run(link, apply=True):
         events = []
@@ -115,18 +136,21 @@ def test(reference):
             events.append((event, values))
 
         try:
-            _, status = updater.run_session(link, original, candidate, apply, log, settle=lambda _: None)
+            with redirect_stdout(StringIO()):
+                _, status = updater.run_session(link, apply, log, settle=lambda _: None)
         except RuntimeError as error:
             status = str(error)
         return status, events
 
     link = SimulatedIsp(original)
-    assert run(link, False)[0] == 'read_only_checks_passed'
+    result, events = run(link, False)
+    assert result == 'read_only_checks_passed' and all(event != 'prefix_read_start' for event, _ in events)
     assert link.writes == [] and link.resets == 1 and link.data == original
-    print('check: no write-enable, erase or program commands')
+    print('check without backup: no write-enable, erase or program commands')
 
     link = SimulatedIsp(original)
-    assert run(link)[0] == 'repair_written_and_verified'
+    result, events = run(link)
+    assert result == 'repair_written_and_verified' and sum(event == 'prefix_read_start' for event, _ in events) == 1
     assert link.data == candidate and link.resets == 1
     assert tuple(address for op, address in link.writes if op == 0x20) == updater.WRITE_ORDER
     page_programs = sum(op == 2 for op, _ in link.writes)
@@ -139,24 +163,51 @@ def test(reference):
         ('wrong_erase_size', 'SFDP must advertise', 1, 0),
         ('protected', 'Flash is busy, protected', 1, 0),
         ('truncated_payload', 'payload did not reach', 1, 0),
-        ('unexpected_live_contents', 'live sectors do not consistently match', 1, 0),
+        ('unexpected_live_contents', 'ten Flash sectors do not match', 1, 0),
+        ('unexpected_outside_old_audit', 'live firmware range does not match', 1, 0),
+        ('mixed_original_and_candidate', 'ten Flash sectors do not match', 1, 0),
+        ('unstable_guard_read', 'Repeated Flash reads disagree', 1, 0),
         ('write_enable_rejected', 'did not accept Write Enable', 1, 0),
         ('erase_ignored', 'Erase verification failed', 0, 1),
         ('wrong_sector_erased', 'Erase changed neighboring sector', 0, 1),
         ('program_rejected', 'reported a failure or protection mode', 0, 1),
         ('short_program', 'Page verification failed', 0, 1),
         ('link_lost_mid_write', 'Simulated link loss', 0, 1),
+        ('late_guard_corruption', 'Final readback differs at 0x146000', 0, 3),
     ):
         link = SimulatedIsp(original, fault)
         if fault == 'unexpected_live_contents':
             link.data[0x145100] ^= 1
+        if fault == 'unexpected_outside_old_audit':
+            link.data[0x80000] ^= 1
+            assert run(link, False)[0] == 'read_only_checks_passed'
+            link.resets = 0
+        if fault == 'mixed_original_and_candidate':
+            link.data[0x145000:0x146000] = candidate[0x145000:0x146000]
         if fault == 'protected':
             link.status = 4
         outcome, events = run(link)
         assert error in outcome, (fault, outcome)
         assert link.resets == reset and sum(op == 0x20 for op, _ in link.writes) == erase_count
+        if erase_count == 0 and fault != 'write_enable_rejected':
+            assert link.writes == [], (fault, link.writes)
         assert bool([event for event, _ in events if event == 'isp_reset_withheld']) == (reset == 0)
         print(f'{fault}: stopped at expected check, reset count {reset}')
+
+    with patch.object(launcher.sys, 'platform', 'win32'), redirect_stdout(StringIO()):
+        with patch.object(launcher, 'run_core', return_value='read_only_checks_passed') as core:
+            assert launcher.main(['--check']) == 0
+            core.assert_called_once_with('check', None)
+        with patch('builtins.input', return_value=''), \
+                patch.object(launcher, 'run_core', return_value='read_only_checks_passed') as core:
+            assert launcher.main([]) == 0
+            core.assert_called_once_with('check', None)
+        with patch('builtins.input', return_value='APPLY'), \
+                patch.object(launcher, 'run_core', side_effect=['read_only_checks_passed',
+                                                               'repair_written_and_verified']) as core:
+            assert launcher.main([]) == 0
+            assert core.call_args_list == [call('check', None), call('apply', None)]
+    print('launcher without backup: check only, cancel, and explicit APPLY verified')
 
 
 if __name__ == '__main__':

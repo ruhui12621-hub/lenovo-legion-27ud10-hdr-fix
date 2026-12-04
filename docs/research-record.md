@@ -1,6 +1,6 @@
 # Research handoff
 
-[Quick start](../README.md) · [Repair and Flash design](technical.md) · [Evidence record](../research/results.json) · [v0.1.0 download and checksum](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/v0.1.0)
+[Quick start](../README.md) · [Repair and Flash design](technical.md) · [Evidence record](../research/results.json) · [v0.2.0 download and checksum](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/v0.2.0)
 
 ## Start here
 
@@ -96,6 +96,8 @@ The runtime harness repeats the gain comparison, normal setter and maintenance t
 ## Release provenance
 
 The single Windows executable published as `v0.1.0` bundles the [tagged launcher and two core modules](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/tree/v0.1.0). It was built on Windows x64 with CPython 3.12.10 and PyInstaller 6.22.3 using `--onefile --console --noupx`. The download's `--licenses` option displays notices for Python, PyInstaller, and Tk. The downloadable file was retrieved again after publication and its SHA-256 matched [the recorded digest](../research/results.json). Its `--verify-backup` mode reproduced the released candidate hash without entering ISP. The later docs and research tools did not change the writer, launcher, release tag, or release asset.
+
+`v0.2.0` keeps the same three Flash sectors and 30 changed bytes. It removes the backup picker and uses a built-in SHA-256 fingerprint of the ten sectors for the quick check. After `APPLY`, it verifies the covered `0x000000–0x1D1FFF` range once, builds the exact candidate from those live bytes, and reads the ten sectors back after writing. A simulation with a byte changed at `0x080000` passed the ten-sector check and then stopped at the larger pre-write check without erasing. This version was built with the same Python and PyInstaller versions and carries Python and PyInstaller notices. Release executable and firmware fingerprints are in [the evidence record](../research/results.json). The new writer was exercised in the Flash model. The real monitor write described above used the earlier writer.
 
 ## What would close the remaining validation gaps
 

@@ -6,6 +6,30 @@
     "source_commit": "f7fe9a258559c56581ee0fe7efa8f9375393b663",
     "windows_x64_exe_sha256": "a8452e19602f4bc3c53ae659e42f2c51108395fba68178610a40e88f57a440a9"
   },
+  "backup_free_release": {
+    "tag": "v0.2.0",
+    "windows_x64_exe_sha256": "a52f425da235a4028138f74d724d003a43d75fe33fe636e7df2d96500e356dc0",
+    "windows_x64_exe_size_bytes": 8505504,
+    "preliminary_audit_sector_count": 10,
+    "preliminary_original_sha256": "eb8d49384ef93c2b87cb8326bd1bd4065ee15ffad5b83d27958c0dfc67e0ab76",
+    "preliminary_candidate_sha256": "ed28935cb5f0735afd5198f0ffdd780cdafea01e7f6aae63d7dcd081b2e1f9d2",
+    "pre_write_range": {
+      "flash_offset": "0x000000",
+      "end_exclusive": "0x1d2000",
+      "size_bytes": 1908736,
+      "original_sha256": "0a02409349783d462e7c4322992d3d214d182a975d85e4c7edf702a3716568e1",
+      "candidate_sha256": "bcc54ee1062883af4eae55e8f94f87eb624b0625cf3437dc4b3277ca6f17d06f"
+    },
+    "simulated_mismatch_outside_quick_audit": {
+      "flash_offset": "0x080000",
+      "quick_check": "passed",
+      "pre_write_range_check": "rejected",
+      "erase_count": 0
+    },
+    "simulated_full_image_matches_v0_1_0_candidate": true,
+    "physical_write_tested_with_this_version": false,
+    "automatic_recovery_available": false
+  },
   "images": {
     "size_bytes": 8388608,
     "original_sha256": "aa4284d0e4117760b77be1b2447a08244858262a7c9475f52fe966c3dab3fafc",
