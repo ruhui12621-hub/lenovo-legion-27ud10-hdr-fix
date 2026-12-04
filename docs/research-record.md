@@ -69,7 +69,7 @@ Windows' user-mode monitor API exposes [DDC/CI VCP operations](https://learn.mic
 
 ## Reproduce the offline results
 
-The offline research commands below use the [included original image](../research/reference/README.md). They operate on local files or the AEON emulator. The current release runs without a backup. Use `Lenovo-27UD10-HDR-Fix.exe --check` for the quick read-only check on a connected monitor.
+For a fresh checkout, start with the [complete offline walkthrough](../README.md#decompress-and-rebuild-offline). The commands below also cover the standalone Flash model and the additional boot control cases. Use `Lenovo-27UD10-HDR-Fix.exe --check` for the quick read-only check on a connected monitor.
 
 From the repository directory in PowerShell, build the offline candidate and run the simulated writer and encoder. Use new output paths if these files already exist.
 
@@ -96,7 +96,7 @@ The runtime harness repeats the gain comparison, normal setter and maintenance t
 
 The legacy `v0.1.0` release required the original backup. Its single Windows executable bundles the [tagged launcher and two core modules](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/tree/v0.1.0). It was built on Windows x64 with CPython 3.12.10 and PyInstaller 6.22.3 using `--onefile --console --noupx`. Its `--licenses` option displays notices for Python, PyInstaller, and Tk. The published file matched [the recorded digest](../research/results.json), and `--verify-backup` reproduced the candidate hash without entering ISP.
 
-`v0.2.0` keeps the same three Flash sectors and 30 changed bytes. It removes the backup picker and uses a built-in SHA-256 fingerprint of the ten sectors for the quick check. After `APPLY`, it verifies the covered `0x000000–0x1D1FFF` range once, builds the exact candidate from those live bytes, and reads the ten sectors back after writing. A simulation with a byte changed at `0x080000` passed the ten-sector check and then stopped at the larger pre-write check without erasing. This version was built with the same Python and PyInstaller versions and carries Python and PyInstaller notices. Release executable and firmware fingerprints are in [the evidence record](../research/results.json). The new writer was exercised in the Flash model. The real monitor write described above used the earlier writer.
+`v0.2.0` keeps the same three Flash sectors and 30 changed bytes. It removes the backup picker and uses a built-in SHA-256 fingerprint of the ten sectors for the quick check. After `APPLY`, it verifies the covered `0x000000–0x1D1FFF` range once, builds the exact candidate from those live bytes, and reads the ten sectors back after writing. A simulation with a byte changed at `0x080000` passed the ten-sector check and then stopped at the larger pre-write check without erasing. The new writer was exercised in the Flash model. The real monitor write described above used the earlier writer. [Release build and bundled notices](build-release.md) · [Recorded fingerprints](../research/results.json)
 
 ## Physical measurements and other firmware versions
 

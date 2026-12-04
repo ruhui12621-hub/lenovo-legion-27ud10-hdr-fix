@@ -26,7 +26,7 @@ This tool **writes a persistent patch to the monitor's SPI Flash** to skip the r
 
 The download is a single executable with Python bundled. Logs are saved in `%LOCALAPPDATA%\Lenovo27UD10HDRFix\logs`. An [optional full Flash backup](docs/backup.md) is a separate procedure and cannot guarantee recovery.
 
-**Reproduce the research offline.** The main branch includes the exact original 8 MiB image and a separate read-only Windows acquisition tool. [Reference firmware, reader, and checksums](research/reference/README.md)
+**Reproduce the research offline.** The main branch includes the exact original 8 MiB image. [Run the offline checks](#decompress-and-rebuild-offline) · [Reference firmware and read-only reader](research/reference/README.md)
 
 ## What changes after 40 minutes
 
@@ -119,23 +119,44 @@ The main firmware image occupies Flash `[0x040080, 0x1A0C22)`. In the table, the
 
 ### Decompress and rebuild offline
 
-Clone or download the repository's main branch and run these commands from its root in PowerShell with Python 3.12. The scripts use the Python standard library and the [included original 8 MiB reference](research/reference/README.md). The Windows repair EXE checks live Flash and needs no backup file.
+Use Python 3.12 with the Windows `py` launcher. Open PowerShell in a folder where you want to put the checkout. The first three lines use Git. With the source ZIP, extract it, open PowerShell in the extracted folder, and start at `$reference`. [Python installer](https://www.python.org/downloads/release/python-31210/) · [Source ZIP](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/archive/refs/heads/main.zip)
+
+The tests use the [included original 8 MiB reference](research/reference/README.md) and Python's standard library. They run without a monitor, AMD driver, or `pip install`. Each run puts its outputs in a new `offline-*` folder.
+
+```powershell
+git clone --branch main https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix.git
+if ($LASTEXITCODE -ne 0) { throw 'Could not clone the repository.' }
+Set-Location .\lenovo-legion-27ud10-hdr-fix
+
+$reference = '.\research\reference\original-8m.bin'
+if ((Get-FileHash -LiteralPath $reference -Algorithm SHA256).Hash -ne 'aa4284d0e4117760b77be1b2447a08244858262a7c9475f52fe966c3dab3fafc') {
+    throw 'Use the exact original 8 MiB image from this checkout.'
+}
+$out = (New-Item -ItemType Directory ('offline-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff')) -ErrorAction Stop).FullName
+$candidate = Join-Path $out 'candidate.bin'
+
+py -3.12 research/extract_regions.py $reference (Join-Path $out 'extracted')
+if ($LASTEXITCODE -ne 0) { throw 'Firmware extraction failed.' }
+py -3.12 research/deflate_local.py $reference
+if ($LASTEXITCODE -ne 0) { throw 'DEFLATE verification failed.' }
+py -3.12 mst9u6_hdr_repair.py build $reference --candidate $candidate --audit (Join-Path $out 'build-report.json')
+if ($LASTEXITCODE -ne 0) { throw 'Candidate build failed.' }
+py -3.12 research/trace_gain_path.py $reference
+if ($LASTEXITCODE -ne 0) { throw 'I²C trace failed.' }
+py -3.12 research/verify_runtime.py $reference $candidate --report (Join-Path $out 'runtime-results.json')
+if ($LASTEXITCODE -ne 0) { throw 'Runtime simulation failed.' }
+py -3.12 research/verify_boot.py $reference $candidate --native --entry 0x257B --case candidate --report (Join-Path $out 'native-boot-results.json')
+if ($LASTEXITCODE -ne 0) { throw 'Native boot simulation failed.' }
+```
+
+The candidate SHA-256 should be `1c18c9a00f2d1a3386bd41a1b46f1622ed48a5df7d299559647c4a819423df46`. In `runtime-results.json`, each HDR preset should show 111 timed writes on the original and zero on the patch. The native boot check can take a few minutes. In `native-boot-results.json`, look for `full_runtime_verified: true`, `bytes_inflated: 2054576`, and `handoff: 0x200100`. The modeled single-image path can log `CRC32 of dual image merge.bin FAIL` before continuing with the original bank layout. [Loader controls](docs/research-record.md#loader-controls)
+
+#### How the offline builder works
 
 1. **Extract and decompress.** Slice the Flash dump from `0x0CEAF8` up to `0x1A0C1C` and use raw DEFLATE mode with `zlib.decompressobj(wbits=-15)`. Verify that the decoder reaches the end of the stream, consumes the full slice, and produces the length stored in the footer. Prepend the uncompressed prefix to recover the image loaded at `0x200000`. The [extraction script](research/extract_regions.py) saves that combined image as `aeon-loaded-at-0x200000.bin`.
 2. **Edit the decoded instruction.** Within the decompressed stream, runtime address `0x38190F` is at offset `0x0F2E97` from `0x28EA78`. Replace `E4 00 71 DE` with `80 01 80 01` at that offset.
 3. **Re-encode the affected DEFLATE tokens.** The [local encoder](research/deflate_local.py) parses the original Huffman blocks and finds the tokens that produce the edited bytes. It extends the window to include later length-distance copies that use those bytes, then searches for replacement literals and copies using the original block's Huffman tables. For this patch, it re-encodes a 39-byte decoded window into **exactly 164 bits**, fitting the original bit span. The surrounding bits, total stream length, and Flash offsets stay fixed. A fresh whole-stream zlib compression at level 9 produced 860,901 bytes for this edit, while the original stream occupies 860,452 bytes.
 4. **Validate and rebuild the image.** Inflate the new stream again and compare the entire output with the expected patched runtime. Reuse the prefix and footer at their original offsets. Recompute the main image CRC32 first, then the package CRC32, which covers the updated main checksum field. The offline builder applies the verified compressed bytes and checks the decoded result and both CRC32 values.
-
-Use paths that do not already exist for the outputs.
-
-```powershell
-$reference = '.\research\reference\original-8m.bin'
-python research/extract_regions.py $reference .\firmware-extract
-python research/deflate_local.py $reference
-python mst9u6_hdr_repair.py build $reference --candidate .\candidate.bin --audit .\build-report.json
-```
-
-The encoder command checks that the search reproduces the released stream. The builder writes the candidate and records its SHA-256 for comparison with the [verified image hashes](docs/technical.md#image-hashes).
 
 ### How the firmware runs in the emulator
 
@@ -166,15 +187,7 @@ In both HDR Photo and TB400, the original produced 111 timed writes and the patc
 
 **Check that the loader can unpack the patch.** A separate `BootCpu` subclass models Flash, SRAM, DDR readiness, memory-mapped registers, and BDMA copies. The quick run uses Python zlib for inflation. With `--native --entry 0x257B`, the emulator executes the firmware's own inflater from the normal bank-selection checkpoint. The test checks both the handoff at `0x200100` and all 2,054,576 bytes of inflated output. A short-size control showed that the handoff can still occur with incomplete output. [Boot harness](research/verify_boot.py) · [Recorded loader controls](docs/research-record.md#loader-controls)
 
-With the reference and candidate from the preceding section, run the trace, timed comparison, and native candidate boot check offline.
-
-```powershell
-python research/trace_gain_path.py $reference
-python research/verify_runtime.py $reference .\candidate.bin --report .\runtime-results.json
-python research/verify_boot.py $reference .\candidate.bin --native --entry 0x257B --case candidate --report .\native-boot-results.json
-```
-
-The timed comparison should report 111 original writes and zero patched writes per HDR preset. In the native boot report, look for `full_runtime_verified: true`, `bytes_inflated: 2054576`, and `handoff: 0x200100`. The single-image path can log `CRC32 of dual image merge.bin FAIL` before falling back to the original bank. [Loader controls](docs/research-record.md#loader-controls)
+[Run the emulator checks](#decompress-and-rebuild-offline)
 
 ### AMD ADL read and write commands
 
@@ -208,7 +221,7 @@ self._finish_mutation(0.5)
 
 [ADL transport and reader](mst9u6_hdr_repair.py) · [Guarded writer with erase and readback checks](mst9u6_flash.py)
 
-[Technical notes](docs/technical.md) explain the exact firmware image, instruction patch, and Flash checks. The [research handoff](docs/research-record.md) preserves the evidence, findings that did not pan out, and steps to reproduce the offline tests.
+[Technical notes](docs/technical.md) · [Research handoff and extended tests](docs/research-record.md) · [Build the Windows release from source](docs/build-release.md)
 
 ## License
 
