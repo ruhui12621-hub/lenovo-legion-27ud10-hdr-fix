@@ -30,21 +30,21 @@ In the HDR Photo and HDR TB400 simulations, the original firmware starts at **10
 
 ### Gain timeline
 
-These are simulated values for the OLED panel gain register **`0x005E`**. **Held** means the timer left the previous value in effect.
+The table shows the original firmware's internal gain (0–255) alongside simulated values for OLED panel register **`0x005E`**. **Held** means the timer left the previous register value in effect.
 
-| Time in stable HDR | Original `0x005E` | Patched `0x005E` |
-| --- | --- | --- |
-| 30:00 | Held 1023 (`0x03FF`) | Held 1023 (`0x03FF`) |
-| 35:00 | Held 1023 (`0x03FF`) | Held 1023 (`0x03FF`) |
-| 39:59 | Held 1023 (`0x03FF`) | Held 1023 (`0x03FF`) |
-| 40:00 | Held 1023 (`0x03FF`) | Held 1023 (`0x03FF`) |
-| **40:01** | **First write 1019 (`0x03FB`)** | Held 1023 (`0x03FF`) |
-| 40:10 | Write 983 (`0x03D7`) | Held 1023 (`0x03FF`) |
-| 40:30 | Write 903 (`0x0387`) | Held 1023 (`0x03FF`) |
-| 41:00 | Write 782 (`0x030E`) | Held 1023 (`0x03FF`) |
-| 41:30 | Write 662 (`0x0296`) | Held 1023 (`0x03FF`) |
-| **41:51** | **Final write 578 (`0x0242`)** | Held 1023 (`0x03FF`) |
-| 41:52–45:01 | Held 578 (`0x0242`) | Held 1023 (`0x03FF`) |
+| Time in stable HDR | Original internal gain (0–255) | Original `0x005E` | Patched `0x005E` |
+| --- | ---: | --- | --- |
+| 30:00 | 255 | Held 1023 (`0x03FF`) | Held 1023 (`0x03FF`) |
+| 35:00 | 255 | Held 1023 (`0x03FF`) | Held 1023 (`0x03FF`) |
+| 39:59 | 255 | Held 1023 (`0x03FF`) | Held 1023 (`0x03FF`) |
+| 40:00 | 255 | Held 1023 (`0x03FF`) | Held 1023 (`0x03FF`) |
+| **40:01** | **254** | **First write 1019 (`0x03FB`)** | Held 1023 (`0x03FF`) |
+| 40:10 | 245 | Write 983 (`0x03D7`) | Held 1023 (`0x03FF`) |
+| 40:30 | 225 | Write 903 (`0x0387`) | Held 1023 (`0x03FF`) |
+| 41:00 | 195 | Write 782 (`0x030E`) | Held 1023 (`0x03FF`) |
+| 41:30 | 165 | Write 662 (`0x0296`) | Held 1023 (`0x03FF`) |
+| **41:51** | **144** | **Final write 578 (`0x0242`)** | Held 1023 (`0x03FF`) |
+| 41:52–45:01 | 144 | Held 578 (`0x0242`) | Held 1023 (`0x03FF`) |
 
 ### Function chain and register
 
