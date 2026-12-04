@@ -48,14 +48,26 @@ The emulator's normal single-image fixture can log a dual-image CRC failure whil
 
 ## HDRReset, VCP and alternative leads
 
-The inspected HDRReset application had a configurable host refresh timer with a default of 30 minutes. The user reported seeing no dimming by eye while it refreshed every 30 minutes, before the expected threshold. That observation did not record the exact commands or panel gain across the threshold. A host refresh and the scaler's timer are separate. Under steady HDR, the same-preset `VCP 0xEF` with value `0x09` writes panel gain `1023` without clearing the timer or active-ramp state in the fixture. Re-running HDR input configuration explicitly clears that state. Timing and input reconfiguration can therefore change what someone sees on hardware, and the stable fixture does not explain every refresh schedule.
+The inspected HDRReset build calls Windows `SetVCPFeature` with code `0xEF` and the selected HDR preset. The saved preset on the test PC was HDR Photo (`0x09`), and the default refresh interval was 30 minutes. The user reported no visible dimming with that interval. The periodic refresh in the app and the dimming counter in the scaler are separate timers.
+
+**The same VCP command can clear the scaler's timer.** The earlier same-preset fixture covered the path that writes full panel gain (`1023`) and leaves the timer running. A follow-up using the original firmware and the same `0xEF = 0x09` found a conditional path from the VCP handler at `0x3945AB` through `0x38E8E2` and `0x38DD99`. At `0x38E421` the firmware calls the HDR input configuration routine `0x295284` with the enable argument set to `1`. The instruction at `0x37D2DE` clears the seconds counter at `0x48418E`. The same initialization restores internal gain to `255` at `0x48418A` and clears the active-ramp flag at `0x484195`.
+
+| Simulated HDR Photo refresh schedule | Counter across each refresh | First timed reduction |
+| --- | ---: | ---: |
+| Refresh at 30:00, input initialization branch skipped | 1800 → 1800 | 40:01 |
+| Refresh at 30:00, input initialization branch taken, then no more refreshes | 1800 → 0 | 70:01 |
+| Refresh at 30:00 and 60:00, input initialization branch taken both times, then no more refreshes | 1800 → 0 at each refresh | 100:01 |
+
+The follow-up began at the VCP dispatcher `0x393869` and let the firmware select the path and execute its own stores. In the modeled input slot 0, the branch was taken with bit `0x01` set in the settings byte at offset `+0x3D`, bit `0x02` set at `0x22720C`, bits `0x0C` clear at `0x227210`, and a nonzero link-state byte at `0x564C4C`. The HDR receiver, video hardware, and timing waits were modeled. With `0x0C` set at `0x227210` and the other conditions held fixed, the VCP command left the counter at `1800`. The comparison then advanced the original timed-dimming routine at `0x3851FE` once per simulated second. The first reduction in each case wrote gain `1019` to panel register `0x005E`. The fixture retained its input state between the 30:00 and 60:00 refreshes.
+
+This branch explains how a 30-minute refresh can prevent the 40:01 reduction **if the input conditions hold at each refresh**. On the actual unit, the evidence remains a visual observation. The input-state bytes and panel gain during that observation are unknown.
 
 | Original firmware experiment | Simulated result |
 | --- | --- |
-| Same-preset reset just before the threshold | Writes `1023`, then the first timed reduction still occurs at the original threshold. |
-| Same-preset reset during the ramp | Writes `1023`, then the next scheduled update writes `1015`. |
-| Same-preset reset after the ramp ends | Writes `1023`; no timed dimming writes over the next 45 simulated minutes in that fixture. |
-| Same-preset refreshes at 0, 30 and 60 minutes with stable HDR | The fixture still records the original 111 dimming writes between the 30- and 60-minute refreshes. |
+| Same-preset refresh just before the threshold with input initialization skipped | Writes `1023`, then the first timed reduction occurs at the original threshold. |
+| Same-preset refresh during the ramp with input initialization skipped | Writes `1023`, then the next scheduled update writes `1015`. |
+| Same-preset refresh after the ramp ends with input initialization skipped | Writes `1023`. The fixture records no timed dimming writes over the next 45 simulated minutes. |
+| Same-preset refreshes at 0, 30 and 60 minutes with input initialization skipped | The fixture records 111 timed dimming writes between the 30- and 60-minute refreshes. |
 | Explicit HDR input reconfiguration at counted second 1,800 | The scaler counter and ramp state reset. No dimming write when passing the old threshold. |
 | VCP `0x10` brightness command just before the threshold | Full panel gain is written in HDR. The next timed reduction still occurs. |
 
