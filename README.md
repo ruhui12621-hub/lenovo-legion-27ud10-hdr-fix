@@ -1,14 +1,14 @@
-# Lenovo Legion Pro 27UD-10 HDR dimming repair
+# Lenovo Legion Pro 27UD-10 HDR dimming firmware repair
 
-This tool skips a firmware timer that lowers HDR panel gain after about 40 minutes. It supports one verified firmware image for the Lenovo Legion Pro 27UD-10.
+This tool **writes a persistent patch to the monitor's SPI Flash** to skip the routine that lowers HDR brightness after about 40 minutes. HDRReset sends display-control commands from Windows while the monitor is running.
+
+> [!CAUTION]
+> **Unofficial firmware flashing can brick the monitor.** If programming fails or is interrupted, the monitor may no longer start and could need board-level service. Damage caused by the modification may affect warranty coverage. [Risks and recovery](docs/technical.md#risks-and-recovery) · [Lenovo warranty information](https://iknow.lenovo.com.cn/detail/431230)
 
 > [!IMPORTANT]
 > **Requires 64-bit Windows and direct HDMI from an AMD GPU.** NVIDIA and Intel display outputs are unsupported. This release uses fixed AMD driver indices (`adapter=0`, `display=4`) and was tested on one Lenovo Legion Pro 27UD-10 with a matching firmware image. Check the route before reading a backup if you are unsure which GPU drives the port. [Check the HDMI route](docs/backup.md#check-the-hdmi-route)
 
 [Download Lenovo-27UD10-HDR-Fix.exe](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/v0.1.0/Lenovo-27UD10-HDR-Fix.exe) · [Release and download checksum](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/v0.1.0)
-
-> [!CAUTION]
-> This is an unofficial firmware repair. If flashing is interrupted, the monitor may no longer start and may need hardware service. Damage caused by the modification may affect warranty coverage. [Lenovo warranty information](https://iknow.lenovo.com.cn/detail/431230)
 
 ## Quick start
 
