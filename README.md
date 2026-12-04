@@ -245,7 +245,7 @@ Values come from the original firmware and its AEON simulation. Saturation is sh
 | Saturation 4 | 55 | 78 | 60 | 50 |
 | Saturation 5 | 68 | 60 | 60 | 50 |
 | Saturation 6 | 78 | 83 | 99 | 50 |
-| Gamma LUT addresses, channels 1 / 2 / 3 | `0x267410` / `0x267C10` / `0x268410` | `0x268C10` / `0x269410` / `0x269C10` | `0x26A410` / `0x26AC10` / `0x26B410` | — |
+| RGB Gamma LUT addresses (channel order unknown) | `0x267410` / `0x267C10` / `0x268410` | `0x268C10` / `0x269410` / `0x269C10` | `0x26A410` / `0x26AC10` / `0x26B410` | — |
 | Gamma at input code 256 | 4840 / 4840 / 4840 | 4420 / 4132 / 4132 | 3564 / 3564 / 3564 | — |
 | Gamma at input code 512 | 9188 / 9188 / 9188 | 8624 / 8240 / 8240 | 7480 / 7480 / 7480 | — |
 | Gamma at input code 768 | 13032 / 13032 / 13032 | 12611 / 12324 / 12324 | 11756 / 11756 / 11756 | — |
