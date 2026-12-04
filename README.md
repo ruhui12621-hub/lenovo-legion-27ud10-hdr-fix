@@ -205,3 +205,9 @@ self._finish_mutation(0.5)
 [ADL transport and reader](mst9u6_hdr_repair.py) · [Guarded writer with erase and readback checks](mst9u6_flash.py)
 
 [Technical notes](docs/technical.md) explain the exact firmware image, instruction patch, and Flash checks. The [research handoff](docs/research-record.md) preserves the evidence, findings that did not pan out, and steps to reproduce the offline tests.
+
+## License
+
+The original program code is available under the [BSD Zero Clause License (0BSD)](LICENSE). You are welcome to use, copy, modify, and redistribute it for any purpose, including commercial use, without attribution.
+
+The bundled AEON tools and instruction table retain their upstream licenses. The 0BSD grant covers this project's original software. Vendor firmware and third-party components retain their own terms. [AEON license notices](research/vendor/aeon/README.md)
