@@ -73,6 +73,25 @@ flowchart TD
     writer --> panel
 ```
 
-**The patch replaces the four-byte call at `0x38190F` with two NOPs.** The function labels describe observed behavior in the AEON firmware. `OLEDAdjustBrightness` and `BrightnessReg` are diagnostic strings from the converter at `0x3DD694`. [Full call trace and captured I²C bytes](docs/research-record.md#firmware-map-and-patch)
+The function labels describe observed behavior in the AEON firmware. `OLEDAdjustBrightness` and `BrightnessReg` are diagnostic strings from the converter at `0x3DD694`. [Full call trace and captured I²C bytes](docs/research-record.md#firmware-map-and-patch)
+
+### What the patch changes
+
+**Decoded AEON instruction at `0x38190F`** — `E4 00 71 DE` → `80 01 80 01`. The original `b.jal 0x3851FE` calls the timed dimming routine. The two replacement NOP instructions let execution continue at `0x381913` without that call.
+
+The instruction is stored inside a compressed firmware image. The actual changes in SPI Flash are as follows. CRC32 byte sequences are shown in their stored order.
+
+| SPI Flash offsets | Original → patched bytes | Meaning |
+| --- | --- | --- |
+| `0x010014–0x010017` | `C9 3B DC E6` → `46 2C 3A 0C` | Main image CRC32, stored little-endian. Its value changes from `0xE6DC3BC9` to `0x0C3A2C46`. |
+| `0x145983–0x145998` | 22-byte sequence below | Same-length DEFLATE rewrite. After decompression, the only byte changes are the four instruction bytes above. |
+| `0x1D0C40–0x1D0C43` | `81 67 08 74` → `28 FC FD B3` | Package CRC32, stored big-endian. It covers the updated main image and its checksum field. |
+
+```text
+0x145983 original  2D 47 3C 7F 31 38 B2 E3 88 B1 54 B4 F6 E6 62 4D 57 96 8A CF 1F E6
+0x145983 patched   AD 9E D4 93 C1 CD CD 71 C4 58 2A 5A 7B 73 B1 A6 2B 4B 05 5E 2E E4
+```
+
+The images differ by **30 stored bytes** across three 4 KiB sectors. The updater erases and rewrites those sectors because some changed bits must go from `0` to `1`. [Checksum coverage and write checks](docs/technical.md#repair-design)
 
 [Technical notes](docs/technical.md) explain the exact firmware image, instruction patch, and Flash checks. The [research handoff](docs/research-record.md) preserves the evidence, findings that did not pan out, and steps to reproduce the offline tests.
