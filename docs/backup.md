@@ -45,7 +45,7 @@ cl /nologo /EHsc /std:c++17 /O2 /utf-8 tools\ADLMstarFullFirmwareReader.cpp /Fe:
 ### Save and verify the dump
 
 1. Close HDRReset and other monitor tools. Keep the computer, monitor, and HDMI connection active throughout both passes. Run `MstarFullFirmwareReader.exe`.
-2. Wait for both passes. The reader prints progress every 64 KiB during the first pass. The second pass can stay quiet until it prints its SHA-256 and `Byte differences`. The first pass took about 14 minutes in the reference capture. The reader saves a timestamped `MstarFullRead_*.bin` and a text log beside the executable. Use the dump only after the final `PASS`, with exactly **8,388,608 bytes**, `Byte differences=0`, and matching SHA-256 values. Retain a copy separately.
+2. Wait for both passes. The reader prints progress every 64 KiB for each pass, with a separate percentage and elapsed time. `Pass 2: 0/128` marks the start of the comparison pass. The first pass took about 14 minutes in the reference capture. The reader saves a timestamped `MstarFullRead_*.bin` and a text log beside the executable. Use the dump only after the final `PASS`, with exactly **8,388,608 bytes**, `Byte differences=0`, and matching SHA-256 values. Retain a copy separately.
 3. [Verify the backup offline](#verify-an-existing-backup) if you want to check its compatibility. You can also compare the file's SHA-256 with the [verified original hash](technical.md#image-hashes). A successful read can belong to a different firmware version.
 
 ```powershell
