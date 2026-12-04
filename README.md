@@ -54,20 +54,31 @@ panel_gain = (internal_gain * 1023 + 127) // 255
 
 ### Function chain and register
 
-The addresses are from the verified AEON firmware. The names describe each function's observed role. `OLEDAdjustBrightness` and `BrightnessReg` are strings printed by the gain conversion function.
+The timed dimming path and ordinary brightness controls use the same panel writer. The flowchart shows where the original and patched firmware diverge.
 
-```text
-0x397165  Millisecond timer sets the one-second flag at RAM 0x48AD6F
-0x3814E7  The periodic display handler consumes that flag
-0x38190F  The call patched out by this repair
-0x3851FE  The timed gain ramp lowers the value in RAM at 0x48418A
-0x341E4A  The 8-bit gain wrapper passes the gain to the converter
-0x3DD694  OLEDAdjustBrightness converts the gain to 10 bits
-0x38142E  The panel writer prepares register 0x005E and the 16-bit payload
-0x3503AF  The I²C transfer sends it to OLED panel address 0x30 (7-bit)
+```mermaid
+flowchart TD
+    accTitle: Original and patched HDR gain paths
+    accDescr: The one-second timer leads to a call that lowers panel gain in the original firmware. The patch skips that call, while ordinary brightness controls can still reach the shared OLED register writer.
+    tick["Millisecond tick · 0x397165<br/>Sets the one-second flag at RAM 0x48AD6F"]
+    handler["Periodic display handler · 0x3814E7"]
+    callsite{"Timed call at 0x38190F"}
+    ramp["Lower gain at RAM 0x48418A<br/>Timed ramp · 0x3851FE"]
+    resume["Resume at 0x381913<br/>No timed panel write"]
+    scale["8-bit gain wrapper · 0x341E4A<br/>10-bit gain conversion · 0x3DD694"]
+    normal["Ordinary brightness setter<br/>0x341E71"]
+    writer["Shared panel writer · 0x38142E<br/>I²C transfer · 0x3503AF"]
+    panel["OLED at I²C address 0x30<br/>Gain register 0x005E"]
+
+    tick --> handler --> callsite
+    callsite -->|Original firmware| ramp
+    callsite -.->|Patched firmware| resume
+    ramp --> scale --> writer
+    normal --> writer
+    writer --> panel
 ```
 
-**The patch changes the instruction at `0x38190F`.** It replaces the four-byte call to `0x3851FE` with two NOPs and resumes at `0x381913`. `0x005E` is the panel register the skipped routine would have written. The ordinary brightness setter at `0x341E71` can still write to it. [Full call trace and captured I²C bytes](docs/research-record.md#firmware-map-and-patch)
+**The patch replaces the four-byte call at `0x38190F` with two NOPs.** The function labels describe observed behavior in the AEON firmware. `OLEDAdjustBrightness` and `BrightnessReg` are diagnostic strings from the converter at `0x3DD694`. [Full call trace and captured I²C bytes](docs/research-record.md#firmware-map-and-patch)
 
 **What was verified on hardware.** One monitor was flashed and reinitialized on ISP exit. HDMI 240 Hz and 10-bit HDR worked afterward, and the audited Flash sectors matched the patch in a separate readback session. Physical brightness after 40 minutes, a cold boot after disconnecting power, and long-term OLED wear remain unverified.
 

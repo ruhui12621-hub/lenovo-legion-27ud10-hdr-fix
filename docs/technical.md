@@ -30,6 +30,35 @@ The raw DEFLATE change preserves the stream length and layout. The builder fully
 
 ### Writing and verifying Flash
 
+The launcher first runs a read-only audit. Typing `APPLY` starts a new ISP session that repeats the safety checks before any erase.
+
+```mermaid
+flowchart TD
+    accTitle: Flash audit, confirmation, and readback
+    accDescr: The launcher audits the monitor before any erase. An audit failure or an already repaired monitor ends the run without a write. For original Flash contents, the user must type APPLY before the tool repeats its checks, writes the three sectors, and verifies the result.
+    backup["Select the original 8 MiB backup"]
+    audit{"Read-only audit result"}
+    stopped["Stop before erasing"]
+    installed["Already repaired<br/>No erase or program"]
+    confirm{"Did the user type APPLY?"}
+    repeatCheck["Recheck in a new ISP session<br/>Test the write-enable latch"]
+    writeSectors["Erase, program and verify<br/>three 4 KiB sectors"]
+    verify["Read back all ten audited sectors"]
+    reconnect["Exit ISP and verify the same EDID"]
+
+    backup --> audit
+    audit -->|Failed check| stopped
+    audit -->|Patch already present| installed
+    audit -->|Original Flash matches| confirm
+    confirm -->|No| stopped
+    confirm -->|Yes| repeatCheck
+    repeatCheck -->|Checks pass| writeSectors
+    writeSectors -->|Page and sector checks pass| verify
+    verify -->|Matches the patched image| reconnect
+```
+
+If an erase or program may be incomplete, the writer records the failure in the journal and withholds the ISP reset. Follow the launcher's message about keeping power and HDMI connected.
+
 1. **Identify the hardware.** Match the EDID and its checksum, then reach the MStar ISP bridge at DDC I²C address `0x49` through AMD ADL. Read JEDEC, SFDP, and status registers twice. Require ID `C2 20 17`, 8 MiB, three-byte addressing, and SFDP confirmation that opcode `0x20` erases **4 KiB**. An unexpected protection, busy, or failure flag stops the run.
 2. **Audit live bytes and transport.** Read ten sectors twice, including the three targets, their immediate neighbors, and the compression footer. A write requires exact original bytes. A read opcode clocks a full **128-byte** payload to verify transport without programming Flash. `apply` repeats the audit in its own ISP session and checks the volatile Write Enable and Write Disable latch before the first erase.
 3. **Erase and program.** Recheck each original sector just before its erase. Process `0x145000` (compressed code), `0x1D0000` (package CRC), then `0x010000` (main CRC and boot-related data). Verify the erased sector is all `FF` and both neighbors still match the backup. Program in aligned 128-byte chunks because the tested ADL route rejected a full 256-byte programming payload. Poll status and verify each 256-byte page and each complete sector.
