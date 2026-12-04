@@ -125,4 +125,36 @@ python mst9u6_hdr_repair.py build $reference --candidate .\candidate.bin --audit
 
 The encoder command checks that the search reproduces the released stream. The builder writes the candidate and records its SHA-256 for comparison with the [verified image hashes](docs/technical.md#image-hashes).
 
+### AMD ADL read and write commands
+
+Both paths use `ADL2_Display_DDCBlockAccess_Get` in an open ISP session. The tested route uses adapter `0`, display `4`, and option `0x10` when receiving bytes or `0x00` for send-only calls. The frames start with `0x92`, the address byte for the MStar ISP bridge at 7-bit address `0x49`.
+
+```python
+self.transfer = self.dll.ADL2_Display_DDCBlockAccess_Get
+result = self.transfer(
+    self.context, 0, 4, 0x10 if size else 0, 0,
+    len(sent), tx, ct.byref(length), rx,
+)
+```
+
+**Read a 256-byte Flash page.** SPI command `0x03` takes a three-byte address. The bridge accepts the command with `0x10`, returns the data with `0x11`, and ends the transaction with `0x12`.
+
+```python
+try:
+    self._xfer(b'\x92\x10\x03' + address.to_bytes(3, 'big'))
+    page = self._xfer(b'\x92\x11', 256)
+finally:
+    self._xfer(b'\x92\x12')
+```
+
+**Program one 128-byte chunk.** After `APPLY` and the pre-write audit, the writer sends Write Enable (`0x06`) and checks the latch, sends SPI command `0x02`, and polls Flash status. The guarded `_write_spi` sends `b'\x92\x10' + command` and ends with `b'\x92\x12'`.
+
+```python
+self._enable_write()
+self._write_spi(b'\x02' + address.to_bytes(3, 'big') + data)
+self._finish_mutation(0.5)
+```
+
+[ADL transport and reader](mst9u6_hdr_repair.py) · [Guarded writer with erase and readback checks](mst9u6_flash.py)
+
 [Technical notes](docs/technical.md) explain the exact firmware image, instruction patch, and Flash checks. The [research handoff](docs/research-record.md) preserves the evidence, findings that did not pan out, and steps to reproduce the offline tests.
