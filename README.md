@@ -77,14 +77,14 @@ The function labels describe observed behavior in the AEON firmware. `OLEDAdjust
 
 ### What the patch changes
 
-**Decoded AEON instruction at `0x38190F`** — `E4 00 71 DE` → `80 01 80 01`. The original `b.jal 0x3851FE` calls the timed dimming routine. The two replacement NOP instructions let execution continue at `0x381913` without that call.
+#### Deployed changes in SPI Flash
 
-The instruction is stored inside a compressed firmware image. The actual changes in SPI Flash are as follows. CRC32 byte sequences are shown in their stored order.
+The table shows the bytes stored in the final Flash image, including each CRC32 field in its stored byte order.
 
 | SPI Flash offsets | Original → patched bytes | Meaning |
 | --- | --- | --- |
 | `0x010014–0x010017` | `C9 3B DC E6` → `46 2C 3A 0C` | Main image CRC32, stored little-endian. Its value changes from `0xE6DC3BC9` to `0x0C3A2C46`. |
-| `0x145983–0x145998` | 22-byte sequence below | Same-length DEFLATE rewrite. After decompression, the only byte changes are the four instruction bytes above. |
+| `0x145983–0x145998` | 22-byte sequence below | Same-length DEFLATE rewrite that encodes the instruction change in the next section. |
 | `0x1D0C40–0x1D0C43` | `81 67 08 74` → `28 FC FD B3` | Package CRC32, stored big-endian. It covers the updated main image and its checksum field. |
 
 ```text
@@ -93,6 +93,16 @@ The instruction is stored inside a compressed firmware image. The actual changes
 ```
 
 The images differ by **30 stored bytes** across three 4 KiB sectors. The updater erases and rewrites those sectors because some changed bits must go from `0` to `1`. [Checksum coverage and write checks](docs/technical.md#repair-design)
+
+#### Changes in the decompressed AEON code
+
+After decompression, the original and patched images differ at just one four-byte instruction.
+
+| AEON runtime address | Original bytes | Patched bytes |
+| --- | --- | --- |
+| `0x38190F` | `E4 00 71 DE` (`b.jal 0x3851FE`) | `80 01 80 01` (two NOPs) |
+
+The original instruction calls the timed dimming routine at `0x3851FE`. The two replacement NOPs skip that call and let the handler continue at `0x381913`.
 
 ### Firmware compression layout
 
