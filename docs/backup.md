@@ -1,4 +1,4 @@
-# Read an original Flash backup
+# Optional Flash backup
 
 [Back to the repair quick start](../README.md) · [Research handoff](research-record.md)
 
@@ -12,7 +12,7 @@ In PowerShell, open the folder containing the downloaded EXE. If your backup is 
 .\Lenovo-27UD10-HDR-Fix.exe --verify-backup '.\original-backup.bin'
 ```
 
-Look for `Backup and offline patch verified.` This command checks the file and candidate hash locally. The app's later read-only preflight checks the actual monitor and its Flash contents. Keep the backup even after a successful repair.
+Look for `Backup and offline patch verified.` This optional command checks the file and candidate hash locally. The normal repair checks the monitor's live Flash in its own sessions. Keep the backup even after a successful repair.
 
 ## Read an original backup
 

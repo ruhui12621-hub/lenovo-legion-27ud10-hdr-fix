@@ -6,7 +6,9 @@ This tool **writes a persistent patch to the monitor's SPI Flash** to skip the r
 > **Unofficial firmware flashing can brick the monitor.** The app has no automatic backup or recovery. A failed or interrupted write can leave the monitor unable to start, and recovery may require board-level service. Damage caused by the modification may affect warranty coverage. [Risks and recovery](docs/technical.md#risks-and-recovery) · [Lenovo warranty information](https://iknow.lenovo.com.cn/detail/431230)
 
 > [!IMPORTANT]
-> **Requires 64-bit Windows and direct HDMI from an AMD GPU.** NVIDIA and Intel display outputs are unsupported. The repair uses fixed AMD driver indices (`adapter=0`, `display=4`) and supports one verified firmware image. Check the route if you are unsure which GPU drives the port. [Check the HDMI route](docs/backup.md#check-the-hdmi-route)
+> **Only one verified firmware build is supported.** To flash, the monitor's checked 1.82 MiB Flash range must match the reference exactly by SHA-256. Even another 27UD-10 can have different firmware. Any mismatch stops the program before erase, so compatibility may be limited to a subset of units. [Verified Flash range and hashes](docs/technical.md#image-hashes)
+>
+> **Requires 64-bit Windows and direct HDMI from an AMD GPU.** NVIDIA and Intel display outputs are unsupported. The repair uses fixed AMD driver indices (`adapter=0`, `display=4`). [Check the HDMI route](docs/backup.md#check-the-hdmi-route)
 
 [Download Lenovo-27UD10-HDR-Fix.exe](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/v0.2.0/Lenovo-27UD10-HDR-Fix.exe) · [Release and download checksum](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/v0.2.0)
 
