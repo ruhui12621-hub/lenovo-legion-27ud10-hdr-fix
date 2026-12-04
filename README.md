@@ -259,9 +259,11 @@ TB400 reads saved per-input saturation settings. The first table shows the firmw
 | Parameter | HDR Photo | HDR Movie | HDR Game | TB400 |
 | --- | --- | --- | --- | --- |
 | Saturation, all six axes | 50 each | 50 each | 50 each | 50 each |
-| Gamma LUTs | HDR Photo LUTs above | HDR Movie LUTs above | HDR Game LUTs above | — |
-| Gamma at input code 512 | 9188 / 9188 / 9188 | 8624 / 8240 / 8240 | 7480 / 7480 / 7480 | — |
+| Final Gamma source | Shared calibration | Shared calibration | Shared calibration | Shared calibration |
+| Final Gamma at input code 512, using the firmware default | 8192 / 8192 / 8192 | 8192 / 8192 / 8192 | 8192 / 8192 / 8192 | 8192 / 8192 / 8192 |
 | Panel luminance profile `0x001E` | **0** | **0** | **0** | **1** |
 | Panel gain `0x005E` | 1023 | 1023 | 1023 | 1023 |
 
-The second table covers the firmware's Dolby software HDR path. With HDR active, `0x380CF6` selects panel profile `0` for Photo, Movie, and Game and profile `1` for TB400. The author observed Photo, Movie, and Game looking brighter than TB400 with Dolby Vision. The table shows register values and Gamma codes. Physical luminance was unmeasured.
+The second table covers the tested Dolby software HDR path. Initial HDR setup can load the Photo, Movie, or Game LUT from the first table. Later Dolby setup calls `0x37D200` → `0x293655` → `0x29D2B3`, which clears and reloads the same Gamma RAM starting at `0xC23840`. The loader reads shared calibration data and uses the firmware default if the data fails validation. In the default test, all 3,072 final entries matched across the four presets. Each channel followed `output = 16 × input code`.
+
+With HDR active, `0x380CF6` selects panel profile `0` for Photo, Movie, and Game and profile `1` for TB400. The author observed Photo, Movie, and Game looking brighter than TB400 with Dolby Vision. Physical luminance was unmeasured.
