@@ -1,6 +1,6 @@
 # MStar HDMI Firmware Reading: Known Facts and Failed Approaches
 
-> **Historical acquisition record.** The status and scope below describe the early read-only investigation. For the final patch, successful write, and remaining unknowns, see the [research handoff](../research-record.md). The [backup guide](../backup.md) describes the reader included in this repository. Historical probe names and commit IDs identify earlier experiments. The original Flash dump is a local input to the current workflow.
+> **Historical acquisition record.** The status and scope below describe the early read-only investigation. For the final patch, see the [research handoff](../research-record.md). Historical probe names and commit IDs identify earlier experiments. The original Flash dump and the current reader are in the [reference files](../../research/reference/README.md).
 
 > **Read this document before testing or changing the code.** It records verified facts, failed approaches, and next steps to avoid repeating unsuccessful experiments.
 >

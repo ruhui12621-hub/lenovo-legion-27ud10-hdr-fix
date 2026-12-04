@@ -4,6 +4,8 @@
 
 The current repair app verifies live Flash against built-in fingerprints and runs without a backup file. This guide is for optionally saving the original 8 MiB `.bin` before flashing or using it for offline research. The app has no recovery function. [Verify an existing backup](#verify-an-existing-backup) · [Read an original backup](#read-an-original-backup)
 
+To reproduce the published analysis, use the [included original firmware sample](../research/reference/README.md). Use the reader below to save a backup from your own monitor.
+
 ## Verify an existing backup
 
 In PowerShell, open the folder containing the downloaded EXE. If your backup is in the same folder, replace `original-backup.bin` with its filename. You can also use its full path in quotes.
@@ -17,6 +19,8 @@ Look for `Backup and offline patch verified.` This optional command checks the f
 ## Read an original backup
 
 The [full Flash reader](../tools/ADLMstarFullFirmwareReader.cpp) is the tool used to acquire the reference image. It enters MStar ISP, reads the Flash twice, and compares the two passes. ISP exit may briefly reinitialize the display. The reader only sends Flash identification and read commands.
+
+The [reference files page](../research/reference/README.md) includes a prebuilt Windows x64 reader and its SHA-256. You can also build it from source below.
 
 ### Check the HDMI route
 
@@ -48,7 +52,7 @@ cl /nologo /EHsc /std:c++17 /O2 /utf-8 tools\ADLMstarFullFirmwareReader.cpp /Fe:
 Get-FileHash -Algorithm SHA256 .\MstarFullRead_YYYYMMDD_HHMMSS.bin
 ```
 
-Use only your own monitor's dump if you pass an optional file to the repair app. The date in the example filename is a placeholder. Store the full dump privately because the Flash can contain device-specific data. The repaired image and the full original image are generated locally.
+Use your own monitor's dump for an optional backup of that unit. The date in the example filename is a placeholder. Store personal dumps privately because Flash can contain device-specific data.
 
 ## Inspect the running display
 

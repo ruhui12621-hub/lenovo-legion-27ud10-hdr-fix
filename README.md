@@ -26,6 +26,8 @@ This tool **writes a persistent patch to the monitor's SPI Flash** to skip the r
 
 The download is a single executable with Python bundled. Logs are saved in `%LOCALAPPDATA%\Lenovo27UD10HDRFix\logs`. An [optional full Flash backup](docs/backup.md) is a separate procedure and cannot guarantee recovery.
 
+**Reproduce the research offline.** The main branch includes the exact original 8 MiB image and a separate read-only Windows acquisition tool. [Reference firmware, reader, and checksums](research/reference/README.md)
+
 ## What changes after 40 minutes
 
 In the HDR Photo and HDR TB400 simulations, the original firmware starts at **1023**, first drops to **1019 at 40:01**, and reaches **578 at 41:51**. The patched firmware holds **1023** throughout the same timed test. Ordinary HDR and SDR brightness controls passed separate simulator checks.
@@ -117,17 +119,17 @@ The main firmware image occupies Flash `[0x040080, 0x1A0C22)`. In the table, the
 
 ### Decompress and rebuild offline
 
-These research steps use the exact [original 8 MiB reference](docs/technical.md#image-hashes). The Windows repair EXE checks live Flash and needs no backup file.
+Clone or download the repository's main branch and run these commands from its root in PowerShell with Python 3.12. The scripts use the Python standard library and the [included original 8 MiB reference](research/reference/README.md). The Windows repair EXE checks live Flash and needs no backup file.
 
 1. **Extract and decompress.** Slice the Flash dump from `0x0CEAF8` up to `0x1A0C1C` and use raw DEFLATE mode with `zlib.decompressobj(wbits=-15)`. Verify that the decoder reaches the end of the stream, consumes the full slice, and produces the length stored in the footer. Prepend the uncompressed prefix to recover the image loaded at `0x200000`. The [extraction script](research/extract_regions.py) saves that combined image as `aeon-loaded-at-0x200000.bin`.
 2. **Edit the decoded instruction.** Within the decompressed stream, runtime address `0x38190F` is at offset `0x0F2E97` from `0x28EA78`. Replace `E4 00 71 DE` with `80 01 80 01` at that offset.
 3. **Re-encode the affected DEFLATE tokens.** The [local encoder](research/deflate_local.py) parses the original Huffman blocks and finds the tokens that produce the edited bytes. It extends the window to include later length-distance copies that use those bytes, then searches for replacement literals and copies using the original block's Huffman tables. For this patch, it re-encodes a 39-byte decoded window into **exactly 164 bits**, fitting the original bit span. The surrounding bits, total stream length, and Flash offsets stay fixed. A fresh whole-stream zlib compression at level 9 produced 860,901 bytes for this edit, while the original stream occupies 860,452 bytes.
 4. **Validate and rebuild the image.** Inflate the new stream again and compare the entire output with the expected patched runtime. Reuse the prefix and footer at their original offsets. Recompute the main image CRC32 first, then the package CRC32, which covers the updated main checksum field. The offline builder applies the verified compressed bytes and checks the decoded result and both CRC32 values.
 
-From the repository root in PowerShell, use paths that do not already exist for the outputs.
+Use paths that do not already exist for the outputs.
 
 ```powershell
-$reference = 'C:\path\to\original-8m.bin'
+$reference = '.\research\reference\original-8m.bin'
 python research/extract_regions.py $reference .\firmware-extract
 python research/deflate_local.py $reference
 python mst9u6_hdr_repair.py build $reference --candidate .\candidate.bin --audit .\build-report.json
@@ -171,6 +173,8 @@ python research/trace_gain_path.py $reference
 python research/verify_runtime.py $reference .\candidate.bin --report .\runtime-results.json
 python research/verify_boot.py $reference .\candidate.bin --native --entry 0x257B --case candidate --report .\native-boot-results.json
 ```
+
+The timed comparison should report 111 original writes and zero patched writes per HDR preset. In the native boot report, look for `full_runtime_verified: true`, `bytes_inflated: 2054576`, and `handoff: 0x200100`. The single-image path can log `CRC32 of dual image merge.bin FAIL` before falling back to the original bank. [Loader controls](docs/research-record.md#loader-controls)
 
 ### AMD ADL read and write commands
 

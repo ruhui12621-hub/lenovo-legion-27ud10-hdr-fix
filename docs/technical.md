@@ -99,10 +99,10 @@ An erase is required because some target bits must change from zero to one. The 
 | Original checked range | `0a02409349783d462e7c4322992d3d214d182a975d85e4c7edf702a3716568e1` |
 | Patched checked range | `bcc54ee1062883af4eae55e8f94f87eb624b0625cf3437dc4b3277ca6f17d06f` |
 
-The final pre-write audit covers the range above, including all bytes needed by the repair. It leaves the rest of the 8 MiB Flash outside the compatibility check. Run `Lenovo-27UD10-HDR-Fix.exe --check` for the quick ten-sector read-only check without a backup. For offline research, run the following with Python 3.12 and the original backup.
+The final pre-write audit covers the range above, including all bytes needed by the repair. It leaves the rest of the 8 MiB Flash outside the compatibility check. Run `Lenovo-27UD10-HDR-Fix.exe --check` for the quick ten-sector read-only check without a backup. For offline research, run the following from the repository root with Python 3.12 and the [included original image](../research/reference/README.md).
 
 ```powershell
-$backup = 'C:\path\to\original-8m.bin'
+$backup = '.\research\reference\original-8m.bin'
 python mst9u6_hdr_repair.py build $backup --candidate .\candidate.bin --audit .\build-report.json
 python mst9u6_test_flash.py $backup
 ```

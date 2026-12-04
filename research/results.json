@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "scope": "Curated simulation and single-unit hardware results. No firmware dump, device-specific EDID, or raw session logs.",
+  "scope": "Curated simulation and single-unit hardware results. The reference image is listed under images.",
   "release": {
     "tag": "v0.1.0",
     "source_commit": "f7fe9a258559c56581ee0fe7efa8f9375393b663",
@@ -31,6 +31,7 @@
     "automatic_recovery_available": false
   },
   "images": {
+    "reference_file": "research/reference/original-8m.bin",
     "size_bytes": 8388608,
     "original_sha256": "aa4284d0e4117760b77be1b2447a08244858262a7c9475f52fe966c3dab3fafc",
     "candidate_sha256": "1c18c9a00f2d1a3386bd41a1b46f1622ed48a5df7d299559647c4a819423df46",

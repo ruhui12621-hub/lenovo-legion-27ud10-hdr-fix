@@ -6,7 +6,7 @@
 
 This investigation concerns one 8 MiB SPI Flash image from a Lenovo Legion Pro 27UD-10. The symptom was a visible loss of HDR brightness after approximately 30–40 minutes. The original observation was timing by eye. Firmware execution in an AEON simulator established a specific dimming path that starts at 40:01 in stable HDR. A 30-byte Flash patch disables that call. It was applied to one monitor, then confirmed in a second ISP session.
 
-The [backup guide](backup.md), [archived acquisition notes](archive/KNOWN_STATUS.md), and [archived static analysis](archive/MST9U6_firmware_static_analysis_20261202.md) cover the original dump and early hypotheses. Use this handoff for the later timer mapping, loader tests, and completed write. The [machine-readable results](../research/results.json) record the image hashes, simulated checkpoints, both hardware audits, and the Release binary hash. The public record contains selected technical results and omits the full Flash dump, raw EDID, device logs, and local paths.
+The [reference directory](../research/reference/README.md) contains the exact original Flash image and a read-only acquisition program. The [backup guide](backup.md), [archived acquisition notes](archive/KNOWN_STATUS.md), and [archived static analysis](archive/MST9U6_firmware_static_analysis_20261202.md) cover the acquisition and early hypotheses. The [machine-readable results](../research/results.json) record the image hashes, simulated checkpoints, both hardware audits, and the Release binary hash.
 
 ## Evidence map
 
@@ -69,12 +69,12 @@ Windows' user-mode monitor API exposes [DDC/CI VCP operations](https://learn.mic
 
 ## Reproduce the offline results
 
-The offline research commands below use the original image in [Image hashes](technical.md#image-hashes). They operate on local files or the AEON emulator. The current release runs without a backup. Use `Lenovo-27UD10-HDR-Fix.exe --check` for the quick read-only check on a connected monitor.
+The offline research commands below use the [included original image](../research/reference/README.md). They operate on local files or the AEON emulator. The current release runs without a backup. Use `Lenovo-27UD10-HDR-Fix.exe --check` for the quick read-only check on a connected monitor.
 
 From the repository directory in PowerShell, build the offline candidate and run the simulated writer and encoder. Use new output paths if these files already exist.
 
 ```powershell
-$backup = 'C:\path\to\original-8m.bin'
+$backup = '.\research\reference\original-8m.bin'
 python mst9u6_hdr_repair.py build $backup --candidate .\candidate.bin --audit .\build-report.json
 python mst9u6_test_flash.py $backup
 python research/deflate_local.py $backup
