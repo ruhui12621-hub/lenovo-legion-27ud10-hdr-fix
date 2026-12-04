@@ -235,21 +235,33 @@ The bundled AEON tools and instruction table retain their upstream licenses. The
 
 Values come from the original firmware and its AEON simulation. Saturation is shown on the firmware's 0–100 scale, with **50** as neutral. The six axes are listed in firmware call order. [Reference firmware](research/reference/README.md)
 
-| Parameter | HDR Photo | HDR Movie | HDR Game | TB400 | Dolby Vision |
-| --- | --- | --- | --- | --- | --- |
-| Saturation 1 | 78 | 83 | 95 | 50 | 50 |
-| Saturation 2 | 40 | 65 | 50 | 50 | 50 |
-| Saturation 3 | 45 | 60 | 62 | 50 | 50 |
-| Saturation 4 | 55 | 78 | 60 | 50 | 50 |
-| Saturation 5 | 68 | 60 | 60 | 50 | 50 |
-| Saturation 6 | 78 | 83 | 99 | 50 | 50 |
-| Gamma LUT addresses, channels 1 / 2 / 3 | `0x267410` / `0x267C10` / `0x268410` | `0x268C10` / `0x269410` / `0x269C10` | `0x26A410` / `0x26AC10` / `0x26B410` | — | Same as HDR Movie |
-| Gamma at input code 256 | 4840 / 4840 / 4840 | 4420 / 4132 / 4132 | 3564 / 3564 / 3564 | — | 4420 / 4132 / 4132 |
-| Gamma at input code 512 | 9188 / 9188 / 9188 | 8624 / 8240 / 8240 | 7480 / 7480 / 7480 | — | 8624 / 8240 / 8240 |
-| Gamma at input code 768 | 13032 / 13032 / 13032 | 12611 / 12324 / 12324 | 11756 / 11756 / 11756 | — | 12611 / 12324 / 12324 |
-| Panel luminance profile `0x001E` | 0 | 0 | 0 | 1 | 0 |
-| Panel gain `0x005E` | 1023 | 1023 | 1023 | 1023 | 1023 |
+### HDR without Dolby Vision
 
-TB400 reads saved per-input saturation settings. The table shows the firmware reset default. The dash indicates that this dispatch loads no preset-specific Gamma LUT for TB400. Each listed LUT has 1024 entries. Panel profile and gain are register values, with no luminance measurement in this test.
+| Parameter | HDR Photo | HDR Movie | HDR Game | TB400 |
+| --- | --- | --- | --- | --- |
+| Saturation 1 | 78 | 83 | 95 | 50 |
+| Saturation 2 | 40 | 65 | 50 | 50 |
+| Saturation 3 | 45 | 60 | 62 | 50 |
+| Saturation 4 | 55 | 78 | 60 | 50 |
+| Saturation 5 | 68 | 60 | 60 | 50 |
+| Saturation 6 | 78 | 83 | 99 | 50 |
+| Gamma LUT addresses, channels 1 / 2 / 3 | `0x267410` / `0x267C10` / `0x268410` | `0x268C10` / `0x269410` / `0x269C10` | `0x26A410` / `0x26AC10` / `0x26B410` | — |
+| Gamma at input code 256 | 4840 / 4840 / 4840 | 4420 / 4132 / 4132 | 3564 / 3564 / 3564 | — |
+| Gamma at input code 512 | 9188 / 9188 / 9188 | 8624 / 8240 / 8240 | 7480 / 7480 / 7480 | — |
+| Gamma at input code 768 | 13032 / 13032 / 13032 | 12611 / 12324 / 12324 | 11756 / 11756 / 11756 | — |
+| Panel luminance profile `0x001E` | 0 | 0 | 0 | 1 |
+| Panel gain `0x005E` | 1023 | 1023 | 1023 | 1023 |
 
-The Dolby Vision column uses HDR Movie as the base preset in the firmware's Dolby software HDR path. Photo and Game also returned all six saturation values to 50 in that path, and each retained its own Gamma curves in the trace.
+TB400 reads saved per-input saturation settings. The first table shows the firmware reset default. A dash means this path loads no preset-specific Gamma LUT. Each listed LUT has 1024 entries.
+
+### Dolby Vision by base preset
+
+| Parameter | HDR Photo | HDR Movie | HDR Game | TB400 |
+| --- | --- | --- | --- | --- |
+| Saturation, all six axes | 50 each | 50 each | 50 each | 50 each |
+| Gamma LUTs | HDR Photo LUTs above | HDR Movie LUTs above | HDR Game LUTs above | — |
+| Gamma at input code 512 | 9188 / 9188 / 9188 | 8624 / 8240 / 8240 | 7480 / 7480 / 7480 | — |
+| Panel luminance profile `0x001E` | **0** | **0** | **0** | **1** |
+| Panel gain `0x005E` | 1023 | 1023 | 1023 | 1023 |
+
+The second table covers the firmware's Dolby software HDR path. With HDR active, `0x380CF6` selects panel profile `0` for Photo, Movie, and Game and profile `1` for TB400. The author observed Photo, Movie, and Game looking brighter than TB400 with Dolby Vision. The table shows register values and Gamma codes. Physical luminance was unmeasured.
