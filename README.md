@@ -94,4 +94,35 @@ The instruction is stored inside a compressed firmware image. The actual changes
 
 The images differ by **30 stored bytes** across three 4 KiB sectors. The updater erases and rewrites those sectors because some changed bits must go from `0` to `1`. [Checksum coverage and write checks](docs/technical.md#repair-design)
 
+### Firmware compression layout
+
+The main firmware image occupies Flash `[0x040080, 0x1A0C22)`. In the table, the end of each range is exclusive.
+
+| Flash range or field | Contents | What the loader uses |
+| --- | --- | --- |
+| `[0x040080, 0x0CEAF8)` | Uncompressed prefix, `0x8EA78` bytes | Loads at AEON address `0x200000`. |
+| `0x0411C7` inside the prefix | `BE AD DE` compression marker | The 32-bit little-endian fields at `0x0411CA` and `0x0411CE` give the main image length `0x160BA2` and the prefix length `0x8EA78`. |
+| `[0x0CEAF8, 0x1A0C1C)` | Raw DEFLATE stream, 860,452 bytes | Expands to 2,054,576 bytes beginning at AEON address `0x28EA78`. |
+| `[0x1A0C1C, 0x1A0C22)` | Footer `B0 59 1F 00 DB 6B` | The first four bytes encode the decoded length `0x1F59B0` in little-endian order. The patch keeps all six bytes. |
+
+### Decompress and rebuild offline
+
+These research steps use the exact [original 8 MiB reference](docs/technical.md#image-hashes). The Windows repair EXE checks live Flash and needs no backup file.
+
+1. **Extract and decompress.** Slice the Flash dump from `0x0CEAF8` up to `0x1A0C1C` and use raw DEFLATE mode with `zlib.decompressobj(wbits=-15)`. Verify that the decoder reaches the end of the stream, consumes the full slice, and produces the length stored in the footer. Prepend the uncompressed prefix to recover the image loaded at `0x200000`. The [extraction script](research/extract_regions.py) saves that combined image as `aeon-loaded-at-0x200000.bin`.
+2. **Edit the decoded instruction.** Within the decompressed stream, runtime address `0x38190F` is at offset `0x0F2E97` from `0x28EA78`. Replace `E4 00 71 DE` with `80 01 80 01` at that offset.
+3. **Re-encode the affected DEFLATE tokens.** The [local encoder](research/deflate_local.py) parses the original Huffman blocks and finds the tokens that produce the edited bytes. It extends the window to include later length-distance copies that use those bytes, then searches for replacement literals and copies using the original block's Huffman tables. For this patch, it re-encodes a 39-byte decoded window into **exactly 164 bits**, fitting the original bit span. The surrounding bits, total stream length, and Flash offsets stay fixed. A fresh whole-stream zlib compression at level 9 produced 860,901 bytes for this edit, while the original stream occupies 860,452 bytes.
+4. **Validate and rebuild the image.** Inflate the new stream again and compare the entire output with the expected patched runtime. Reuse the prefix and footer at their original offsets. Recompute the main image CRC32 first, then the package CRC32, which covers the updated main checksum field. The offline builder applies the verified compressed bytes and checks the decoded result and both CRC32 values.
+
+From the repository root in PowerShell, use paths that do not already exist for the outputs.
+
+```powershell
+$reference = 'C:\path\to\original-8m.bin'
+python research/extract_regions.py $reference .\firmware-extract
+python research/deflate_local.py $reference
+python mst9u6_hdr_repair.py build $reference --candidate .\candidate.bin --audit .\build-report.json
+```
+
+The encoder command checks that the search reproduces the released stream. The builder writes the candidate and records its SHA-256 for comparison with the [verified image hashes](docs/technical.md#image-hashes).
+
 [Technical notes](docs/technical.md) explain the exact firmware image, instruction patch, and Flash checks. The [research handoff](docs/research-record.md) preserves the evidence, findings that did not pan out, and steps to reproduce the offline tests.
