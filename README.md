@@ -12,7 +12,7 @@ This tool skips a firmware timer that lowers HDR panel gain after about 40 minut
 
 ## Quick start
 
-1. **Get your original backup.** If you already have the original **8 MiB `.bin` saved from this monitor before flashing**, use it in step 2. You can [verify it offline](docs/backup.md#verify-an-existing-backup) first. If you need a backup, [read and verify one](docs/backup.md#read-an-original-backup) before continuing.
+1. **Get this monitor’s original 8 MiB `.bin` backup.** [Verify an existing backup](docs/backup.md#verify-an-existing-backup) (optional) or [read a backup before flashing](docs/backup.md#read-an-original-backup).
 2. **Open the app and pick the backup.** Close HDRReset and other monitor control apps. Double-click the downloaded `.exe` and select your `.bin`. The first check only reads the monitor's firmware. The screen may briefly go black and come back.
 3. **Wait for `Read-only check passed.`** Press Enter without typing to close without flashing. To start flashing, type `APPLY` and press Enter. Keep the PC and monitor powered and the HDMI cable connected until the app finishes.
 
