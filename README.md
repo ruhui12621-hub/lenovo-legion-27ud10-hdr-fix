@@ -2,16 +2,18 @@
 
 This firmware update skips the HDR brightness drop at **40:01** and switches **HDR Auto** to the brighter panel profile.
 
-**Requires 64-bit Windows and direct HDMI from an AMD GPU.** The updater checks firmware compatibility before writing.
+> [!IMPORTANT]
+> **AMD GPU with direct HDMI required.** Use 64-bit Windows. The updater checks firmware compatibility before writing.
 
 [Download the Windows EXE](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/dual-v1.0.0/Lenovo-27UD10-HDR-Dimming-Auto.exe) · [Release and SHA-256](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.0)
+
+> [!CAUTION]
+> **A failed or interrupted flash can brick the monitor and may affect warranty coverage.** [Risks and recovery](docs/technical.md#risks-and-recovery)
 
 ## Quick start
 
 1. Close monitor-control apps and double-click the EXE.
 2. When the check passes, type `APPLY DUAL`. Keep power and HDMI connected until `Dual-patch update written and verified.` appears.
-
-**A failed or interrupted flash can brick the monitor and may affect warranty coverage.** [Risks and recovery](docs/technical.md#risks-and-recovery)
 
 ## What changes after 40 minutes
 
