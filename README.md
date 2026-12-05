@@ -235,38 +235,26 @@ The bundled AEON tools and instruction table retain their upstream licenses. The
 
 Values come from the original firmware and its AEON simulation. Saturation is shown on the firmware's 0–100 scale, with **50** as neutral. The six axes are listed in firmware call order. [Reference firmware](research/reference/README.md)
 
-### HDR without Dolby Vision
+The four preset columns show ordinary HDR. The last column shows Dolby Vision when active.
 
-| Parameter | HDR Photo | HDR Movie | HDR Game | TB400 |
-| --- | --- | --- | --- | --- |
-| Saturation 1 | 78 | 83 | 95 | 50 |
-| Saturation 2 | 40 | 65 | 50 | 50 |
-| Saturation 3 | 45 | 60 | 62 | 50 |
-| Saturation 4 | 55 | 78 | 60 | 50 |
-| Saturation 5 | 68 | 60 | 60 | 50 |
-| Saturation 6 | 78 | 83 | 99 | 50 |
-| RGB Gamma LUT addresses (channel order unknown) | `0x267410` / `0x267C10` / `0x268410` | `0x268C10` / `0x269410` / `0x269C10` | `0x26A410` / `0x26AC10` / `0x26B410` | — |
-| Gamma at input code 256 | 4840 / 4840 / 4840 | 4420 / 4132 / 4132 | 3564 / 3564 / 3564 | — |
-| Gamma at input code 512 | 9188 / 9188 / 9188 | 8624 / 8240 / 8240 | 7480 / 7480 / 7480 | — |
-| Gamma at input code 768 | 13032 / 13032 / 13032 | 12611 / 12324 / 12324 | 11756 / 11756 / 11756 | — |
-| Panel luminance profile `0x001E` | 0 | 0 | 0 | 1 |
-| Panel gain `0x005E` | 1023 | 1023 | 1023 | 1023 |
+| Parameter | HDR Photo | HDR Movie | HDR Game | TB400 | Dolby Vision |
+| --- | --- | --- | --- | --- | --- |
+| Saturation 1 | 78 | 83 | 95 | 50 | 50 |
+| Saturation 2 | 40 | 65 | 50 | 50 | 50 |
+| Saturation 3 | 45 | 60 | 62 | 50 | 50 |
+| Saturation 4 | 55 | 78 | 60 | 50 | 50 |
+| Saturation 5 | 68 | 60 | 60 | 50 | 50 |
+| Saturation 6 | 78 | 83 | 99 | 50 | 50 |
+| RGB Gamma LUT addresses (channel order unknown) | `0x267410` / `0x267C10` / `0x268410` | `0x268C10` / `0x269410` / `0x269C10` | `0x26A410` / `0x26AC10` / `0x26B410` | `0x261410` / `0x261C10` / `0x262410` | Shared calibration |
+| Gamma at input code 256 | 4840 / 4840 / 4840 | 4420 / 4132 / 4132 | 3564 / 3564 / 3564 | 4056 / 4118 / 4169 | Read from calibration |
+| Gamma at input code 512 | 9188 / 9188 / 9188 | 8624 / 8240 / 8240 | 7480 / 7480 / 7480 | 7778 / 7943 / 8012 | Read from calibration |
+| Gamma at input code 768 | 13032 / 13032 / 13032 | 12611 / 12324 / 12324 | 11756 / 11756 / 11756 | 11654 / 11880 / 11974 | Read from calibration |
+| Panel luminance profile `0x001E` | 0 | 0 | 0 | 1 | `0` for Photo, Movie, and Game. `1` for TB400 |
+| Panel gain `0x005E` | 1023 | 1023 | 1023 | 1023 | 1023 |
 
-TB400 reads saved per-input saturation settings. The first table shows the firmware reset default. A dash means this path loads no preset-specific Gamma LUT. Each listed LUT has 1024 entries.
+TB400 uses saved saturation and Gamma settings. Its column shows the factory defaults, including the three shared 1024-entry Gamma LUTs selected by slot `2`.
 
-### Dolby Vision by base preset
-
-| Parameter | HDR Photo | HDR Movie | HDR Game | TB400 |
-| --- | --- | --- | --- | --- |
-| Saturation, all six axes | 50 each | 50 each | 50 each | 50 each |
-| Final Gamma source | Shared calibration | Shared calibration | Shared calibration | Shared calibration |
-| Final Gamma at input code 512, using the firmware default | 8192 / 8192 / 8192 | 8192 / 8192 / 8192 | 8192 / 8192 / 8192 | 8192 / 8192 / 8192 |
-| Panel luminance profile `0x001E` | **0** | **0** | **0** | **1** |
-| Panel gain `0x005E` | 1023 | 1023 | 1023 | 1023 |
-
-The second table covers the tested Dolby software HDR path. Initial HDR setup can load the Photo, Movie, or Game LUT from the first table. Later Dolby setup calls `0x37D200` → `0x293655` → `0x29D2B3`, which clears and reloads the same Gamma RAM starting at `0xC23840`. The loader reads shared calibration data and uses the firmware default if the data fails validation. In the default test, all 3,072 final entries matched across the four presets. Each channel followed `output = 16 × input code`.
-
-With HDR active, `0x380CF6` selects panel profile `0` for Photo, Movie, and Game and profile `1` for TB400. The author observed Photo, Movie, and Game looking brighter than TB400 with Dolby Vision. Physical luminance was unmeasured.
+In the tested Dolby Vision path, `0x37D200` → `0x293655` → `0x34186D` → `0x29D2B3` replaces the active Gamma RAM at `0xC23840` with the curves read from shared calibration. The loader uses a firmware fallback if the calibration fails validation. In visual checks, profile `0` looked brighter than profile `1` with Dolby Vision active.
 
 ---
 
