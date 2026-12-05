@@ -1,28 +1,17 @@
 # Lenovo Legion Pro 27UD-10 HDR firmware patch
 
-This tool **writes a persistent patch to the monitor's SPI Flash**. It skips the HDR brightness drop that starts at **40:01** and switches **HDR Auto** from panel profile **1** to the brighter profile **0**. HDRReset sends temporary display-control commands from Windows while the monitor is running.
+This firmware update skips the HDR brightness drop at **40:01** and switches **HDR Auto** to the brighter panel profile.
 
-> [!CAUTION]
-> **Unofficial firmware flashing can brick the monitor.** The updater has no automatic backup or recovery. A failed or interrupted write can leave the monitor unable to start, and damage attributed to the modification may affect warranty coverage. [Risks and recovery](docs/technical.md#risks-and-recovery)
+**Requires 64-bit Windows and direct HDMI from an AMD GPU.** The updater checks firmware compatibility before writing.
 
-> [!IMPORTANT]
-> **Requires 64-bit Windows and direct HDMI from an AMD GPU.** This build uses AMD ADL indices `adapter=0`, `display=4`. [Check the HDMI route](docs/backup.md#check-the-hdmi-route)
->
-> **Only exact supported firmware is accepted.** The monitored Flash range must match the verified factory firmware, the dimming-only repair, or the previous HDR Auto Bright version. The supported versions are identified by SHA-256. [Firmware fingerprints](docs/technical.md#image-hashes)
-
-[Download Lenovo-27UD10-HDR-Dimming-Auto.exe](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/dual-v1.0.0/Lenovo-27UD10-HDR-Dimming-Auto.exe) · [Release and SHA-256](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.0)
+[Download the Windows EXE](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/dual-v1.0.0/Lenovo-27UD10-HDR-Dimming-Auto.exe) · [Release and SHA-256](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.0)
 
 ## Quick start
 
-1. Connect via AMD HDMI and close HDRReset and other monitor-control apps.
-2. Double-click the EXE. The read-only audit may briefly interrupt the display. No backup file is required.
-3. After the audit passes, type **`APPLY DUAL`** to flash or press Enter to exit. Keep the PC and monitor powered and the HDMI cable connected. The program shows read progress and finishes with **`Dual-patch update written and verified.`**
+1. Close monitor-control apps and double-click the EXE.
+2. When the check passes, type `APPLY DUAL`. Keep power and HDMI connected until `Dual-patch update written and verified.` appears.
 
-From factory firmware or the dimming-only repair, the updater rewrites **three 4 KiB sectors**. A migration from the previous HDR Auto Bright version rewrites **eleven sectors** to restore factory saturation, HDR Movie Gamma, and TB400 behavior. On factory firmware, the filter-patch sectors are read during the audit.
-
-In the resulting firmware, **HDR Auto, Photo, Movie, and Game** use panel profile `0`. **TB400** uses its factory profile `1`. This version preserves the factory HDR color presets and the unit's stored settings and calibration.
-
-The journal is saved in `%LOCALAPPDATA%\Lenovo27UD10HDRFix\logs`. If the updater asks you to keep the monitor powered and connected, leave it connected and save the journal. [Optional backup](docs/backup.md) · [Build from source](docs/build-release.md) · [Archived source and releases](archive/legacy-patches/README.md)
+**A failed or interrupted flash can brick the monitor and may affect warranty coverage.** [Risks and recovery](docs/technical.md#risks-and-recovery)
 
 ## What changes after 40 minutes
 
@@ -108,39 +97,13 @@ The main firmware image occupies Flash `[0x040080, 0x1A0C22)`. In the table, the
 
 ### Decompress and rebuild offline
 
-Use Python 3.12 with the Windows `py` launcher. Open PowerShell in a folder where you want to put the checkout. The first three lines use Git. With the source ZIP, extract it, open PowerShell in the extracted folder, and start at `$reference`. [Python installer](https://www.python.org/downloads/release/python-31210/) · [Source ZIP](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/archive/refs/heads/main.zip)
-
-The tests use the [included original 8 MiB reference](research/reference/README.md) and Python's standard library. They run without a monitor, AMD driver, or `pip install`. Each run puts its outputs in a new `offline-*` folder. The archived dimming-only harness below reproduces the original timing investigation. The current dual-patch verifier builds from the same reference.
+Run the verifier from the repository root with Python 3.12. It uses the [included original 8 MiB firmware](research/reference/README.md).
 
 ```powershell
-git clone --branch main https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix.git
-if ($LASTEXITCODE -ne 0) { throw 'Could not clone the repository.' }
-Set-Location .\lenovo-legion-27ud10-hdr-fix
-
-$reference = '.\research\reference\original-8m.bin'
-if ((Get-FileHash -LiteralPath $reference -Algorithm SHA256).Hash -ne 'aa4284d0e4117760b77be1b2447a08244858262a7c9475f52fe966c3dab3fafc') {
-    throw 'Use the exact original 8 MiB image from this checkout.'
-}
-$out = (New-Item -ItemType Directory ('offline-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff')) -ErrorAction Stop).FullName
-$candidate = Join-Path $out 'candidate.bin'
-
-py -3.12 src/launch_mst9u6_dimming_auto.py --verify-reference $reference
-if ($LASTEXITCODE -ne 0) { throw 'Dual-patch verification failed.' }
-py -3.12 research/extract_regions.py $reference (Join-Path $out 'extracted')
-if ($LASTEXITCODE -ne 0) { throw 'Firmware extraction failed.' }
-py -3.12 research/deflate_local.py $reference
-if ($LASTEXITCODE -ne 0) { throw 'DEFLATE verification failed.' }
-py -3.12 archive/legacy-patches/mst9u6_hdr_repair.py build $reference --candidate $candidate --audit (Join-Path $out 'build-report.json')
-if ($LASTEXITCODE -ne 0) { throw 'Candidate build failed.' }
-py -3.12 research/trace_gain_path.py $reference
-if ($LASTEXITCODE -ne 0) { throw 'I²C trace failed.' }
-py -3.12 research/verify_runtime.py $reference $candidate --report (Join-Path $out 'runtime-results.json')
-if ($LASTEXITCODE -ne 0) { throw 'Runtime simulation failed.' }
-py -3.12 research/verify_boot.py $reference $candidate --native --entry 0x257B --case candidate --report (Join-Path $out 'native-boot-results.json')
-if ($LASTEXITCODE -ne 0) { throw 'Native boot simulation failed.' }
+py -3.12 research/verify_dimming_auto.py --native
 ```
 
-The dual-patch verifier should print `3ddc94372232237d466ed7c3fd57b6e36434af39ef1a95662ee50ccc8cd15ae6`. The archived dimming-only candidate SHA-256 should be `1c18c9a00f2d1a3386bd41a1b46f1622ed48a5df7d299559647c4a819423df46`. In `runtime-results.json`, each HDR preset should show 111 timed writes on the original and zero on the patch. The native boot check can take a few minutes. In `native-boot-results.json`, look for `full_runtime_verified: true`, `bytes_inflated: 2054576`, and `handoff: 0x200100`. The modeled single-image path can log `CRC32 of dual image merge.bin FAIL` before continuing with the original bank layout. [Loader controls](docs/research-record.md#loader-controls)
+It builds the dual-patch image and exercises the panel profile selector, the Flash writer, and the firmware's own inflater. [Build the Windows EXE](docs/build-release.md)
 
 #### How the offline builder works
 
