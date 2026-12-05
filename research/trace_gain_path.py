@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE.parent), str(HERE / 'vendor' / 'aeon')]
+sys.path[:0] = [str(HERE.parent / 'src'), str(HERE / 'vendor' / 'aeon')]
 import mst9u6_hdr_repair as repair
 import runtime_fixtures as fw
 

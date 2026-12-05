@@ -1,6 +1,6 @@
 # Research handoff
 
-[Quick start](../README.md) · [Repair and Flash design](technical.md) · [Evidence record](../research/results.json) · [v0.2.0 download and checksum](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/v0.2.0)
+[Quick start](../README.md) · [Repair and Flash design](technical.md) · [Evidence record](../research/results.json) · [Archived releases and source](../archive/legacy-patches/README.md)
 
 ## Start here
 
@@ -81,14 +81,14 @@ Windows' user-mode monitor API exposes [DDC/CI VCP operations](https://learn.mic
 
 ## Reproduce the offline results
 
-For a fresh checkout, start with the [complete offline walkthrough](../README.md#decompress-and-rebuild-offline). The commands below also cover the standalone Flash model and the additional boot control cases. Use `Lenovo-27UD10-HDR-Fix.exe --check` for the quick read-only check on a connected monitor.
+For a fresh checkout, start with the [complete offline walkthrough](../README.md#decompress-and-rebuild-offline). The commands below also cover the standalone Flash model and the additional boot control cases. The commands in this section reproduce the archived dimming-only firmware. For a live read-only audit of supported firmware, use `Lenovo-27UD10-HDR-Dimming-Auto.exe --check`.
 
 From the repository directory in PowerShell, build the offline candidate and run the simulated writer and encoder. Use new output paths if these files already exist.
 
 ```powershell
 $backup = '.\research\reference\original-8m.bin'
-python mst9u6_hdr_repair.py build $backup --candidate .\candidate.bin --audit .\build-report.json
-python mst9u6_test_flash.py $backup
+python archive/legacy-patches/mst9u6_hdr_repair.py build $backup --candidate .\candidate.bin --audit .\build-report.json
+python archive/legacy-patches/mst9u6_test_flash.py $backup
 python research/deflate_local.py $backup
 python research/extract_regions.py $backup .\local-extract
 python research/trace_gain_path.py $backup
@@ -108,7 +108,7 @@ The runtime harness repeats the gain comparison, normal setter and maintenance t
 
 The legacy `v0.1.0` release required the original backup. Its single Windows executable bundles the [tagged launcher and two core modules](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/tree/v0.1.0). It was built on Windows x64 with CPython 3.12.10 and PyInstaller 6.22.3 using `--onefile --console --noupx`. Its `--licenses` option displays notices for Python, PyInstaller, and Tk. The published file matched [the recorded digest](../research/results.json), and `--verify-backup` reproduced the candidate hash without entering ISP.
 
-`v0.2.0` keeps the same three Flash sectors and 30 changed bytes. It removes the backup picker and uses a built-in SHA-256 fingerprint of the ten sectors for the quick check. After `APPLY`, it verifies the covered `0x000000–0x1D1FFF` range once, builds the exact candidate from those live bytes, and reads the ten sectors back after writing. A simulation with a byte changed at `0x080000` passed the ten-sector check and then stopped at the larger pre-write check without erasing. The new writer was exercised in the Flash model. The real monitor write described above used the earlier writer. [Release build and bundled notices](build-release.md) · [Recorded fingerprints](../research/results.json)
+`v0.2.0` keeps the same three Flash sectors and 30 changed bytes. It removes the backup picker and uses a built-in SHA-256 fingerprint of the ten sectors for the quick check. After `APPLY`, it verifies the covered `0x000000–0x1D1FFF` range once, builds the exact candidate from those live bytes, and reads the ten sectors back after writing. A simulation with a byte changed at `0x080000` passed the ten-sector check and then stopped at the larger pre-write check without erasing. The new writer was exercised in the Flash model. The real monitor write described above used the earlier writer. [Archived build and bundled notices](../archive/legacy-patches/build-dimming-release.md) · [Recorded fingerprints](../research/results.json)
 
 ## Physical measurements and other firmware versions
 

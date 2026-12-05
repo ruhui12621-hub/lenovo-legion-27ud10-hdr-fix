@@ -236,7 +236,7 @@ def patch_local(stream, offset, replacement):
 
 
 def main():
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
     import mst9u6_hdr_repair as repair
 
     parser = argparse.ArgumentParser(description=__doc__)

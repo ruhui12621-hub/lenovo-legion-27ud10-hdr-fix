@@ -11,10 +11,10 @@ To reproduce the published analysis, use the [included original firmware sample]
 In PowerShell, open the folder containing the downloaded EXE. If your backup is in the same folder, replace `original-backup.bin` with its filename. You can also use its full path in quotes.
 
 ```powershell
-.\Lenovo-27UD10-HDR-Fix.exe --verify-backup '.\original-backup.bin'
+.\Lenovo-27UD10-HDR-Dimming-Auto.exe --verify-reference '.\original-backup.bin'
 ```
 
-Look for `Backup and offline patch verified.` This optional command checks the file and candidate hash locally. The normal repair checks the monitor's live Flash in its own sessions. Keep the backup even after a successful repair.
+Look for `Offline candidate verified.` This optional command checks the file and candidate hash locally. The normal repair checks the monitor's live Flash in its own sessions. Keep the backup even after a successful repair.
 
 ## Read an original backup
 

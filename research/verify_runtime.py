@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 RESEARCH = Path(__file__).resolve().parent
-sys.path[:0] = [str(RESEARCH.parent), str(RESEARCH / 'vendor' / 'aeon')]
+sys.path[:0] = [str(RESEARCH.parent / 'src'), str(RESEARCH / 'vendor' / 'aeon')]
 import mst9u6_hdr_repair as repair
 
 

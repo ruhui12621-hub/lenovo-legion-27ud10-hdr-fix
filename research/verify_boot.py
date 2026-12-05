@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent / 'vendor' / 'aeon')]
+sys.path[:0] = [str(ROOT / 'src'), str(Path(__file__).resolve().parent / 'vendor' / 'aeon')]
 import mst9u6_hdr_repair as repair
 from aeonemu import CPU, Stop, A
 

@@ -1,32 +1,28 @@
-# Lenovo Legion Pro 27UD-10 HDR dimming firmware repair
+# Lenovo Legion Pro 27UD-10 HDR firmware patch
 
-This tool **writes a persistent patch to the monitor's SPI Flash** to skip the routine that lowers HDR brightness after about 40 minutes. HDRReset sends display-control commands from Windows while the monitor is running.
+This tool **writes a persistent patch to the monitor's SPI Flash**. It skips the HDR brightness drop that starts at **40:01** and switches **HDR Auto** from panel profile **1** to the brighter profile **0**. HDRReset sends temporary display-control commands from Windows while the monitor is running.
 
 > [!CAUTION]
-> **Unofficial firmware flashing can brick the monitor.** The app has no automatic backup or recovery. A failed or interrupted write can leave the monitor unable to start, and recovery may require board-level service. Damage caused by the modification may affect warranty coverage. [Risks and recovery](docs/technical.md#risks-and-recovery) · [Lenovo warranty information](https://iknow.lenovo.com.cn/detail/431230)
+> **Unofficial firmware flashing can brick the monitor.** The updater has no automatic backup or recovery. A failed or interrupted write can leave the monitor unable to start, and damage attributed to the modification may affect warranty coverage. [Risks and recovery](docs/technical.md#risks-and-recovery)
 
 > [!IMPORTANT]
-> **Only one verified firmware build is supported.** To flash, the monitor's checked 1.82 MiB Flash range must match the reference exactly by SHA-256. Even another 27UD-10 can have different firmware. Any mismatch stops the program before erase, so compatibility may be limited to a subset of units. [Verified Flash range and hashes](docs/technical.md#image-hashes)
+> **Requires 64-bit Windows and direct HDMI from an AMD GPU.** This build uses AMD ADL indices `adapter=0`, `display=4`. [Check the HDMI route](docs/backup.md#check-the-hdmi-route)
 >
-> **Requires 64-bit Windows and direct HDMI from an AMD GPU.** NVIDIA and Intel display outputs are unsupported. The repair uses fixed AMD driver indices (`adapter=0`, `display=4`). [Check the HDMI route](docs/backup.md#check-the-hdmi-route)
+> **Only exact supported firmware is accepted.** The monitored Flash range must match the verified factory firmware, the dimming-only repair, or the previous HDR Auto Bright version. The supported versions are identified by SHA-256. [Firmware fingerprints](docs/technical.md#image-hashes)
 
-[Download Lenovo-27UD10-HDR-Fix.exe](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/v0.2.0/Lenovo-27UD10-HDR-Fix.exe) · [Release and download checksum](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/v0.2.0)
+[Download Lenovo-27UD10-HDR-Dimming-Auto.exe](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/dual-v1.0.0/Lenovo-27UD10-HDR-Dimming-Auto.exe) · [Release and SHA-256](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.0)
 
 ## Quick start
 
-1. **Open the app.** Close HDRReset and other monitor control apps. Double-click the EXE. No backup file is required.
-2. **Wait for `Read-only check passed.`** The app reads ten Flash sectors twice and matches them against the reference. The display may go dark or reinitialize.
-3. **Choose whether to flash.** Press Enter to exit. If you accept the risk, type `APPLY` and press Enter. Before the first erase, the app checks the SHA-256 of the whole 1.82 MiB region covered by the firmware checksums and nearby guard sectors. This pass can take several minutes. Keep the PC and monitor powered and the HDMI cable connected until the app finishes.
+1. Connect via AMD HDMI and close HDRReset and other monitor-control apps.
+2. Double-click the EXE. The read-only audit may briefly interrupt the display. No backup file is required.
+3. After the audit passes, type **`APPLY DUAL`** to flash or press Enter to exit. Keep the PC and monitor powered and the HDMI cable connected. The program shows read progress and finishes with **`Dual-patch update written and verified.`**
 
-| What you see | What it means |
-| --- | --- |
-| `The ten audited Flash sectors already match the repair.` | The checked sectors match the installed patch. There is nothing to flash. |
-| `Programming and sector readback passed.` | The app wrote the patch and read it back successfully. |
-| `Stopped.` | Save the log at the path shown after `Journal:`. If the app says `Keep the monitor powered and connected`, leave power and HDMI connected. Do not rerun the app or restart the monitor until the log has been reviewed. |
+From factory firmware or the dimming-only repair, the updater rewrites **three 4 KiB sectors**. A migration from the previous HDR Auto Bright version rewrites **eleven sectors** to restore factory saturation, HDR Movie Gamma, and TB400 behavior. On factory firmware, the filter-patch sectors are read during the audit.
 
-The download is a single executable with Python bundled. Logs are saved in `%LOCALAPPDATA%\Lenovo27UD10HDRFix\logs`. An [optional full Flash backup](docs/backup.md) is a separate procedure and cannot guarantee recovery.
+In the resulting firmware, **HDR Auto, Photo, Movie, and Game** use panel profile `0`. **TB400** uses its factory profile `1`. This version preserves the factory HDR color presets and the unit's stored settings and calibration.
 
-**Reproduce the research offline.** The main branch includes the exact original 8 MiB image. [Run the offline checks](#decompress-and-rebuild-offline) · [Reference firmware and read-only reader](research/reference/README.md)
+The journal is saved in `%LOCALAPPDATA%\Lenovo27UD10HDRFix\logs`. If the updater asks you to keep the monitor powered and connected, leave it connected and save the journal. [Optional backup](docs/backup.md) · [Build from source](docs/build-release.md) · [Archived source and releases](archive/legacy-patches/README.md)
 
 ## What changes after 40 minutes
 
@@ -81,30 +77,23 @@ The function labels describe observed behavior in the AEON firmware. `OLEDAdjust
 
 #### Deployed changes in SPI Flash
 
-The table shows the bytes stored in the final Flash image, including each CRC32 field in its stored byte order.
-
 | SPI Flash offsets | Original → patched bytes | Meaning |
 | --- | --- | --- |
-| `0x010014–0x010017` | `C9 3B DC E6` → `46 2C 3A 0C` | Main image CRC32, stored little-endian. Its value changes from `0xE6DC3BC9` to `0x0C3A2C46`. |
-| `0x145983–0x145998` | 22-byte sequence below | Same-length DEFLATE rewrite that encodes the instruction change in the next section. |
-| `0x1D0C40–0x1D0C43` | `81 67 08 74` → `28 FC FD B3` | Package CRC32, stored big-endian. It covers the updated main image and its checksum field. |
+| `0x1452A0–0x1452AA` | `C0 57 D0 D2 65 F4 7D 0F D2 66 82` → `8C 2E 68 E9 12 08 3D 48 9F FA 8A` | Equal-length DEFLATE rewrite for the HDR Auto branch |
+| `0x145983–0x145998` | `2D 47 3C 7F 31 38 B2 E3 88 B1 54 B4 F6 E6 62 4D 57 96 8A CF 1F E6` → `AD 9E D4 93 C1 CD CD 71 C4 58 2A 5A 7B 73 B1 A6 2B 4B 05 5E 2E E4` | Equal-length DEFLATE rewrite for the dimming call |
+| `0x010014–0x010017` | `C9 3B DC E6` → `DB B9 5A E7` | Main image CRC32, little-endian |
+| `0x1D0C40–0x1D0C43` | `81 67 08 74` → `EE AF 31 06` | Package CRC32, big-endian |
 
-```text
-0x145983 original  2D 47 3C 7F 31 38 B2 E3 88 B1 54 B4 F6 E6 62 4D 57 96 8A CF 1F E6
-0x145983 patched   AD 9E D4 93 C1 CD CD 71 C4 58 2A 5A 7B 73 B1 A6 2B 4B 05 5E 2E E4
-```
-
-The images differ by **30 stored bytes** across three 4 KiB sectors. The updater erases and rewrites those sectors because some changed bits must go from `0` to `1`. [Checksum coverage and write checks](docs/technical.md#repair-design)
+The factory and dual-patch images differ by **41 stored bytes** across three 4 KiB sectors. The compressed stream keeps its original length and position. [Checksum coverage and write checks](docs/technical.md#repair-design)
 
 #### Changes in the decompressed AEON code
 
-After decompression, the original and patched images differ at just one four-byte instruction.
-
-| AEON runtime address | Original bytes | Patched bytes |
+| AEON address | Original | Patched |
 | --- | --- | --- |
-| `0x38190F` | `E4 00 71 DE` (`b.jal 0x3851FE`) | `80 01 80 01` (two NOPs) |
+| `0x38190F` | `E4 00 71 DE` calls the timed dimming routine at `0x3851FE` | `80 01 80 01` skips the call and resumes at `0x381913` |
+| `0x380D3F` | `20 C1 00` branches to the panel profile `1` path for HDR Auto | `20 C3 BC` branches to `0x380D2E`, the existing profile `0` path |
 
-The original instruction calls the timed dimming routine at `0x3851FE`. The two replacement NOPs skip that call and let the handler continue at `0x381913`.
+The HDR profile selector starts at `0x380CF6`. It sends the selected profile to OLED panel register `0x001E`. The dimming routine writes the separate gain register `0x005E`.
 
 ### Firmware compression layout
 
@@ -121,7 +110,7 @@ The main firmware image occupies Flash `[0x040080, 0x1A0C22)`. In the table, the
 
 Use Python 3.12 with the Windows `py` launcher. Open PowerShell in a folder where you want to put the checkout. The first three lines use Git. With the source ZIP, extract it, open PowerShell in the extracted folder, and start at `$reference`. [Python installer](https://www.python.org/downloads/release/python-31210/) · [Source ZIP](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/archive/refs/heads/main.zip)
 
-The tests use the [included original 8 MiB reference](research/reference/README.md) and Python's standard library. They run without a monitor, AMD driver, or `pip install`. Each run puts its outputs in a new `offline-*` folder.
+The tests use the [included original 8 MiB reference](research/reference/README.md) and Python's standard library. They run without a monitor, AMD driver, or `pip install`. Each run puts its outputs in a new `offline-*` folder. The archived dimming-only harness below reproduces the original timing investigation. The current dual-patch verifier builds from the same reference.
 
 ```powershell
 git clone --branch main https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix.git
@@ -135,11 +124,13 @@ if ((Get-FileHash -LiteralPath $reference -Algorithm SHA256).Hash -ne 'aa4284d0e
 $out = (New-Item -ItemType Directory ('offline-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff')) -ErrorAction Stop).FullName
 $candidate = Join-Path $out 'candidate.bin'
 
+py -3.12 src/launch_mst9u6_dimming_auto.py --verify-reference $reference
+if ($LASTEXITCODE -ne 0) { throw 'Dual-patch verification failed.' }
 py -3.12 research/extract_regions.py $reference (Join-Path $out 'extracted')
 if ($LASTEXITCODE -ne 0) { throw 'Firmware extraction failed.' }
 py -3.12 research/deflate_local.py $reference
 if ($LASTEXITCODE -ne 0) { throw 'DEFLATE verification failed.' }
-py -3.12 mst9u6_hdr_repair.py build $reference --candidate $candidate --audit (Join-Path $out 'build-report.json')
+py -3.12 archive/legacy-patches/mst9u6_hdr_repair.py build $reference --candidate $candidate --audit (Join-Path $out 'build-report.json')
 if ($LASTEXITCODE -ne 0) { throw 'Candidate build failed.' }
 py -3.12 research/trace_gain_path.py $reference
 if ($LASTEXITCODE -ne 0) { throw 'I²C trace failed.' }
@@ -149,12 +140,12 @@ py -3.12 research/verify_boot.py $reference $candidate --native --entry 0x257B -
 if ($LASTEXITCODE -ne 0) { throw 'Native boot simulation failed.' }
 ```
 
-The candidate SHA-256 should be `1c18c9a00f2d1a3386bd41a1b46f1622ed48a5df7d299559647c4a819423df46`. In `runtime-results.json`, each HDR preset should show 111 timed writes on the original and zero on the patch. The native boot check can take a few minutes. In `native-boot-results.json`, look for `full_runtime_verified: true`, `bytes_inflated: 2054576`, and `handoff: 0x200100`. The modeled single-image path can log `CRC32 of dual image merge.bin FAIL` before continuing with the original bank layout. [Loader controls](docs/research-record.md#loader-controls)
+The dual-patch verifier should print `3ddc94372232237d466ed7c3fd57b6e36434af39ef1a95662ee50ccc8cd15ae6`. The archived dimming-only candidate SHA-256 should be `1c18c9a00f2d1a3386bd41a1b46f1622ed48a5df7d299559647c4a819423df46`. In `runtime-results.json`, each HDR preset should show 111 timed writes on the original and zero on the patch. The native boot check can take a few minutes. In `native-boot-results.json`, look for `full_runtime_verified: true`, `bytes_inflated: 2054576`, and `handoff: 0x200100`. The modeled single-image path can log `CRC32 of dual image merge.bin FAIL` before continuing with the original bank layout. [Loader controls](docs/research-record.md#loader-controls)
 
 #### How the offline builder works
 
 1. **Extract and decompress.** Slice the Flash dump from `0x0CEAF8` up to `0x1A0C1C` and use raw DEFLATE mode with `zlib.decompressobj(wbits=-15)`. Verify that the decoder reaches the end of the stream, consumes the full slice, and produces the length stored in the footer. Prepend the uncompressed prefix to recover the image loaded at `0x200000`. The [extraction script](research/extract_regions.py) saves that combined image as `aeon-loaded-at-0x200000.bin`.
-2. **Edit the decoded instruction.** Within the decompressed stream, runtime address `0x38190F` is at offset `0x0F2E97` from `0x28EA78`. Replace `E4 00 71 DE` with `80 01 80 01` at that offset.
+2. **Edit the decoded instructions.** Within the decompressed stream, runtime address `0x38190F` is at offset `0x0F2E97` from `0x28EA78`. Replace `E4 00 71 DE` with `80 01 80 01` at that offset. For the dual patch, also replace the HDR Auto branch listed above.
 3. **Re-encode the affected DEFLATE tokens.** The [local encoder](research/deflate_local.py) parses the original Huffman blocks and finds the tokens that produce the edited bytes. It extends the window to include later length-distance copies that use those bytes, then searches for replacement literals and copies using the original block's Huffman tables. For this patch, it re-encodes a 39-byte decoded window into **exactly 164 bits**, fitting the original bit span. The surrounding bits, total stream length, and Flash offsets stay fixed. A fresh whole-stream zlib compression at level 9 produced 860,901 bytes for this edit, while the original stream occupies 860,452 bytes.
 4. **Validate and rebuild the image.** Inflate the new stream again and compare the entire output with the expected patched runtime. Reuse the prefix and footer at their original offsets. Recompute the main image CRC32 first, then the package CRC32, which covers the updated main checksum field. The offline builder applies the verified compressed bytes and checks the decoded result and both CRC32 values.
 
@@ -219,7 +210,7 @@ self._write_spi(b'\x02' + address.to_bytes(3, 'big') + data)
 self._finish_mutation(0.5)
 ```
 
-[ADL transport and reader](mst9u6_hdr_repair.py) · [Guarded writer with erase and readback checks](mst9u6_flash.py)
+[ADL transport and reader](src/mst9u6_hdr_repair.py) · [Guarded writer with erase and readback checks](src/mst9u6_flash.py)
 
 [Technical notes](docs/technical.md) · [Research handoff and extended tests](docs/research-record.md) · [Build the Windows release from source](docs/build-release.md)
 
@@ -233,7 +224,7 @@ The bundled AEON tools and instruction table retain their upstream licenses. The
 
 ## HDR saturation filter test table
 
-Values come from the original firmware and its AEON simulation. Saturation is shown on the firmware's 0–100 scale, with **50** as neutral. The six axes are listed in firmware call order. [Reference firmware](research/reference/README.md)
+These values describe the factory firmware in the AEON simulation. The current patch preserves these color values. Saturation is shown on the firmware's 0–100 scale, with **50** as neutral. The six axes are listed in firmware call order. [Reference firmware](research/reference/README.md)
 
 The four preset columns show ordinary HDR. The last column shows Dolby Vision when active.
 
@@ -255,43 +246,3 @@ The four preset columns show ordinary HDR. The last column shows Dolby Vision wh
 TB400 uses saved saturation and Gamma settings. Its column shows the factory defaults, including the three shared 1024-entry Gamma LUTs selected by slot `2`.
 
 In the tested Dolby Vision path, `0x37D200` → `0x293655` → `0x34186D` → `0x29D2B3` replaces the active Gamma RAM at `0xC23840` with the curves read from shared calibration. The loader uses a firmware fallback if the calibration fails validation. In visual checks, profile `0` looked brighter than profile `1` with Dolby Vision active.
-
----
-
-## HDR neutral-saturation firmware repair
-
-**Requires the exact firmware with the dimming repair already installed, plus 64-bit Windows and direct HDMI from an AMD GPU.** [Supported HDMI route](docs/backup.md#check-the-hdmi-route)
-
-[Download Lenovo-27UD10-HDR-Neutral-Saturation.exe](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/neutral-saturation-v0.1.0/Lenovo-27UD10-HDR-Neutral-Saturation.exe) · [Release and download checksum](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/neutral-saturation-v0.1.0)
-
-This second firmware update sets all six saturation axes to **50** in HDR Photo, Movie, and Game. It preserves the dimming bypass, hue values, Gamma LUTs, and panel brightness settings. TB400 uses its own saturation settings in ordinary HDR.
-
-Double-click the EXE for a read-only audit. Press Enter to exit, or type `APPLY NEUTRAL` to begin the pre-write checks. Firmware flashing can brick the monitor if the write fails or is interrupted. Keep power and HDMI connected throughout the update. [Usage and offline verification](docs/neutral-saturation.md) · [Risks and recovery](docs/technical.md#risks-and-recovery)
-
-### Changes in decoded code
-
-The shared preset routine at `0x38DA6F` copies a saturation value for each of the six axes. For Photo, Movie, and Game, the patch supplies `0x32` (decimal `50`) at the copy site. The next instruction stores that value, and the separate hue copy still runs.
-
-| AEON address | Before | After |
-| --- | --- | --- |
-| `0x38DB5A` | `10 E7 00` · `b.lbz r7,0(r7)` | `50 E0 32` · `b.ori r7,r0,0x32` |
-
-| Preset | Original saturation values in firmware call order | Patched values |
-| --- | --- | --- |
-| HDR Photo | `78, 40, 45, 55, 68, 78` | `50, 50, 50, 50, 50, 50` |
-| HDR Movie | `83, 65, 60, 78, 60, 83` | `50, 50, 50, 50, 50, 50` |
-| HDR Game | `95, 50, 62, 60, 60, 99` | `50, 50, 50, 50, 50, 50` |
-
-### Changes deployed to SPI Flash
-
-The comparison starts from the dimming-patched image. The re-encoder fits a 738-byte decoded window into the original 3,783-bit span. The compressed stream remains 860,452 bytes and the Flash layout stays fixed.
-
-| SPI Flash offsets | Installed dimming repair → neutral-saturation update | Purpose |
-| --- | --- | --- |
-| `0x010014–0x010017` | `46 2C 3A 0C` → `47 E8 DE 6F` | Main image CRC32, little-endian |
-| `0x14B7D8–0x14B96D` | 395 bytes change in this 406-byte window | Same-length DEFLATE rewrite containing the three decoded instruction bytes |
-| `0x1D0C40–0x1D0C43` | `28 FC FD B3` → `18 DB 1C E0` | Package CRC32, big-endian |
-
-The updater checks 13 sectors twice, then verifies the SHA-256 of the whole `0x000000–0x1D1FFF` range before erasing. It rewrites `0x14B000`, `0x1D0000`, then `0x010000`. It verifies each programmed page and all 13 audited sectors before ISP exit. [Exact compressed bytes and fingerprints](mst9u6_hdr_neutral.py)
-
-The firmware's own inflater decoded all 2,054,576 runtime bytes and reached `0x200100` in the boot simulator. The patch was successfully installed on one physical Lenovo Legion Pro 27UD-10 monitor, with all 13 sectors verified on readback and the same EDID present after ISP exit. [Reproduce the checks](docs/neutral-saturation.md#patch-and-verification)
