@@ -7,7 +7,7 @@ This firmware update skips the HDR brightness drop at **40:01** and switches **H
 >
 > **Only exact firmware builds are supported.** Even another Lenovo Legion Pro 27UD-10 can have different firmware, so compatibility may be limited to a small subset of units. Before erasing, the updater checks that the first 1.82 MiB of Flash matches a supported SHA-256 fingerprint. A mismatch stops the update before any erase.
 
-[Download the Windows EXE](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/dual-v1.0.0/Lenovo-27UD10-HDR-Dimming-Auto.exe) · [Release and SHA-256](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.0)
+[Download the Windows EXE](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/dual-v1.0.1/Lenovo-27UD10-HDR-Dimming-Auto.exe) · [Release and SHA-256](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.1)
 
 > [!CAUTION]
 > **A failed or interrupted flash can brick the monitor and may affect warranty coverage.** [Risks and recovery](docs/technical.md#risks-and-recovery)
@@ -15,7 +15,7 @@ This firmware update skips the HDR brightness drop at **40:01** and switches **H
 ## Quick start
 
 1. Close monitor-control apps and double-click the EXE.
-2. When the check passes, type `APPLY DUAL`. Keep power and HDMI connected until `Dual-patch update written and verified.` appears.
+2. When the check passes, type `APPLY`. Keep power and HDMI connected until `Dual-patch update written and verified.` appears.
 
 ## What changes after 40 minutes
 
@@ -169,7 +169,7 @@ finally:
     self._xfer(b'\x92\x12')
 ```
 
-**Program one 128-byte chunk.** After `APPLY DUAL` and the pre-write audit, the writer sends Write Enable (`0x06`) and checks the latch, sends SPI command `0x02`, and polls Flash status. The guarded `_write_spi` sends `b'\x92\x10' + command` and ends with `b'\x92\x12'`.
+**Program one 128-byte chunk.** After `APPLY` and the pre-write audit, the writer sends Write Enable (`0x06`) and checks the latch, sends SPI command `0x02`, and polls Flash status. The guarded `_write_spi` sends `b'\x92\x10' + command` and ends with `b'\x92\x12'`.
 
 ```python
 self._enable_write()

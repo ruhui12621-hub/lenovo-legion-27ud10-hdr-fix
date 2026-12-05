@@ -16,7 +16,7 @@ def main(argv=None):
     modes.add_argument('--verify-reference', type=Path, metavar='IMAGE',
                        help='Build and verify the dual-patch image from an exact supported 8 MiB image.')
     modes.add_argument('--licenses', action='store_true', help='Print bundled third-party notices.')
-    parser.add_argument('--version', action='version', version='Lenovo 27UD-10 HDR Dimming and Auto Bright 1.0.0')
+    parser.add_argument('--version', action='version', version='Lenovo 27UD-10 HDR Dimming and Auto Bright 1.0.1')
     args = parser.parse_args(argv)
     if args.licenses:
         return launcher.main(['--licenses'])
@@ -43,10 +43,10 @@ def main(argv=None):
 
     print('A failed or interrupted write can brick the monitor. Keep power and HDMI connected.')
     try:
-        answer = input('Type APPLY DUAL to proceed, or press Enter to exit: ').strip()
+        answer = input('Type APPLY to proceed, or press Enter to exit: ').strip()
     except EOFError:
         return 0
-    if answer != 'APPLY DUAL':
+    if answer != 'APPLY':
         print('Exited without writing firmware.')
         return 0
 

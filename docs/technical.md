@@ -32,7 +32,7 @@ Both CRCs use polynomial `0x04C11DB7`, MSB-first, with zero initial state and ze
 ### Writing and verifying Flash
 
 1. **Identify the hardware.** Match EDID and verify JEDEC ID `C2 20 17`, SFDP geometry, and Flash status. The Flash must support 8 MiB, three-byte addressing, and 4 KiB erases.
-2. **Audit the source.** Read 27 sectors twice and match their combined SHA-256 against the supported fingerprints. Verify that the AMD ADL path carries a 128-byte SPI payload. After `APPLY DUAL`, repeat the audit and compare the entire live `0x000000–0x1D1FFF` range (1,908,736 bytes) by SHA-256 before any erase. The candidate must match the expected hash.
+2. **Audit the source.** Read 27 sectors twice and match their combined SHA-256 against the supported fingerprints. Verify that the AMD ADL path carries a 128-byte SPI payload. After `APPLY`, repeat the audit and compare the entire live `0x000000–0x1D1FFF` range (1,908,736 bytes) by SHA-256 before any erase. The candidate must match the expected hash.
 3. **Rewrite the selected sectors.** The factory and dimming-only paths rewrite `0x145000`, `0x1D0000`, then `0x010000`. Migration from HDR Auto Bright also rewrites the sectors needed to restore the factory filters and TB400 behavior. Verify neighbors before and after each erase, then verify every programmed page and complete sector.
 4. **Verify and exit.** Read back all 27 audit sectors and require the same EDID after ISP exit. A Windows session lock prevents concurrent writers. If a write may be incomplete, the writer withholds ISP reset and records the failure in the journal.
 

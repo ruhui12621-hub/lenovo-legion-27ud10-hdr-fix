@@ -1,16 +1,16 @@
 # Build the Windows release from source
 
-[Back to the repair README](../README.md) · [Dual-patch release](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.0)
+[Back to the repair README](../README.md) · [Dual-patch release](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.1)
 
-The source for the published single-file EXE is tag `dual-v1.0.0`. Build it on Windows x64 with Git and the 64-bit installer for CPython 3.12.10, including `py` and `pip`. The original build used PyInstaller 6.22.3 and hooks 2026.10. The commands below pin the other build dependencies and bundle both notices found in the published EXE. [Python installer](https://www.python.org/downloads/release/python-31210/)
+The source for the published single-file EXE is tag `dual-v1.0.1`. Build it on Windows x64 with Git and the 64-bit installer for CPython 3.12.10, including `py` and `pip`. The original build used PyInstaller 6.22.3 and hooks 2026.10. The commands below pin the other build dependencies and bundle both notices found in the published EXE. [Python installer](https://www.python.org/downloads/release/python-31210/)
 
 ## Build the EXE
 
 Open PowerShell in a folder where you want to put the build checkout. Dependency installation needs network access.
 
 ```powershell
-git clone --branch dual-v1.0.0 --single-branch https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix.git 27ud10-release-build
-if ($LASTEXITCODE -ne 0) { throw 'Could not clone dual-v1.0.0.' }
+git clone --branch dual-v1.0.1 --single-branch https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix.git 27ud10-release-build
+if ($LASTEXITCODE -ne 0) { throw 'Could not clone dual-v1.0.1.' }
 Set-Location .\27ud10-release-build
 
 py -3.12 -c 'import sys, struct; assert sys.version_info[:3] == (3, 12, 10) and struct.calcsize(''P'') == 8, sys.version'
@@ -54,6 +54,6 @@ $exe = '.\dist\Lenovo-27UD10-HDR-Dimming-Auto.exe'
 if ($LASTEXITCODE -ne 0) { throw 'Offline verification failed.' }
 ```
 
-Expect version `1.0.0`, both bundled notices, and `Offline candidate verified.` with candidate SHA-256 `3ddc94372232237d466ed7c3fd57b6e36434af39ef1a95662ee50ccc8cd15ae6`. The command runs without monitor access.
+Expect version `1.0.1`, both bundled notices, and `Offline candidate verified.` with candidate SHA-256 `3ddc94372232237d466ed7c3fd57b6e36434af39ef1a95662ee50ccc8cd15ae6`. The command runs without monitor access.
 
-The packaged EXE checksum is listed in the [published release](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.0). Local builds may differ in PE build metadata.
+The packaged EXE checksum is listed in the [published release](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.1). Local builds may differ in PE build metadata.
