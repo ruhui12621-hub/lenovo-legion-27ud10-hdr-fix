@@ -3,7 +3,9 @@
 This firmware update skips the HDR brightness drop at **40:01** and switches **HDR Auto** to the brighter panel profile.
 
 > [!IMPORTANT]
-> **AMD GPU with direct HDMI required.** Use 64-bit Windows. The updater checks firmware compatibility before writing.
+> **Requires 64-bit Windows and direct HDMI from an AMD GPU.** [Check the HDMI route](docs/backup.md#check-the-hdmi-route)
+>
+> **Only exact firmware builds are supported.** Even another Lenovo Legion Pro 27UD-10 can have different firmware, so compatibility may be limited to a small subset of units. Before erasing, the updater checks that the first 1.82 MiB of Flash matches a supported SHA-256 fingerprint. A mismatch stops the update before any erase.
 
 [Download the Windows EXE](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/dual-v1.0.0/Lenovo-27UD10-HDR-Dimming-Auto.exe) · [Release and SHA-256](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.0)
 
