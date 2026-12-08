@@ -1,0 +1,32 @@
+{
+  "structure": "PASS",
+  "native_decompressor_boot": "PASS",
+  "anti_dimming_and_mode_switching": "PASS",
+  "forced_fallback_new_gamma": "PASS",
+  "gamma_luts_full": "PASS",
+  "dolby_and_hdr_auto_dispatch": "PASS",
+  "dolby_vision_mode_open": "PASS",
+  "changed_sectors_vs_dual": [
+    "0x10000",
+    "0x43000",
+    "0x9d000",
+    "0xd0000",
+    "0xd1000",
+    "0x1d0000"
+  ],
+  "changed_sectors": "PASS",
+  "emulator_hdr_auto_equals_game": "PASS",
+  "ct_gain_0x293147": {
+    "checksum_good": [
+      112,
+      128,
+      144
+    ],
+    "checksum_bad": [
+      128,
+      128,
+      128
+    ]
+  },
+  "ct_gain_factory_behaviour": "PASS"
+}

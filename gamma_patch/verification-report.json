@@ -1,0 +1,252 @@
+{
+  "structure": "PASS",
+  "native_boot": {
+    "aeon_instructions": 52005387,
+    "bytes_inflated": 2054576,
+    "native_inflate": true
+  },
+  "native_decompressor_boot": "PASS",
+  "anti_dimming_modes": {
+    "timed_callbacks": [
+      {
+        "image": "reference",
+        "preset": "HDR Photo",
+        "dimming_writes": 111
+      },
+      {
+        "image": "reference",
+        "preset": "TB400",
+        "dimming_writes": 111
+      },
+      {
+        "image": "dual-base",
+        "preset": "HDR Photo",
+        "dimming_writes": 0
+      },
+      {
+        "image": "dual-base",
+        "preset": "TB400",
+        "dimming_writes": 0
+      },
+      {
+        "image": "candidate",
+        "preset": "HDR Photo",
+        "dimming_writes": 0
+      },
+      {
+        "image": "candidate",
+        "preset": "TB400",
+        "dimming_writes": 0
+      }
+    ],
+    "mode_switch": "PASS (panel profiles, presets, reset, power, idle, temperature)",
+    "bright_hdr_auto_retained": true
+  },
+  "anti_dimming_and_mode_switching": "PASS",
+  "forced_fallback": {
+    "note": "candidate forces the new gamma table even when the factory calibration record is VALID",
+    "scenarios": [
+      {
+        "image": "reference",
+        "case": "valid checksum",
+        "return": 0,
+        "uses_fallback_table": false
+      },
+      {
+        "image": "reference",
+        "case": "wrong checksum",
+        "return": 0,
+        "uses_fallback_table": false
+      },
+      {
+        "image": "reference",
+        "case": "zero checksum",
+        "return": 0,
+        "uses_fallback_table": false
+      },
+      {
+        "image": "dual-base",
+        "case": "valid checksum",
+        "return": 0,
+        "uses_fallback_table": false
+      },
+      {
+        "image": "dual-base",
+        "case": "wrong checksum",
+        "return": 0,
+        "uses_fallback_table": false
+      },
+      {
+        "image": "dual-base",
+        "case": "zero checksum",
+        "return": 0,
+        "uses_fallback_table": false
+      },
+      {
+        "image": "candidate",
+        "case": "valid checksum",
+        "return": 1,
+        "uses_fallback_table": true
+      },
+      {
+        "image": "candidate",
+        "case": "wrong checksum",
+        "return": 1,
+        "uses_fallback_table": true
+      },
+      {
+        "image": "candidate",
+        "case": "zero checksum",
+        "return": 1,
+        "uses_fallback_table": true
+      }
+    ]
+  },
+  "forced_fallback_new_gamma": "PASS",
+  "gamma_luts": {
+    "channels": 3,
+    "panel_configs": [
+      0,
+      3,
+      4
+    ],
+    "lut_points": 1024,
+    "full_scale": 16380,
+    "endpoint_exact": "0x3FFC (16380, max encodable)",
+    "knee": 768,
+    "knee_value": 12288,
+    "top_slope": "<=2",
+    "monotonic": true,
+    "decoder_roundtrip": "PASS",
+    "inversion_path_exercised": true
+  },
+  "gamma_luts_full": "PASS",
+  "dispatch_paths": {
+    "dolby_vision_loader_call": [
+      "0x37d236"
+    ],
+    "hdr_auto_loader_call": [
+      "0x37ee5b"
+    ],
+    "both_share_forced_fallback": true
+  },
+  "dolby_and_hdr_auto_dispatch": "PASS",
+  "dolby_vision_mode": {
+    "note": "DV opens normally: swaps gamma (via forced fallback), forces saturation to 50, inherits the unchanged brightness config; HDR Auto bright (profile 0) and TB400 dim (profile 1) retained.",
+    "cases": [
+      {
+        "preset": "HDR Auto/Photo",
+        "dolby": false,
+        "saturation_inputs": [
+          78,
+          40,
+          45,
+          55,
+          68,
+          78
+        ],
+        "luminance_profile": 0,
+        "panel_bytes": [
+          "0x60",
+          "0x0",
+          "0x1e",
+          "0x0",
+          "0x0",
+          "0x60",
+          "0x0",
+          "0x5e",
+          "0x3",
+          "0xff"
+        ]
+      },
+      {
+        "preset": "HDR Auto/Photo",
+        "dolby": true,
+        "saturation_inputs": [
+          50,
+          50,
+          50,
+          50,
+          50,
+          50
+        ],
+        "luminance_profile": 0,
+        "panel_bytes": [
+          "0x60",
+          "0x0",
+          "0x1e",
+          "0x0",
+          "0x0",
+          "0x60",
+          "0x0",
+          "0x5e",
+          "0x3",
+          "0xff"
+        ]
+      },
+      {
+        "preset": "TB400",
+        "dolby": false,
+        "saturation_inputs": [
+          60,
+          61,
+          62,
+          63,
+          64,
+          65
+        ],
+        "luminance_profile": 1,
+        "panel_bytes": [
+          "0x60",
+          "0x0",
+          "0x1e",
+          "0x0",
+          "0x1",
+          "0x60",
+          "0x0",
+          "0x5e",
+          "0x3",
+          "0xff"
+        ]
+      },
+      {
+        "preset": "TB400",
+        "dolby": true,
+        "saturation_inputs": [
+          50,
+          50,
+          50,
+          50,
+          50,
+          50
+        ],
+        "luminance_profile": 1,
+        "panel_bytes": [
+          "0x60",
+          "0x0",
+          "0x1e",
+          "0x0",
+          "0x1",
+          "0x60",
+          "0x0",
+          "0x5e",
+          "0x3",
+          "0xff"
+        ]
+      }
+    ]
+  },
+  "dolby_vision_mode_open": "PASS",
+  "flash_faults": {
+    "changed_sectors": [
+      "0x10000",
+      "0x43000",
+      "0xd0000",
+      "0x1d0000"
+    ],
+    "erase_detected": true,
+    "readback_recovery": true,
+    "note": "0x43000 and 0xD0000 are new vs the released dual-patch; the flasher write_order must include them."
+  },
+  "flash_fault_model": "PASS"
+}

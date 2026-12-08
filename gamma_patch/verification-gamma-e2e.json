@@ -1,0 +1,747 @@
+{
+  "entries": {
+    "dolby_vision": {
+      "factory/valid": {
+        "tables": [
+          "other",
+          "other",
+          "other"
+        ],
+        "key": [
+          3120,
+          451,
+          15235,
+          14659,
+          12323,
+          3891,
+          12184
+        ]
+      },
+      "factory/badsum": {
+        "tables": [
+          "default",
+          "default",
+          "default"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14336,
+          15360,
+          16368
+        ]
+      },
+      "factory/absent": {
+        "tables": [
+          "default",
+          "default",
+          "default"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14336,
+          15360,
+          16368
+        ]
+      },
+      "gamma-v2/valid": {
+        "tables": [
+          "new",
+          "new",
+          "new"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14856,
+          15940,
+          16380
+        ]
+      },
+      "gamma-v2/badsum": {
+        "tables": [
+          "new",
+          "new",
+          "new"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14856,
+          15940,
+          16380
+        ]
+      },
+      "gamma-v2/absent": {
+        "tables": [
+          "new",
+          "new",
+          "new"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14856,
+          15940,
+          16380
+        ]
+      },
+      "v6/valid": {
+        "tables": [
+          "new",
+          "new",
+          "new"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14856,
+          15940,
+          16380
+        ]
+      },
+      "v6/badsum": {
+        "tables": [
+          "new",
+          "new",
+          "new"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14856,
+          15940,
+          16380
+        ]
+      },
+      "v6/absent": {
+        "tables": [
+          "new",
+          "new",
+          "new"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14856,
+          15940,
+          16380
+        ]
+      }
+    },
+    "hdr_auto": {
+      "factory/valid": {
+        "tables": [
+          "other",
+          "other",
+          "other"
+        ],
+        "key": [
+          3120,
+          451,
+          15235,
+          14659,
+          12323,
+          3891,
+          12184
+        ]
+      },
+      "factory/badsum": {
+        "tables": [
+          "default",
+          "default",
+          "default"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14336,
+          15360,
+          16368
+        ]
+      },
+      "factory/absent": {
+        "tables": [
+          "default",
+          "default",
+          "default"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14336,
+          15360,
+          16368
+        ]
+      },
+      "gamma-v2/valid": {
+        "tables": [
+          "new",
+          "new",
+          "new"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14856,
+          15940,
+          16380
+        ]
+      },
+      "gamma-v2/badsum": {
+        "tables": [
+          "new",
+          "new",
+          "new"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14856,
+          15940,
+          16380
+        ]
+      },
+      "gamma-v2/absent": {
+        "tables": [
+          "new",
+          "new",
+          "new"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14856,
+          15940,
+          16380
+        ]
+      },
+      "v6/valid": {
+        "tables": [
+          "new",
+          "new",
+          "new"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14856,
+          15940,
+          16380
+        ]
+      },
+      "v6/badsum": {
+        "tables": [
+          "new",
+          "new",
+          "new"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14856,
+          15940,
+          16380
+        ]
+      },
+      "v6/absent": {
+        "tables": [
+          "new",
+          "new",
+          "new"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14856,
+          15940,
+          16380
+        ]
+      }
+    },
+    "third_0x2936A5": {
+      "factory/valid": {
+        "tables": [
+          "other",
+          "other",
+          "other"
+        ],
+        "key": [
+          3120,
+          451,
+          15235,
+          14659,
+          12323,
+          3891,
+          12184
+        ]
+      },
+      "factory/badsum": {
+        "tables": [
+          "default",
+          "default",
+          "default"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14336,
+          15360,
+          16368
+        ]
+      },
+      "factory/absent": {
+        "tables": [
+          "default",
+          "default",
+          "default"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14336,
+          15360,
+          16368
+        ]
+      },
+      "gamma-v2/valid": {
+        "tables": [
+          "new",
+          "new",
+          "new"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14856,
+          15940,
+          16380
+        ]
+      },
+      "gamma-v2/badsum": {
+        "tables": [
+          "new",
+          "new",
+          "new"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14856,
+          15940,
+          16380
+        ]
+      },
+      "gamma-v2/absent": {
+        "tables": [
+          "new",
+          "new",
+          "new"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14856,
+          15940,
+          16380
+        ]
+      },
+      "v6/valid": {
+        "tables": [
+          "new",
+          "new",
+          "new"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14856,
+          15940,
+          16380
+        ]
+      },
+      "v6/badsum": {
+        "tables": [
+          "new",
+          "new",
+          "new"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14856,
+          15940,
+          16380
+        ]
+      },
+      "v6/absent": {
+        "tables": [
+          "new",
+          "new",
+          "new"
+        ],
+        "key": [
+          0,
+          4096,
+          8192,
+          12288,
+          14856,
+          15940,
+          16380
+        ]
+      }
+    }
+  },
+  "notes": {},
+  "panel_selector": {
+    "0/0": {
+      "factory_tables": [
+        "default",
+        "default",
+        "default"
+      ],
+      "v6_tables": [
+        "new",
+        "new",
+        "new"
+      ],
+      "factory_key": [
+        0,
+        4096,
+        8192,
+        12288,
+        14336,
+        15360,
+        16368
+      ],
+      "v6_key": [
+        0,
+        4096,
+        8192,
+        12288,
+        14856,
+        15940,
+        16380
+      ]
+    },
+    "0/1": {
+      "factory_tables": [
+        "default",
+        "default",
+        "default"
+      ],
+      "v6_tables": [
+        "new",
+        "new",
+        "new"
+      ],
+      "factory_key": [
+        0,
+        4096,
+        8192,
+        12288,
+        14336,
+        15360,
+        16368
+      ],
+      "v6_key": [
+        0,
+        4096,
+        8192,
+        12288,
+        14856,
+        15940,
+        16380
+      ]
+    },
+    "0/3": {
+      "factory_tables": [
+        "cfg3-R",
+        "cfg3-G",
+        "cfg3-B"
+      ],
+      "v6_tables": [
+        "new",
+        "new",
+        "new"
+      ],
+      "factory_key": [
+        0,
+        3974,
+        7297,
+        11092,
+        13494,
+        14697,
+        15695
+      ],
+      "v6_key": [
+        0,
+        4096,
+        8192,
+        12288,
+        14856,
+        15940,
+        16380
+      ]
+    },
+    "0/4": {
+      "factory_tables": [
+        "cfg4-R",
+        "cfg4-G",
+        "cfg4-B"
+      ],
+      "v6_tables": [
+        "new",
+        "new",
+        "new"
+      ],
+      "factory_key": [
+        0,
+        3860,
+        7358,
+        11173,
+        13569,
+        14726,
+        15700
+      ],
+      "v6_key": [
+        0,
+        4096,
+        8192,
+        12288,
+        14856,
+        15940,
+        16380
+      ]
+    },
+    "2/3": {
+      "factory_tables": [
+        "cfg3-R",
+        "cfg3-G",
+        "cfg3-B"
+      ],
+      "v6_tables": [
+        "new",
+        "new",
+        "new"
+      ],
+      "factory_key": [
+        0,
+        3974,
+        7297,
+        11092,
+        13494,
+        14697,
+        15695
+      ],
+      "v6_key": [
+        0,
+        4096,
+        8192,
+        12288,
+        14856,
+        15940,
+        16380
+      ]
+    }
+  },
+  "enable_bit_clear": {
+    "factory": {
+      "lut_values_written": 0,
+      "raw_writes": 6144,
+      "gamma_window_cleared_only": true
+    },
+    "gamma-v2": {
+      "lut_values_written": 0,
+      "raw_writes": 6144,
+      "gamma_window_cleared_only": true
+    },
+    "v6": {
+      "lut_values_written": 0,
+      "raw_writes": 6144,
+      "gamma_window_cleared_only": true
+    }
+  },
+  "enable_mask_bits": {
+    "0x1": {
+      "factory_key": [
+        3120,
+        451,
+        15235,
+        14659,
+        12323,
+        3891,
+        12184
+      ],
+      "v6_key": [
+        0,
+        4096,
+        8192,
+        12288,
+        14856,
+        15940,
+        16380
+      ],
+      "v6_equals_inverted_new": false
+    },
+    "0x2": {
+      "factory_key": [
+        3120,
+        451,
+        15235,
+        14659,
+        12323,
+        3891,
+        12184
+      ],
+      "v6_key": [
+        0,
+        4096,
+        8192,
+        12288,
+        14856,
+        15940,
+        16380
+      ],
+      "v6_equals_inverted_new": false
+    },
+    "0x3": {
+      "factory_key": [
+        3120,
+        451,
+        15235,
+        14659,
+        12323,
+        3891,
+        12184
+      ],
+      "v6_key": [
+        0,
+        4096,
+        8192,
+        12288,
+        14856,
+        15940,
+        16380
+      ],
+      "v6_equals_inverted_new": false
+    },
+    "0x8001": {
+      "factory_key": [
+        3120,
+        451,
+        15235,
+        14659,
+        12323,
+        3891,
+        12184
+      ],
+      "v6_key": [
+        0,
+        4096,
+        8192,
+        12288,
+        14856,
+        15940,
+        16380
+      ],
+      "v6_equals_inverted_new": false
+    }
+  },
+  "calibration_reader_other_consumers": {
+    "factory/calibration_valid": [
+      "mode0:panel_table_path_copy"
+    ],
+    "factory/no_calibration": [],
+    "gamma-v2/calibration_valid": [
+      "mode0:panel_table_path_copy"
+    ],
+    "gamma-v2/no_calibration": [],
+    "v6/calibration_valid": [],
+    "v6/no_calibration": []
+  },
+  "hdr_auto_alternate_branch": {
+    "factory": {
+      "gamma_values_written": 0,
+      "calibration_reader_runs": 1
+    },
+    "gamma-v2": {
+      "gamma_values_written": 0,
+      "calibration_reader_runs": 1
+    },
+    "v6": {
+      "gamma_values_written": 0,
+      "calibration_reader_runs": 1
+    }
+  },
+  "static": {
+    "calibration_reader_0x293576_callers": [
+      "0x2935f1",
+      "0x29361c",
+      "0x293665"
+    ],
+    "loader_0x293655_callers": [
+      "0x2936cd",
+      "0x293bf4",
+      "0x37d236",
+      "0x37ee5b"
+    ],
+    "fallback_copy_0x290184_callers": [
+      "0x2935bd",
+      "0x293b3b"
+    ]
+  },
+  "preset_tables_unchanged": [
+    "Photo",
+    "Movie",
+    "Game",
+    "TB400"
+  ]
+}

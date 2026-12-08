@@ -1,0 +1,59 @@
+{
+  "candidate_sha256": "aef16da81e90cb3ef8dbd780ede460e835ea72bdc8ee1bf24679b8486a340617",
+  "cases": {
+    "factory-check": {
+      "outcome": "read_only_checks_passed",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "events": 20,
+      "passed": true
+    },
+    "factory-apply": {
+      "outcome": "repair_written_and_verified",
+      "erased_sectors": [
+        "0x145000",
+        "0x43000",
+        "0xd0000",
+        "0x10000",
+        "0x1d0000"
+      ],
+      "programmed_chunks": 132,
+      "events": 194,
+      "passed": true
+    },
+    "installed_dual_patch-check": {
+      "outcome": "read_only_checks_passed",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "events": 20,
+      "passed": true
+    },
+    "installed_dual_patch-apply": {
+      "outcome": "repair_written_and_verified",
+      "erased_sectors": [
+        "0x43000",
+        "0xd0000",
+        "0x10000",
+        "0x1d0000"
+      ],
+      "programmed_chunks": 100,
+      "events": 160,
+      "passed": true
+    },
+    "already_gamma_v2-check": {
+      "outcome": "already_repaired",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "events": 19,
+      "passed": true
+    },
+    "already_gamma_v2-apply": {
+      "outcome": "already_repaired",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "events": 19,
+      "passed": true
+    }
+  },
+  "all_passed": true
+}

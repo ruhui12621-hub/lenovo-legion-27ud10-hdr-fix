@@ -1,0 +1,52 @@
+stock call site bytes: e4 1e 8d 14
+===== calibration valid =====
+stock   Auto: steps 36648 end 0x348627 err memory access 0x778615 at pc 0x348627 | Game: steps 32277 end 0x348627 err memory access 0x778615 at pc 0x348627
+v5only  Auto: steps 31376 end 0x348627 err memory access 0x778615 at pc 0x348627 | Game: steps 32274 end 0x348627 err memory access 0x778615 at pc 0x348627
+full    Auto: steps 31376 end 0x348627 err memory access 0x778615 at pc 0x348627 | Game: steps 32274 end 0x348627 err memory access 0x778615 at pc 0x348627
+stock   Auto vs Game      : mem diff bytes=930 wire equal=False hw equal=True
+    0x26D2A9..0x26D2AB (3) A ae 47 a1 B 02 2b a7
+    0x26D2AD..0x26D2AF (3) A 1f 85 ab B d5 78 a9
+    0x2708D0..0x2708D2 (3) A ae 47 a1 B 02 2b a7
+    0x2708D4..0x2708D6 (3) A 1f 85 ab B d5 78 a9
+    0x484018..0x48401A (3) A 80 80 80 B 00 00 00
+    0x48DB47..0x48DB47 (1) A 00 B 20
+    0x48DB49..0x48DB66 (30) A 10 10 10 00 10 10 10 10 00 10 10 10 10 00 10 10 10 10 00 10 10 10 10 00 10 10 10 10 00 10 B 01 04 0b ab 14 11 11 13 c1 17 1c 21 16 60 1c 20 13 16 9c 18 18 18 17 1a 16 15 14 13 ac 12
+    0x48DB68..0x48DB76 (15) A 10 10 00 10 10 10 10 00 10 10 10 10 00 10 10 B 0f 1e 56 1d 1c 1b 1a 88 19 17 16 14 4c 13 11
+    0x48DB78..0x48DB80 (9) A 10 00 10 10 10 10 00 10 10 B 0e 94 1c 1a 18 16 af 14 12
+    0x48DB82..0x48DB8F (14) A 10 00 10 10 10 10 00 10 10 10 10 00 10 10 B 0e 45 1c 1a 18 15 ce 12 0f 1d 19 ab 16 13
+    0x48DB91..0x48DBA8 (24) A 10 00 10 10 10 10 00 10 10 10 10 00 10 10 10 10 00 10 10 10 10 00 10 10 B 0d ff 1a 17 14 11 f4 0f 1c 19 16 52 14 12 0f 1d 90 1b 19 17 15 20 14 12 | A [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]  B [0.0, 0.0, 161166589952.0, 0.0, 0.0, 0.0]
+    0x48DBAA..0x48DBBB (18) A 10 00 10 10 10 10 00 10 10 10 10 00 10 10 10 10 00 10 B 0f b2 1d 1c 1a 19 b0 18 17 15 14 9e 13 12 12 11 48 11
+    ... 30 more runs
+v5only  Auto vs Game      : mem diff bytes=12 wire equal=False hw equal=True
+    0x26D2A9..0x26D2AB (3) A ae 47 a1 B 02 2b a7
+    0x26D2AD..0x26D2AF (3) A 1f 85 ab B d5 78 a9
+    0x2708D0..0x2708D2 (3) A ae 47 a1 B 02 2b a7
+    0x2708D4..0x2708D6 (3) A 1f 85 ab B d5 78 a9
+full    Auto vs Game      : mem diff bytes=0 wire equal=True hw equal=True
+v5only  Auto vs full Auto : mem diff bytes=12 wire equal=False hw equal=True
+    0x26D2A9..0x26D2AB (3) A ae 47 a1 B 02 2b a7
+    0x26D2AD..0x26D2AF (3) A 1f 85 ab B d5 78 a9
+    0x2708D0..0x2708D2 (3) A ae 47 a1 B 02 2b a7
+    0x2708D4..0x2708D6 (3) A 1f 85 ab B d5 78 a9
+v5only  Game vs full Game : mem diff bytes=0 wire equal=True hw equal=True
+===== no calibration =====
+stock   Auto: steps 31406 end 0x348627 err memory access 0x778615 at pc 0x348627 | Game: steps 32304 end 0x348627 err memory access 0x778615 at pc 0x348627
+v5only  Auto: steps 31406 end 0x348627 err memory access 0x778615 at pc 0x348627 | Game: steps 32304 end 0x348627 err memory access 0x778615 at pc 0x348627
+full    Auto: steps 31406 end 0x348627 err memory access 0x778615 at pc 0x348627 | Game: steps 32304 end 0x348627 err memory access 0x778615 at pc 0x348627
+stock   Auto vs Game      : mem diff bytes=12 wire equal=False hw equal=True
+    0x26D2A9..0x26D2AB (3) A ae 47 a1 B 02 2b a7
+    0x26D2AD..0x26D2AF (3) A 1f 85 ab B d5 78 a9
+    0x2708D0..0x2708D2 (3) A ae 47 a1 B 02 2b a7
+    0x2708D4..0x2708D6 (3) A 1f 85 ab B d5 78 a9
+v5only  Auto vs Game      : mem diff bytes=12 wire equal=False hw equal=True
+    0x26D2A9..0x26D2AB (3) A ae 47 a1 B 02 2b a7
+    0x26D2AD..0x26D2AF (3) A 1f 85 ab B d5 78 a9
+    0x2708D0..0x2708D2 (3) A ae 47 a1 B 02 2b a7
+    0x2708D4..0x2708D6 (3) A 1f 85 ab B d5 78 a9
+full    Auto vs Game      : mem diff bytes=0 wire equal=True hw equal=True
+v5only  Auto vs full Auto : mem diff bytes=12 wire equal=False hw equal=True
+    0x26D2A9..0x26D2AB (3) A ae 47 a1 B 02 2b a7
+    0x26D2AD..0x26D2AF (3) A 1f 85 ab B d5 78 a9
+    0x2708D0..0x2708D2 (3) A ae 47 a1 B 02 2b a7
+    0x2708D4..0x2708D6 (3) A 1f 85 ab B d5 78 a9
+v5only  Game vs full Game : mem diff bytes=0 wire equal=True hw equal=True

@@ -1,0 +1,25 @@
+v3 vs stock runtime byte differences (runs): 0x20326a-0x2032b6 0x2032c4-0x203a43 0x293177-0x293177 0x2935bc-0x2935bc 0x380d40-0x380d41 0x38190f-0x381912 0x3abb62-0x3abb63
+callers of 0x3AB62C: ['0x3ac518', '0x3ac559', '0x3ac5be', '0x3ac60d', '0x3ac65c', '0x3ac6ac', '0x3ac700', '0x3ac756']
+callers of 0x293147: ['0x2931a9', '0x2931ee']
+callers of 0x29319F: ['0x294257']
+static PATH A 0x3AB62C..0x3AC2E0: loads with displacement 0x9d = []
+static PATH B 0x293147..0x29319F: loads with displacement 0x9d = []
+static PATH B caller 0x29319F..0x2931E5: loads with displacement 0x9d = []
+PATH B 0x293147 output RGB gain (R,G,B):
+  picture mode 0 checksum good: stock=(112, 128, 144)  v3=(128, 128, 128)  v6=(112, 128, 144)
+  picture mode 0 checksum bad : stock=(128, 128, 128)  v3=(128, 128, 128)  v6=(128, 128, 128)
+  picture mode 3 checksum good: stock=(112, 128, 144)  v3=(128, 128, 128)  v6=(112, 128, 144)
+  picture mode 3 checksum bad : stock=(128, 128, 128)  v3=(128, 128, 128)  v6=(128, 128, 128)
+HDR configuration routine 0x295284: firmware-v5 vs (v5 without the v3 patches)
+  calibration valid  mode 0: v5 vs v6 mem diff=0 bytes, panel commands equal=True, hardware writes equal=True, end 0x348627
+  calibration valid  mode 1: v5 vs v6 mem diff=0 bytes, panel commands equal=True, hardware writes equal=True, end 0x348627
+  calibration valid  mode 2: v5 vs v6 mem diff=0 bytes, panel commands equal=True, hardware writes equal=True, end 0x348627
+  calibration valid  mode 3: v5 vs v6 mem diff=0 bytes, panel commands equal=True, hardware writes equal=True, end 0x348627
+  calibration valid  v5: HDR Auto vs HDR Game mem diff=0 bytes, panel commands equal=True
+  calibration valid  v6: HDR Auto vs HDR Game mem diff=0 bytes, panel commands equal=True
+  no calibration     mode 0: v5 vs v6 mem diff=0 bytes, panel commands equal=True, hardware writes equal=True, end 0x348627
+  no calibration     mode 1: v5 vs v6 mem diff=0 bytes, panel commands equal=True, hardware writes equal=True, end 0x348627
+  no calibration     mode 2: v5 vs v6 mem diff=0 bytes, panel commands equal=True, hardware writes equal=True, end 0x348627
+  no calibration     mode 3: v5 vs v6 mem diff=0 bytes, panel commands equal=True, hardware writes equal=True, end 0x348627
+  no calibration     v5: HDR Auto vs HDR Game mem diff=0 bytes, panel commands equal=True
+  no calibration     v6: HDR Auto vs HDR Game mem diff=0 bytes, panel commands equal=True

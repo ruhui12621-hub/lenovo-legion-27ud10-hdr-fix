@@ -1,0 +1,32 @@
+{
+  "structure": "PASS",
+  "native_decompressor_boot": "PASS",
+  "anti_dimming_and_mode_switching": "PASS",
+  "forced_fallback_new_gamma": "PASS",
+  "gamma_luts_full": "PASS",
+  "dolby_and_hdr_auto_dispatch": "PASS",
+  "dolby_vision_mode_open": "PASS",
+  "ct_patches": {
+    "path_a": "0x3ABB60 d0 e0 3b d6 -> d0 e0 37 96 (warm 0x3AC2DA -> unit 0x3AC252)",
+    "path_b": "0x293174 d4 e3 00 f2 -> d4 e3 00 22 (cal 0x293192 -> neutral 0x293178)",
+    "gamma_v2_branch_retained": true
+  },
+  "colour_temperature_patches": "PASS",
+  "ct_gain_neutral": {
+    "rgb_gain": [
+      128,
+      128,
+      128
+    ],
+    "neutral": "R==G==B==0x80"
+  },
+  "colour_temperature_neutral_gain": "PASS",
+  "changed_sectors": [
+    "0x10000",
+    "0x43000",
+    "0xd0000",
+    "0x15c000",
+    "0x1d0000"
+  ],
+  "changed_sectors_v3": "PASS"
+}

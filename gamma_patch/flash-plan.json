@@ -1,0 +1,55 @@
+{
+  "candidate_sha256": "aef16da81e90cb3ef8dbd780ede460e835ea72bdc8ee1bf24679b8486a340617",
+  "candidate_prefix_sha256": "78e74fbbdcce2cb65de3382a7eaa30c8dee7f6ea2ae7e638512103d95abc26e3",
+  "source_prefix_sha256": {
+    "factory": "0a02409349783d462e7c4322992d3d214d182a975d85e4c7edf702a3716568e1",
+    "installed_dual_patch": "7aafea577c2f75589505fd8634d5ea29b07bfbc1133aed98161d1614401a1438"
+  },
+  "both_paths_converge": true,
+  "changed_sectors": [
+    "0x10000",
+    "0x43000",
+    "0xd0000",
+    "0x1d0000"
+  ],
+  "new_sectors_requiring_erase": [
+    "0x43000",
+    "0xd0000"
+  ],
+  "recommended_write_order": [
+    "0x43000",
+    "0xd0000",
+    "0x10000",
+    "0x1d0000"
+  ],
+  "recommended_audit_sectors": [
+    "0xf000",
+    "0x10000",
+    "0x11000",
+    "0x42000",
+    "0x43000",
+    "0x44000",
+    "0xcf000",
+    "0xd0000",
+    "0xd1000",
+    "0x144000",
+    "0x145000",
+    "0x146000",
+    "0x1a0000",
+    "0x1cf000",
+    "0x1d0000",
+    "0x1d1000"
+  ],
+  "warning": "The released flasher's write_order lacks these sectors; extend FlashUpdate.write_order and audit_sectors before applying. Do NOT apply until the candidate is verified on real hardware in a read-only preflight.",
+  "windows_exe": {
+    "path": "dist/Lenovo-27UD10-Gamma-V2.exe",
+    "size_bytes": 9691880,
+    "sha256": "6c13f92f0d7b769f53e7555d2b2389a1bacdc03bdbf4c96c055b4b8a4d1ff148",
+    "builder": "PyInstaller 6.22.3 onefile console no-UPX, Python 3.13.14 x64",
+    "write_order_factory": ["0x145000", "0x43000", "0xd0000", "0x10000", "0x1d0000"],
+    "write_order_dual_patch": ["0x43000", "0xd0000", "0x10000", "0x1d0000"],
+    "self_test": "10/10 PASS",
+    "flash_session_simulation": "6/6 PASS (factory/dual/already-gamma x check/apply)"
+  },
+  "hardware_write_performed": false
+}

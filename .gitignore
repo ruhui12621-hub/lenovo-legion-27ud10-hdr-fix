@@ -2,5 +2,9 @@ __pycache__/
 *.py[cod]
 *.bin
 !research/reference/original-8m.bin
+!gamma_patch/new_table.bin
+gamma_patch/build/
+gamma_patch/dist/
 *.bin.partial
 *.jsonl
+gamma_patch/licenses/

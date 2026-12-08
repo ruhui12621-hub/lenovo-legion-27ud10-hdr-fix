@@ -1,0 +1,32 @@
+===== calibration valid =====
+[stock]
+  HDR Auto  vs HDR Game: mem diff=930 bytes, panel commands equal=False, end 0x348627 err memory access 0x778615 at pc 0x348627
+  HDR Photo vs HDR Game: mem diff=  0 bytes, panel commands equal=True, end 0x348627 err memory access 0x778615 at pc 0x348627
+  HDR Movie vs HDR Game: mem diff=  0 bytes, panel commands equal=True, end 0x348627 err memory access 0x778615 at pc 0x348627
+  HDR Game  vs HDR Game: mem diff=  0 bytes, panel commands equal=True, end 0x348627 err memory access 0x778615 at pc 0x348627
+[v5only]
+  HDR Auto  vs HDR Game: mem diff= 12 bytes, panel commands equal=False, end 0x348627 err memory access 0x778615 at pc 0x348627
+  HDR Photo vs HDR Game: mem diff=  0 bytes, panel commands equal=True, end 0x348627 err memory access 0x778615 at pc 0x348627
+  HDR Movie vs HDR Game: mem diff=  0 bytes, panel commands equal=True, end 0x348627 err memory access 0x778615 at pc 0x348627
+  HDR Game  vs HDR Game: mem diff=  0 bytes, panel commands equal=True, end 0x348627 err memory access 0x778615 at pc 0x348627
+[full]
+  HDR Auto  vs HDR Game: mem diff=  0 bytes, panel commands equal=True, end 0x348627 err memory access 0x778615 at pc 0x348627
+  HDR Photo vs HDR Game: mem diff=  0 bytes, panel commands equal=True, end 0x348627 err memory access 0x778615 at pc 0x348627
+  HDR Movie vs HDR Game: mem diff=  0 bytes, panel commands equal=True, end 0x348627 err memory access 0x778615 at pc 0x348627
+  HDR Game  vs HDR Game: mem diff=  0 bytes, panel commands equal=True, end 0x348627 err memory access 0x778615 at pc 0x348627
+===== no calibration =====
+[stock]
+  HDR Auto  vs HDR Game: mem diff= 12 bytes, panel commands equal=False, end 0x348627 err memory access 0x778615 at pc 0x348627
+  HDR Photo vs HDR Game: mem diff=  0 bytes, panel commands equal=True, end 0x348627 err memory access 0x778615 at pc 0x348627
+  HDR Movie vs HDR Game: mem diff=  0 bytes, panel commands equal=True, end 0x348627 err memory access 0x778615 at pc 0x348627
+  HDR Game  vs HDR Game: mem diff=  0 bytes, panel commands equal=True, end 0x348627 err memory access 0x778615 at pc 0x348627
+[v5only]
+  HDR Auto  vs HDR Game: mem diff= 12 bytes, panel commands equal=False, end 0x348627 err memory access 0x778615 at pc 0x348627
+  HDR Photo vs HDR Game: mem diff=  0 bytes, panel commands equal=True, end 0x348627 err memory access 0x778615 at pc 0x348627
+  HDR Movie vs HDR Game: mem diff=  0 bytes, panel commands equal=True, end 0x348627 err memory access 0x778615 at pc 0x348627
+  HDR Game  vs HDR Game: mem diff=  0 bytes, panel commands equal=True, end 0x348627 err memory access 0x778615 at pc 0x348627
+[full]
+  HDR Auto  vs HDR Game: mem diff=  0 bytes, panel commands equal=True, end 0x348627 err memory access 0x778615 at pc 0x348627
+  HDR Photo vs HDR Game: mem diff=  0 bytes, panel commands equal=True, end 0x348627 err memory access 0x778615 at pc 0x348627
+  HDR Movie vs HDR Game: mem diff=  0 bytes, panel commands equal=True, end 0x348627 err memory access 0x778615 at pc 0x348627
+  HDR Game  vs HDR Game: mem diff=  0 bytes, panel commands equal=True, end 0x348627 err memory access 0x778615 at pc 0x348627

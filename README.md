@@ -7,7 +7,14 @@ This firmware update skips the HDR brightness drop at **40:01** and switches **H
 >
 > **Only exact firmware builds are supported.** Even another Lenovo Legion Pro 27UD-10 can have different firmware, so compatibility may be limited to a small subset of units. Before erasing, the updater checks that the first 1.82 MiB of Flash matches a supported SHA-256 fingerprint. A mismatch stops the update before any erase.
 
-[Download the Windows EXE](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/dual-v1.0.1/Lenovo-27UD10-HDR-Dimming-Auto.exe) · [Release and SHA-256](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.1)
+## Downloads
+
+Both updaters are single Windows EXE files for 64-bit Windows. Nothing is written until the read-only check passes and you type `APPLY`.
+
+| Release | Windows EXE | Release notes and SHA-256 | Contents |
+| --- | --- | --- | --- |
+| **HDR Auto Fix V6** (latest) | [Lenovo-27UD10-HDRAuto-Fix-V6.exe](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/hdrauto-v6/Lenovo-27UD10-HDRAuto-Fix-V6.exe) | [hdrauto-v6](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/hdrauto-v6) | Everything in dual-v1.0.1, plus the HDR Auto white-point fix and the highlight gamma curve. [What V6 changes](#hdr-auto-fix-v6) |
+| Dimming-Auto dual-v1.0.1 (original release) | [Lenovo-27UD10-HDR-Dimming-Auto.exe](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/dual-v1.0.1/Lenovo-27UD10-HDR-Dimming-Auto.exe) | [dual-v1.0.1](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.1) | Skips the HDR brightness drop at 40:01 and switches HDR Auto to the brighter panel profile |
 
 > [!CAUTION]
 > **A failed or interrupted flash can brick the monitor and may affect warranty coverage.** [Risks and recovery](docs/technical.md#risks-and-recovery)
@@ -213,3 +220,33 @@ The four preset columns show ordinary HDR. The last column shows Dolby Vision wh
 TB400 uses saved saturation and Gamma settings. Its column shows the factory defaults, including the three shared 1024-entry Gamma LUTs selected by slot `2`.
 
 In the tested Dolby Vision path, `0x37D200` → `0x293655` → `0x34186D` → `0x29D2B3` replaces the active Gamma RAM at `0xC23840` with the curves read from shared calibration. The loader uses a firmware fallback if the calibration fails validation. In visual checks, profile `0` looked brighter than profile `1` with Dolby Vision active.
+
+---
+
+## HDR Auto Fix V6
+
+The latest release keeps both dual-v1.0.1 changes and adds a fix for the yellow cast of HDR Auto and a highlight gamma curve. [Research record](docs/hdr-auto-fix.md) · [Source and tests](gamma_patch/README.md)
+
+### What V6 changes
+
+| Area | Factory firmware | V6 |
+| --- | --- | --- |
+| White point of HDR Auto | Warm. With valid factory calibration data, HDR Auto builds its colour tables from the panel calibration, and its colour-space table holds white point x, y = 0.315, 0.335 | Matches HDR Game: x, y = 0.3265, 0.331, and HDR Auto takes the same colour path as HDR Game |
+| White point of HDR Photo, HDR Movie, and HDR Game | x, y = 0.3265, 0.331 | Unchanged |
+| Gamma in Dolby Vision and HDR Auto | Factory calibration record when it is valid | A highlight curve with the same maximum output. Input codes up to 768 keep the factory response, and codes 768 to 1023 use a smooth shoulder |
+| Gamma in HDR Photo, HDR Movie, HDR Game, and TB400 | Fixed preset tables | Unchanged |
+| HDR brightness drop at 40:01 and HDR Auto panel profile | Drops to 578 at 41:51 | Unchanged from dual-v1.0.1: brightness holds at 1023 |
+
+The highlight curve does not raise peak brightness. It gives input codes 768 to about 944 more separate levels and codes above about 944 fewer, which moves visible detail from the very top of the range into the upper highlights. [Curve values and level distribution](docs/hdr-auto-fix.md#the-highlight-gamma-curve)
+
+### Install V6
+
+Use the same procedure as the [Quick start](#quick-start). When the check passes, type `APPLY` and wait for `v6 update written and verified.`
+
+The updater accepts the factory firmware, dual-v1.0.1, and the earlier test builds as the installed firmware, and writes the same V6 image from each. It erases 7 sectors from the factory firmware and 6 from dual-v1.0.1. The [risks](docs/technical.md#risks-and-recovery) and the [HDMI requirement](docs/backup.md#check-the-hdmi-route) are the same as for dual-v1.0.1.
+
+### Verification status
+
+- **Emulator checks pass for the released build.** HDR Auto and HDR Game produce identical colour output, the firmware's own boot-time inflater unpacks the image, and the highlight curve is written for every tested entry point and calibration state.
+- **The HDR Auto white-point fix was confirmed on one physical monitor** with the build that preceded V6. V6 differs from it only in two colour-temperature instructions that are back at their factory bytes.
+- **V6 itself has not yet been flashed to a monitor.** The monitor's factory calibration data could not be read, so the difference between the highlight curve and the factory calibration curve is not measured.

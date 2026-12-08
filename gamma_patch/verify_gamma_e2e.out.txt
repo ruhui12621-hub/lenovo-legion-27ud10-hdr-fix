@@ -1,0 +1,44 @@
+dolby_vision    factory   valid   tables=['other', 'other', 'other'] writes=9216 key=[3120, 451, 15235, 14659, 12323, 3891, 12184]
+dolby_vision    factory   badsum  tables=['default', 'default', 'default'] writes=9216 key=[0, 4096, 8192, 12288, 14336, 15360, 16368]
+dolby_vision    factory   absent  tables=['default', 'default', 'default'] writes=9216 key=[0, 4096, 8192, 12288, 14336, 15360, 16368]
+dolby_vision    gamma-v2  valid   tables=['new', 'new', 'new'] writes=9216 key=[0, 4096, 8192, 12288, 14856, 15940, 16380]
+dolby_vision    gamma-v2  badsum  tables=['new', 'new', 'new'] writes=9216 key=[0, 4096, 8192, 12288, 14856, 15940, 16380]
+dolby_vision    gamma-v2  absent  tables=['new', 'new', 'new'] writes=9216 key=[0, 4096, 8192, 12288, 14856, 15940, 16380]
+dolby_vision    v6        valid   tables=['new', 'new', 'new'] writes=9216 key=[0, 4096, 8192, 12288, 14856, 15940, 16380]
+dolby_vision    v6        badsum  tables=['new', 'new', 'new'] writes=9216 key=[0, 4096, 8192, 12288, 14856, 15940, 16380]
+dolby_vision    v6        absent  tables=['new', 'new', 'new'] writes=9216 key=[0, 4096, 8192, 12288, 14856, 15940, 16380]
+hdr_auto        factory   valid   tables=['other', 'other', 'other'] writes=9216 key=[3120, 451, 15235, 14659, 12323, 3891, 12184]
+hdr_auto        factory   badsum  tables=['default', 'default', 'default'] writes=9216 key=[0, 4096, 8192, 12288, 14336, 15360, 16368]
+hdr_auto        factory   absent  tables=['default', 'default', 'default'] writes=9216 key=[0, 4096, 8192, 12288, 14336, 15360, 16368]
+hdr_auto        gamma-v2  valid   tables=['new', 'new', 'new'] writes=9216 key=[0, 4096, 8192, 12288, 14856, 15940, 16380]
+hdr_auto        gamma-v2  badsum  tables=['new', 'new', 'new'] writes=9216 key=[0, 4096, 8192, 12288, 14856, 15940, 16380]
+hdr_auto        gamma-v2  absent  tables=['new', 'new', 'new'] writes=9216 key=[0, 4096, 8192, 12288, 14856, 15940, 16380]
+hdr_auto        v6        valid   tables=['new', 'new', 'new'] writes=9216 key=[0, 4096, 8192, 12288, 14856, 15940, 16380]
+hdr_auto        v6        badsum  tables=['new', 'new', 'new'] writes=9216 key=[0, 4096, 8192, 12288, 14856, 15940, 16380]
+hdr_auto        v6        absent  tables=['new', 'new', 'new'] writes=9216 key=[0, 4096, 8192, 12288, 14856, 15940, 16380]
+third_0x2936A5  factory   valid   tables=['other', 'other', 'other'] writes=12384 key=[3120, 451, 15235, 14659, 12323, 3891, 12184]
+third_0x2936A5  factory   badsum  tables=['default', 'default', 'default'] writes=12384 key=[0, 4096, 8192, 12288, 14336, 15360, 16368]
+third_0x2936A5  factory   absent  tables=['default', 'default', 'default'] writes=12384 key=[0, 4096, 8192, 12288, 14336, 15360, 16368]
+third_0x2936A5  gamma-v2  valid   tables=['new', 'new', 'new'] writes=12384 key=[0, 4096, 8192, 12288, 14856, 15940, 16380]
+third_0x2936A5  gamma-v2  badsum  tables=['new', 'new', 'new'] writes=12384 key=[0, 4096, 8192, 12288, 14856, 15940, 16380]
+third_0x2936A5  gamma-v2  absent  tables=['new', 'new', 'new'] writes=12384 key=[0, 4096, 8192, 12288, 14856, 15940, 16380]
+third_0x2936A5  v6        valid   tables=['new', 'new', 'new'] writes=12384 key=[0, 4096, 8192, 12288, 14856, 15940, 16380]
+third_0x2936A5  v6        badsum  tables=['new', 'new', 'new'] writes=12384 key=[0, 4096, 8192, 12288, 14856, 15940, 16380]
+third_0x2936A5  v6        absent  tables=['new', 'new', 'new'] writes=12384 key=[0, 4096, 8192, 12288, 14856, 15940, 16380]
+selector (0, 0) factory ['default', 'default', 'default'] [0, 4096, 8192, 12288, 14336, 15360, 16368] | v6 ['new', 'new', 'new'] [0, 4096, 8192, 12288, 14856, 15940, 16380]
+selector (0, 1) factory ['default', 'default', 'default'] [0, 4096, 8192, 12288, 14336, 15360, 16368] | v6 ['new', 'new', 'new'] [0, 4096, 8192, 12288, 14856, 15940, 16380]
+selector (0, 3) factory ['cfg3-R', 'cfg3-G', 'cfg3-B'] [0, 3974, 7297, 11092, 13494, 14697, 15695] | v6 ['new', 'new', 'new'] [0, 4096, 8192, 12288, 14856, 15940, 16380]
+selector (0, 4) factory ['cfg4-R', 'cfg4-G', 'cfg4-B'] [0, 3860, 7358, 11173, 13569, 14726, 15700] | v6 ['new', 'new', 'new'] [0, 4096, 8192, 12288, 14856, 15940, 16380]
+selector (2, 3) factory ['cfg3-R', 'cfg3-G', 'cfg3-B'] [0, 3974, 7297, 11092, 13494, 14697, 15695] | v6 ['new', 'new', 'new'] [0, 4096, 8192, 12288, 14856, 15940, 16380]
+enable=0 factory {'lut_values_written': 0, 'raw_writes': 6144, 'gamma_window_cleared_only': True}
+enable=0 gamma-v2 {'lut_values_written': 0, 'raw_writes': 6144, 'gamma_window_cleared_only': True}
+enable=0 v6 {'lut_values_written': 0, 'raw_writes': 6144, 'gamma_window_cleared_only': True}
+mask 0x1 factory [3120, 451, 15235, 14659, 12323, 3891, 12184] | v6 [0, 4096, 8192, 12288, 14856, 15940, 16380]
+mask 0x2 factory [3120, 451, 15235, 14659, 12323, 3891, 12184] | v6 [0, 4096, 8192, 12288, 14856, 15940, 16380]
+mask 0x3 factory [3120, 451, 15235, 14659, 12323, 3891, 12184] | v6 [0, 4096, 8192, 12288, 14856, 15940, 16380]
+mask 0x8001 factory [3120, 451, 15235, 14659, 12323, 3891, 12184] | v6 [0, 4096, 8192, 12288, 14856, 15940, 16380]
+static {"calibration_reader_0x293576_callers": ["0x2935f1", "0x29361c", "0x293665"], "loader_0x293655_callers": ["0x2936cd", "0x293bf4", "0x37d236", "0x37ee5b"], "fallback_copy_0x290184_callers": ["0x2935bd", "0x293b3b"]}
+other consumers reached in the HDR configuration routine: {"factory/calibration_valid": ["mode0:panel_table_path_copy"], "factory/no_calibration": [], "gamma-v2/calibration_valid": ["mode0:panel_table_path_copy"], "gamma-v2/no_calibration": [], "v6/calibration_valid": [], "v6/no_calibration": []}
+hdr_auto alternate branch: {"factory": {"gamma_values_written": 0, "calibration_reader_runs": 1}, "gamma-v2": {"gamma_values_written": 0, "calibration_reader_runs": 1}, "v6": {"gamma_values_written": 0, "calibration_reader_runs": 1}}
+
+ALL GAMMA E2E CHECKS PASSED
