@@ -1,0 +1,38 @@
+{
+  "structure": "PASS",
+  "native_decompressor_boot": "PASS",
+  "anti_dimming_and_mode_switching": "PASS",
+  "forced_fallback": {
+    "candidate": [
+      {
+        "calibration": "valid",
+        "factory_default_table": true
+      },
+      {
+        "calibration": "bad_checksum",
+        "factory_default_table": true
+      },
+      {
+        "calibration": "absent",
+        "factory_default_table": true
+      }
+    ],
+    "factory_valid_control": "uses calibration"
+  },
+  "forced_fallback_factory_gamma": "PASS",
+  "dolby_and_hdr_auto_dispatch": "PASS",
+  "dolby_vision_mode_open": "PASS",
+  "hdr_colour_paths": {
+    "calibration_valid": {
+      "auto_vs_game_different_bytes": 12,
+      "photo_movie_equal_game": true,
+      "auto_calibration_independent": true
+    },
+    "no_calibration": {
+      "auto_vs_game_different_bytes": 12,
+      "photo_movie_equal_game": true
+    }
+  },
+  "hdr_auto_calibration_independent": "PASS",
+  "ct_gain_factory_behaviour": "PASS"
+}

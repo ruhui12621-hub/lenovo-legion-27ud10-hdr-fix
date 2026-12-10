@@ -9,11 +9,12 @@ This firmware update skips the HDR brightness drop at **40:01** and switches **H
 
 ## Downloads
 
-Both updaters are single Windows EXE files for 64-bit Windows. Nothing is written until the read-only check passes and you type `APPLY`.
+Each updater is a single Windows EXE file for 64-bit Windows. Nothing is written until the read-only check passes and you type `APPLY`.
 
 | Release | Windows EXE | Release notes and SHA-256 | Contents |
 | --- | --- | --- | --- |
-| **HDR Auto Fix V6** (latest) | [Lenovo-27UD10-HDRAuto-Fix-V6.exe](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/hdrauto-v6/Lenovo-27UD10-HDRAuto-Fix-V6.exe) | [hdrauto-v6](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/hdrauto-v6) | Everything in dual-v1.0.1, plus the HDR Auto white-point fix and the highlight gamma curve. [What V6 changes](#hdr-auto-fix-v6) |
+| **Selectable dual / V7** (latest) | [Lenovo-27UD10-HDR-Select-V7.exe](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/hdrauto-v7/Lenovo-27UD10-HDR-Select-V7.exe) | [hdrauto-v7](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/hdrauto-v7) | Choose the unchanged dual-v1.0.1 image or V7 with D65 white-point values and factory fallback gamma. Supports upgrades from V6 and switching in either direction. [What V7 changes](#selectable-dual--v7) |
+| HDR Auto Fix V6 | [Lenovo-27UD10-HDRAuto-Fix-V6.exe](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/hdrauto-v6/Lenovo-27UD10-HDRAuto-Fix-V6.exe) | [hdrauto-v6](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/hdrauto-v6) | Everything in dual-v1.0.1, plus the HDR Auto white-point fix and the highlight gamma curve. [What V6 changes](#hdr-auto-fix-v6) |
 | Dimming-Auto dual-v1.0.1 (original release) | [Lenovo-27UD10-HDR-Dimming-Auto.exe](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/dual-v1.0.1/Lenovo-27UD10-HDR-Dimming-Auto.exe) | [dual-v1.0.1](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.1) | Skips the HDR brightness drop at 40:01 and switches HDR Auto to the brighter panel profile |
 
 > [!CAUTION]
@@ -21,8 +22,8 @@ Both updaters are single Windows EXE files for 64-bit Windows. Nothing is writte
 
 ## Quick start
 
-1. Close monitor-control apps and double-click the EXE.
-2. When the check passes, type `APPLY`. Keep power and HDMI connected until `Dual-patch update written and verified.` appears.
+1. Close monitor-control apps and double-click the EXE. With the selectable updater, enter `1` for the original dual-v1.0.1 image or `2` for V7.
+2. When the check passes, type `APPLY`. Keep power and HDMI connected until the updater reports that the selected image was written and verified.
 
 ## What changes after 40 minutes
 
@@ -225,7 +226,7 @@ In the tested Dolby Vision path, `0x37D200` → `0x293655` → `0x34186D` → `0
 
 ## HDR Auto Fix V6
 
-The latest release keeps both dual-v1.0.1 changes and adds a fix for the yellow cast of HDR Auto and a highlight gamma curve. [Research record](docs/hdr-auto-fix.md) · [Source and tests](gamma_patch/README.md)
+The V6 release keeps both dual-v1.0.1 changes and adds a fix for the yellow cast of HDR Auto and a highlight gamma curve. [Research record](docs/hdr-auto-fix.md) · [Source and tests](gamma_patch/README.md)
 
 ### What V6 changes
 
@@ -250,3 +251,49 @@ The updater accepts the factory firmware, dual-v1.0.1, and the earlier test buil
 - **Emulator checks pass for the released build.** HDR Auto and HDR Game produce identical colour output, the firmware's own boot-time inflater unpacks the image, and the highlight curve is written for every tested entry point and calibration state.
 - **The HDR Auto white-point fix was confirmed on one physical monitor** with the build that preceded V6. V6 differs from it only in two colour-temperature instructions that are back at their factory bytes.
 - **V6 itself has not yet been flashed to a monitor.** The monitor's factory calibration data could not be read, so the difference between the highlight curve and the factory calibration curve is not measured.
+
+## Selectable dual / V7
+
+The selectable updater contains two complete, independently verified targets. Option 1 is the original dual-v1.0.1 image byte-for-byte; option 2 is V7. The V6 release and its separate updater are not overwritten.
+
+### The two menu options
+
+| Option | Target | Behaviour |
+| --- | --- | --- |
+| `1` | Dimming-Auto dual-v1.0.1 (original release) | Exactly the original released image. It skips the 40:01 brightness drop and selects the brighter HDR Auto panel profile. |
+| `2` | HDR Auto Fix V7 | Based on V6. HDR Auto's panel-native white-point description is set to D65 x, y = 0.3127, 0.3290. All seven fallback gamma tables are restored individually to their own factory bytes, while V6's forced-fallback branch and HDR Auto colour-path call remain active. |
+
+The default factory fallback gamma table is linear: output code = 16 × input code for all 1,024 entries. The other six tables are panel-configuration-specific factory tables, not copies of that linear table. V7 restores each one separately.
+
+V7 does **not** change TMO, Hard Clip, Panel Peak, HDR Game's white point, or the fixed Photo/Movie/Game/TB400 gamma tables. D65 here describes the numeric firmware parameter; the final optical white point still requires instrument measurement.
+
+### Supported sources and switching
+
+Both targets accept exact images of the factory firmware, dimming-only repair, dual-v1.0.1, Gamma V2, V3, V4, V5, V6, and V7. An unknown fingerprint is rejected before erase. Selecting the already installed target performs no write.
+
+| Installed source | Sectors erased for dual | Sectors erased for V7 |
+| --- | ---: | ---: |
+| Factory | 3 | 6 |
+| Dimming-only | 3 | 6 |
+| dual-v1.0.1 | Already installed | 5 |
+| Gamma V2 | 4 | 5 |
+| V3 | 5 | 7 |
+| V4 | 6 | 7 |
+| V5 | 7 | 6 |
+| V6 | 6 | 4 |
+| V7 | 5 | Already installed |
+
+This includes V6 → V7, V6 → dual, V7 → dual, and dual → V7. To switch versions, run the same selectable EXE again and choose the other option.
+
+### Integrity and verification
+
+| Deliverable | SHA-256 |
+| --- | --- |
+| `Lenovo-27UD10-HDR-Select-V7.exe` | `c75a6714508978803c34fac5e614b4da9570e505396bb717402add729a1ec75a` |
+| Bundled original `firmware-dual-v1.0.1.bin` | `3ddc94372232237d466ed7c3fd57b6e36434af39ef1a95662ee50ccc8cd15ae6` |
+| Bundled `firmware-v7.bin` | `d2d88198a2f9a05f6cb7b5a441f15ca9fe0d35136411ffcd13d5d495f5071799` |
+
+- The Python 3.12 packaged EXE passes both target self-tests, bundled license checks, and all 18 source/target offline reference checks.
+- All 36 source × target × check/apply simulations pass through the production audit, erase, program, and readback code. A repeated V6 → V7 → dual → V7 → dual → V7 chain and unknown-source rejection without writes also pass.
+- V7 passes the native boot inflater, anti-dimming, mode-dispatch, calibration-state, colour-path, and colour-temperature tests. End-to-end gamma tests execute the real firmware entry points and compare all 1,024 points in all three channels.
+- **V7 and the selectable EXE have not been flashed to a physical monitor.** These results establish offline reproducibility and simulated behaviour, not physical display measurements or hardware flashing validation.

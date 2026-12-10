@@ -1,0 +1,641 @@
+{
+  "cases": {
+    "DUAL<-FACTORY/check": {
+      "outcome": "read_only_checks_passed",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "DUAL<-FACTORY/apply": {
+      "outcome": "repair_written_and_verified",
+      "erased_sectors": [
+        "0x10000",
+        "0x145000",
+        "0x1d0000"
+      ],
+      "programmed_chunks": 68,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "DUAL<-DIMMING/check": {
+      "outcome": "read_only_checks_passed",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "DUAL<-DIMMING/apply": {
+      "outcome": "repair_written_and_verified",
+      "erased_sectors": [
+        "0x10000",
+        "0x145000",
+        "0x1d0000"
+      ],
+      "programmed_chunks": 68,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "DUAL<-DUAL/check": {
+      "outcome": "already_repaired",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "DUAL<-DUAL/apply": {
+      "outcome": "already_repaired",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "DUAL<-GAMMAV2/check": {
+      "outcome": "read_only_checks_passed",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "DUAL<-GAMMAV2/apply": {
+      "outcome": "repair_written_and_verified",
+      "erased_sectors": [
+        "0x10000",
+        "0x43000",
+        "0xd0000",
+        "0x1d0000"
+      ],
+      "programmed_chunks": 100,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "DUAL<-V3/check": {
+      "outcome": "read_only_checks_passed",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "DUAL<-V3/apply": {
+      "outcome": "repair_written_and_verified",
+      "erased_sectors": [
+        "0x10000",
+        "0x43000",
+        "0xd0000",
+        "0x15c000",
+        "0x1d0000"
+      ],
+      "programmed_chunks": 132,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "DUAL<-V4/check": {
+      "outcome": "read_only_checks_passed",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "DUAL<-V4/apply": {
+      "outcome": "repair_written_and_verified",
+      "erased_sectors": [
+        "0x10000",
+        "0x43000",
+        "0x9d000",
+        "0xd0000",
+        "0x15c000",
+        "0x1d0000"
+      ],
+      "programmed_chunks": 164,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "DUAL<-V5/check": {
+      "outcome": "read_only_checks_passed",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "DUAL<-V5/apply": {
+      "outcome": "repair_written_and_verified",
+      "erased_sectors": [
+        "0x10000",
+        "0x43000",
+        "0x9d000",
+        "0xd0000",
+        "0xd1000",
+        "0x15c000",
+        "0x1d0000"
+      ],
+      "programmed_chunks": 196,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "DUAL<-V6/check": {
+      "outcome": "read_only_checks_passed",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "DUAL<-V6/apply": {
+      "outcome": "repair_written_and_verified",
+      "erased_sectors": [
+        "0x10000",
+        "0x43000",
+        "0x9d000",
+        "0xd0000",
+        "0xd1000",
+        "0x1d0000"
+      ],
+      "programmed_chunks": 164,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "DUAL<-V7/check": {
+      "outcome": "read_only_checks_passed",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "DUAL<-V7/apply": {
+      "outcome": "repair_written_and_verified",
+      "erased_sectors": [
+        "0x10000",
+        "0x9d000",
+        "0xd0000",
+        "0xd1000",
+        "0x1d0000"
+      ],
+      "programmed_chunks": 132,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "V7<-FACTORY/check": {
+      "outcome": "read_only_checks_passed",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "V7<-FACTORY/apply": {
+      "outcome": "repair_written_and_verified",
+      "erased_sectors": [
+        "0x10000",
+        "0x9d000",
+        "0xd0000",
+        "0xd1000",
+        "0x145000",
+        "0x1d0000"
+      ],
+      "programmed_chunks": 164,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "V7<-DIMMING/check": {
+      "outcome": "read_only_checks_passed",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "V7<-DIMMING/apply": {
+      "outcome": "repair_written_and_verified",
+      "erased_sectors": [
+        "0x10000",
+        "0x9d000",
+        "0xd0000",
+        "0xd1000",
+        "0x145000",
+        "0x1d0000"
+      ],
+      "programmed_chunks": 164,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "V7<-DUAL/check": {
+      "outcome": "read_only_checks_passed",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "V7<-DUAL/apply": {
+      "outcome": "repair_written_and_verified",
+      "erased_sectors": [
+        "0x10000",
+        "0x9d000",
+        "0xd0000",
+        "0xd1000",
+        "0x1d0000"
+      ],
+      "programmed_chunks": 132,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "V7<-GAMMAV2/check": {
+      "outcome": "read_only_checks_passed",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "V7<-GAMMAV2/apply": {
+      "outcome": "repair_written_and_verified",
+      "erased_sectors": [
+        "0x10000",
+        "0x43000",
+        "0x9d000",
+        "0xd1000",
+        "0x1d0000"
+      ],
+      "programmed_chunks": 132,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "V7<-V3/check": {
+      "outcome": "read_only_checks_passed",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "V7<-V3/apply": {
+      "outcome": "repair_written_and_verified",
+      "erased_sectors": [
+        "0x10000",
+        "0x43000",
+        "0x9d000",
+        "0xd0000",
+        "0xd1000",
+        "0x15c000",
+        "0x1d0000"
+      ],
+      "programmed_chunks": 196,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "V7<-V4/check": {
+      "outcome": "read_only_checks_passed",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "V7<-V4/apply": {
+      "outcome": "repair_written_and_verified",
+      "erased_sectors": [
+        "0x10000",
+        "0x43000",
+        "0x9d000",
+        "0xd0000",
+        "0xd1000",
+        "0x15c000",
+        "0x1d0000"
+      ],
+      "programmed_chunks": 196,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "V7<-V5/check": {
+      "outcome": "read_only_checks_passed",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "V7<-V5/apply": {
+      "outcome": "repair_written_and_verified",
+      "erased_sectors": [
+        "0x10000",
+        "0x43000",
+        "0x9d000",
+        "0xd0000",
+        "0x15c000",
+        "0x1d0000"
+      ],
+      "programmed_chunks": 164,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "V7<-V6/check": {
+      "outcome": "read_only_checks_passed",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "V7<-V6/apply": {
+      "outcome": "repair_written_and_verified",
+      "erased_sectors": [
+        "0x10000",
+        "0x43000",
+        "0x9d000",
+        "0x1d0000"
+      ],
+      "programmed_chunks": 100,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "V7<-V7/check": {
+      "outcome": "already_repaired",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    },
+    "V7<-V7/apply": {
+      "outcome": "already_repaired",
+      "erased_sectors": [],
+      "programmed_chunks": 0,
+      "checks": {
+        "outcome": true,
+        "edid": true,
+        "erase_order": true,
+        "prefix": true,
+        "suffix_unchanged": true,
+        "readback_logged": true
+      },
+      "passed": true
+    }
+  },
+  "chain": [
+    {
+      "target": "V7",
+      "outcome": "repair_written_and_verified",
+      "prefix_sha256": "4efbfcbaf7204b1809d05ad2b2c245e53770a8c377043df205d2d4299b8517df"
+    },
+    {
+      "target": "DUAL",
+      "outcome": "repair_written_and_verified",
+      "prefix_sha256": "7aafea577c2f75589505fd8634d5ea29b07bfbc1133aed98161d1614401a1438"
+    },
+    {
+      "target": "V7",
+      "outcome": "repair_written_and_verified",
+      "prefix_sha256": "4efbfcbaf7204b1809d05ad2b2c245e53770a8c377043df205d2d4299b8517df"
+    },
+    {
+      "target": "DUAL",
+      "outcome": "repair_written_and_verified",
+      "prefix_sha256": "7aafea577c2f75589505fd8634d5ea29b07bfbc1133aed98161d1614401a1438"
+    },
+    {
+      "target": "V7",
+      "outcome": "repair_written_and_verified",
+      "prefix_sha256": "4efbfcbaf7204b1809d05ad2b2c245e53770a8c377043df205d2d4299b8517df"
+    }
+  ],
+  "all_passed": true,
+  "unknown_source_rejected_without_write": [
+    "DUAL",
+    "V7"
+  ]
+}
