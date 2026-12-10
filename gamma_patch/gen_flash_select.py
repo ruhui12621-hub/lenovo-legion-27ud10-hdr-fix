@@ -64,6 +64,10 @@ def build_images():
         repair.validate_known_checksums(image)
         filename = TARGET_FILES.get(key, f"firmware-{key.lower()}.bin")
         (HERE / filename).write_bytes(image)
+        if key == "GAMMAV2":
+            # Keep the historical filename used by build_exe.py and the shared
+            # gamma verification harness; no stale pre-V7 output is required.
+            (HERE / "firmware-gamma-v2.bin").write_bytes(image)
     return images
 
 
