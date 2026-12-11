@@ -1,0 +1,21 @@
+# Offline firmware research
+
+This directory contains the reference firmware, emulation scripts, and recorded evidence for the Lenovo Legion Pro 27UD-10. For the investigation and step-by-step reproduction commands, start with the [research handoff](../docs/research-record.md#reproduce-the-offline-results).
+
+## Inputs and evidence
+
+- [Reference firmware](reference/README.md) — the original 8 MiB Flash image, its SHA-256, and a link to the read-only acquisition tool.
+- [Bundled AEON tools](vendor/aeon/README.md) and [runtime fixtures](runtime_fixtures.py) — the emulator, disassembler, and simulated firmware state used by the checks.
+- [Recorded results](results.json) — image fingerprints, simulated checkpoints, and hardware observations from the original dimming investigation.
+
+## Reproduction scripts
+
+| Script | What it checks or produces |
+| --- | --- |
+| [`verify_runtime.py`](verify_runtime.py) and [`trace_gain_path.py`](trace_gain_path.py) | Reproduce the timed HDR gain change and trace the panel writes. |
+| [`verify_boot.py`](verify_boot.py) | Checks firmware inflation and application handoff in the AEON emulator. |
+| [`verify_dimming_auto.py`](verify_dimming_auto.py) | Checks the Dual v1.0.1 firmware changes and simulated flashing. |
+| [`verify_neutral_hdr.py`](verify_neutral_hdr.py) | Reproduces the earlier HDR saturation patch and checks its firmware branches. |
+| [`extract_regions.py`](extract_regions.py) and [`deflate_local.py`](deflate_local.py) | Extract firmware regions and reproduce the same-length DEFLATE edit. |
+
+For V8 Gamma and firmware-switching checks, see the [V8 build and verification guide](../src/v8/README.md) and the [V8 handoff](../docs/v8-handoff.md). Hardware diagnostics and read-only acquisition tools are listed in [`tools/`](../tools/README.md).
