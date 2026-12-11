@@ -19,6 +19,8 @@ Each updater is a single Windows EXE file for 64-bit Windows. Nothing is written
 > [!CAUTION]
 > **A failed or interrupted flash can brick the monitor and may affect warranty coverage.** [Risks and recovery](docs/technical.md#risks-and-recovery)
 
+[Reproduce the project and check firmware and GPU compatibility](docs/reproduce.md)
+
 ## Quick start
 
 1. Close monitor-control apps and double-click the EXE. With the selectable updater, enter `1` for the original dual-v1.0.1 image or `2` for V8.
