@@ -12,7 +12,7 @@ The Windows executable uses AMD ADL over direct HDMI to reach the MStar ISP brid
 
 The periodic display handler at `0x3814E7` consumes a one-second timer event. With stable HDR input and an eligible preset, its call at `0x38190F` reaches the dimming routine at `0x3851FE`. The first reduction occurs at **40:01**. The routine sends a lower gain to OLED panel I²C register `0x005E` each second, for **111 writes** through **41:51**. Its internal value falls from `255` to `144`. The panel value is `(gain * 1023 + 127) // 255`.
 
-The [gain timeline](../README.md#gain-timeline) came from executing the firmware timer and display callbacks in an AEON simulator. It shows panel I²C gain commands under stable HDR in two presets. It does not measure light output or prescribe a gain for other brightness paths.
+The [gain timeline](../archive/README-pre-v8.md#gain-timeline) came from executing the firmware timer and display callbacks in an AEON simulator. It shows panel I²C gain commands under stable HDR in two presets. It does not measure light output or prescribe a gain for other brightness paths.
 
 ## Repair design
 

@@ -12,7 +12,7 @@ The [reference directory](../research/reference/README.md) contains the exact or
 
 | Question | Evidence and conclusion |
 | --- | --- |
-| Where did the 40-minute event come from? | The original AEON tick and display callback ran in stable HDR Photo and TB400. The first panel write was `1019` at second `2401`. The last was `578` at second `2511`, a total of 111 writes to `0x005E` in each mode. See the [timeline](../README.md#gain-timeline) and [runtime harness](../research/verify_runtime.py). |
+| Where did the 40-minute event come from? | The original AEON tick and display callback ran in stable HDR Photo and TB400. The first panel write was `1019` at second `2401`. The last was `578` at second `2511`, a total of 111 writes to `0x005E` in each mode. See the [timeline](../archive/README-pre-v8.md#gain-timeline) and [runtime harness](../research/verify_runtime.py). |
 | Did the patch change the rest of the runtime? | Whole-image decompression and comparison found a single four-byte instruction change. Both patched modes ran for 2,701 simulated seconds without timed dimming writes. Ordinary HDR/SDR gain, same-preset reset, low-power-preference, and selected maintenance paths were checked separately. |
 | Can the firmware's own loader read the candidate? | The original loader and its actual raw inflater ran in the AEON emulator with hardware models. Both original and candidate produced their full expected 2,054,576 decoded bytes before handing off. The trailer and short-size controls below explain the strength and limits of this conclusion. |
 | Did actual Flash change? | The initial audit matched the original image. Apply verified all three sectors as written. A separate read-only session read all ten audited sectors twice and matched the candidate. The three target sectors differed from the original and the seven guard sectors still matched it. The same EDID returned, and HDMI 240 Hz, 10-bit HDR and DDC/CI responded afterward. |
@@ -81,7 +81,7 @@ Windows' user-mode monitor API exposes [DDC/CI VCP operations](https://learn.mic
 
 ## Reproduce the offline results
 
-For a fresh checkout, start with the [complete offline walkthrough](../README.md#decompress-and-rebuild-offline). The commands below also cover the standalone Flash model and the additional boot control cases. The commands in this section reproduce the archived dimming-only firmware. For a live read-only audit of supported firmware, use `Lenovo-27UD10-HDR-Dimming-Auto.exe --check`.
+For a fresh checkout, start with the [complete offline walkthrough](../archive/README-pre-v8.md#decompress-and-rebuild-offline). The commands below also cover the standalone Flash model and the additional boot control cases. The commands in this section reproduce the archived dimming-only firmware. For a live read-only audit of supported firmware, use `Lenovo-27UD10-HDR-Dimming-Auto.exe --check`.
 
 From the repository directory in PowerShell, build the offline candidate and run the simulated writer and encoder. Use new output paths if these files already exist.
 

@@ -1,6 +1,6 @@
 # HDR Auto fix: research record
 
-[Back to the repair README](../README.md) · [Scripts](../gamma_patch/README.md) · [V7 selectable release](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/hdrauto-v7) · [V6 release](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/hdrauto-v6)
+[Back to the repair README](../README.md) · [Archived scripts](../archive/hdr-auto/README.md) · [V7 selectable release](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/hdrauto-v7) · [V6 release](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/hdrauto-v6)
 
 The HDR Auto picture mode showed a yellow cast on HDR content, and the highlights of PQ content looked compressed. This record covers the investigation of both, the firmware changes that fix the colour cast, the gamma curve that changes the highlights, and what was and was not verified. All addresses are AEON runtime addresses in the image loaded at `0x200000`.
 
@@ -62,7 +62,7 @@ A byte-by-byte scan finds three call sites for the calibration reader at `0x2935
 | Call site | Consumer | Effect of forcing the fallback |
 | --- | --- | --- |
 | `0x293665` | Gamma loader `0x293655` | Loads the new curve. This is the intended effect. |
-| `0x29361C` | HDR Auto alternate branch at `0x37F121` | Runs, but writes no gamma values |
+| `0x29361C` | HDR Auto alternate branch at `0x37F121` | Uses the second LUT RAM region at 0xC25040 when its write mask is nonzero |
 | `0x2935F1` | Panel-table path of the HDR colour configuration routine | Not reached in the released firmware, because HDR Auto now takes the white-point path |
 
 The third row matters for builds that contain the gamma change without the branch change: in those builds, forcing the fallback also replaces the calibration data that HDR Auto uses for its panel tables.
@@ -110,7 +110,7 @@ Because the segment keeps the factory slope at its start and reaches the same en
 | dual-v1.0.1 | 6 |
 | Earlier test builds | 4 to 6 |
 
-The updater's self-test and `verify_v6.py` pass on the released build. [Build the EXE from source](build-release.md) uses the same PyInstaller procedure with `gamma_patch/build_exe_v6.py`.
+The updater's self-test and `verify_v6.py` pass on the released build. [Build the EXE from source](build-release.md) describes the current toolchain. The archived V6 build script is available in the [V6 checkout](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/tree/hdrauto-v6/gamma_patch).
 
 ## Selectable V7 release
 
@@ -137,7 +137,7 @@ The firmware log at `0x481011`, `The traget white point is changed as panel nati
 
 `gen_flash_select.py` rebuilds every supported source from the included original firmware and calculates the write sectors independently for each source and target. Supported source fingerprints are factory, dimming-only, dual-v1.0.1, Gamma V2, V3, V4, V5, V6, and V7. Both menu options accept the same source set, including each other. The generated plan audits 23 sectors and performs a complete prefix audit before apply; an unknown fingerprint stops before erase.
 
-Key paths are V6 → V7 in four sectors, V7 → dual in five, dual → V7 in five, and V6 → dual in six. Selecting the already installed target performs no write. The complete sector-count matrix is in the [main README](../README.md#supported-sources-and-switching).
+Key paths are V6 → V7 in four sectors, V7 → dual in five, dual → V7 in five, and V6 → dual in six. Selecting the already installed target performs no write. The complete sector-count matrix is in the [historical README](../archive/README-pre-v8.md#supported-sources-and-switching).
 
 ### V7 verification record
 
@@ -146,7 +146,7 @@ Key paths are V6 → V7 in four sectors, V7 → dual in five, dual → V7 in fiv
 - `verify_flash_select.py` passes all 36 source × target × check/apply simulations using the production `run_session` audit, erase, program, and readback implementation. It also passes V6 → V7 → dual → V7 → dual → V7 and rejects an unknown source without a write.
 - The Python 3.12 packaged EXE passes both target self-tests and all 18 source/target `--verify-reference` combinations. Version and bundled license resource checks pass.
 
-Recorded reports are `verification-v7-report.json`, `verification-v7-gamma-e2e.json`, and `verification-flash-select.json` under `gamma_patch/`.
+Recorded reports are `verification-v7-report.json`, `verification-v7-gamma-e2e.json`, and `verification-flash-select.json` under [archive/hdr-auto](../archive/hdr-auto/).
 
 | Deliverable | SHA-256 |
 | --- | --- |

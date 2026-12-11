@@ -2,9 +2,13 @@ __pycache__/
 *.py[cod]
 *.bin
 !research/reference/original-8m.bin
-!gamma_patch/new_table.bin
-gamma_patch/build/
-gamma_patch/dist/
+!archive/hdr-auto/new_table.bin
+/archive/hdr-auto/build/
+/archive/hdr-auto/dist/
+/src/v8/build/
+/src/v8/dist/
+/src/v8/verification-v8-flash-select.json
 *.bin.partial
 *.jsonl
-gamma_patch/licenses/
+/archive/hdr-auto/licenses/
+/src/v8/licenses/
