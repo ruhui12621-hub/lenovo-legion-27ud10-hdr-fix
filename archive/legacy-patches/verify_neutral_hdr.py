@@ -4,8 +4,9 @@ import argparse
 import sys
 from pathlib import Path
 
-research = Path(__file__).resolve().parent
-sys.path[:0] = [str(research.parent / 'archive' / 'legacy-patches'), str(research / 'vendor' / 'aeon')]
+legacy = Path(__file__).resolve().parent
+research = legacy.parents[1] / 'research'
+sys.path[:0] = [str(legacy), str(research / 'vendor' / 'aeon'), str(research)]
 import mst9u6_hdr_neutral as neutral
 import mst9u6_hdr_repair as repair
 import runtime_fixtures as fw

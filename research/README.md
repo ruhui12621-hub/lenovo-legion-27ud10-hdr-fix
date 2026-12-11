@@ -15,7 +15,6 @@ This directory contains the reference firmware, emulation scripts, and recorded 
 | [`verify_runtime.py`](verify_runtime.py) and [`trace_gain_path.py`](trace_gain_path.py) | Reproduce the timed HDR gain change and trace the panel writes. |
 | [`verify_boot.py`](verify_boot.py) | Checks firmware inflation and application handoff in the AEON emulator. |
 | [`verify_dimming_auto.py`](verify_dimming_auto.py) | Checks the Dual v1.0.1 firmware changes and simulated flashing. |
-| [`verify_neutral_hdr.py`](verify_neutral_hdr.py) | Reproduces the earlier HDR saturation patch and checks its firmware branches. |
 | [`extract_regions.py`](extract_regions.py) and [`deflate_local.py`](deflate_local.py) | Extract firmware regions and reproduce the same-length DEFLATE edit. |
 
 For V8 Gamma and firmware-switching checks, see the [V8 build and verification guide](../src/v8/README.md) and the [V8 handoff](../docs/v8-handoff.md). Hardware diagnostics and read-only acquisition tools are listed in [`tools/`](../tools/README.md).

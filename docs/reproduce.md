@@ -41,6 +41,6 @@ Use 64-bit Windows and direct HDMI from an AMD GPU. The release uses fixed AMD A
 | NVIDIA or Intel drives the display output | The published updater and full Flash reader use AMD ADL. NVIDIA and Intel live Flash access remains unverified. The bundled sample and offline tests are available on these systems. See the [open transport research](research-record.md#hdrreset-vcp-and-alternative-leads). |
 | AMD with a different port or ADL route | Use the documented direct HDMI route and confirm it with the EDID check. DisplayPort, docks, adapters, and other ADL indices are outside the verified release setup. |
 
-The older [prefix diagnostic](../tools/read_isp.py) only identifies factory, dimming-only, and Dual v1.0.1. Use the V8 release audit to identify later builds.
+The archived [prefix diagnostic](../archive/legacy-patches/read_isp.py) only identifies factory, dimming-only, and Dual v1.0.1. Use the V8 release audit to identify later builds.
 
 For an unrecognised build or route, include the monitor model, displayed firmware version if available, GPU and driver, physical connection, and the failing step when reporting the result. Share the relevant log with device identifiers removed. Keep complete Flash dumps private. The [backup guide](backup.md) covers read-only acquisition on the verified route.

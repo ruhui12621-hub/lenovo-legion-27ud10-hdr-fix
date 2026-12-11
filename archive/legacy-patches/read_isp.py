@@ -3,7 +3,7 @@ firmware version is installed (stock / dimming-only / dual-patch)."""
 import sys, time
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "src"))
 import mst9u6_hdr_repair as repair
 import mst9u6_flash as flash
@@ -32,7 +32,7 @@ print("prefix sha256:", digest)
 candidates = {
     "stock (factory)": flash.ORIGINAL_PREFIX_SHA,
     "dimming-only": flash.CANDIDATE_PREFIX_SHA,
-    "dual-patch (current release)": dual.TARGET_PREFIX_SHA,
+    "dual-patch (v1.0.1)": dual.TARGET_PREFIX_SHA,
 }
 for name, want in candidates.items():
     if digest == want:

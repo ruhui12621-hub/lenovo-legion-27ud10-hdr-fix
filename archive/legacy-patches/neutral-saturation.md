@@ -25,7 +25,7 @@ From the repository root, run the following in PowerShell with Python 3.12. Thes
 ```powershell
 $reference = '.\research\reference\original-8m.bin'
 py -3.12 archive/legacy-patches/mst9u6_hdr_neutral.py $reference
-py -3.12 research/verify_neutral_hdr.py $reference --native
+py -3.12 archive/legacy-patches/verify_neutral_hdr.py $reference --native
 py -3.12 archive/legacy-patches/mst9u6_test_flash.py $reference
 ```
 
