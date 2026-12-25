@@ -8,7 +8,11 @@ __pycache__/
 /src/v8/build/
 /src/v8/dist/
 /src/v8/verification-v8-flash-select.json
+/src/v9/build/
+/src/v9/dist/
+/src/v9/verification-v9-flash-select.json
 *.bin.partial
 *.jsonl
 /archive/hdr-auto/licenses/
 /src/v8/licenses/
+/src/v9/licenses/

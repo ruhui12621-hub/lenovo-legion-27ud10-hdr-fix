@@ -248,3 +248,14 @@ Both options recognise exact images of the factory firmware, dimming-only repair
 The V8 package passed 20 offline source/target checks. Source verification passed 36 native Gamma cases and 40 simulated Flash checks. These checks verify firmware behaviour in the test harness. The physical white point and Hard Clip behaviour with V8 still need display measurements.
 
 [V8 technical handoff and checksums](docs/v8-handoff.md) · [Build and verify V8](src/v8/README.md) · [Previous versions](archive/README.md)
+
+---
+
+## HDR Auto Fix V9
+
+V9 offers `1` for the original Dual v1.0.1 image and `2` for V9, supporting upgrades from factory, dimming-only, dual-v1.0.1, Gamma V2, and V3 through V8.
+
+- **True linear HDR10 1D LUT**: replaces the three static compressed 1D LUTs loaded by `0x2952B4` (`0x20B5F0` / `0x20B730` / `0x20B870`) with the factory linear table `0x203177`, so ordinary HDR10 HDR Auto writes `output = 16 × input` across all 1,024 entries in all three channels to `0xC23840`.
+- **Minimal changes & factory reverts**: keeps Dual v1.0.1 anti-dimming (`0x38190F`), HDR Auto brighter profile `0` (`0x380D3F`), and `0x2956CE` → `0x2953DB` colour path; keeps the factory `0x25D138` white point `(0.3150, 0.3350)` and reverts Dolby Vision / `0x293576` fallback patches (`0x2935B9`, `0x203E04`, `0x203E1C`) back to factory bytes (4 sectors vs Dual v1.0.1).
+
+[V9 technical handoff and checksums](docs/v9-handoff.md) · [Build and verify V9](src/v9/README.md)
