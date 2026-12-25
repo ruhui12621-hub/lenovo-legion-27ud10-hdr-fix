@@ -11,8 +11,12 @@ __pycache__/
 /src/v9/build/
 /src/v9/dist/
 /src/v9/verification-v9-flash-select.json
+/src/v10/build/
+/src/v10/dist/
+/src/v10/verification-v10-flash-select.json
 *.bin.partial
 *.jsonl
 /archive/hdr-auto/licenses/
 /src/v8/licenses/
 /src/v9/licenses/
+/src/v10/licenses/

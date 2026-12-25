@@ -13,7 +13,7 @@ Each updater is a single Windows EXE file for 64-bit Windows. Nothing is written
 
 | Release | Windows EXE | Release notes and SHA-256 | Contents |
 | --- | --- | --- | --- |
-| **HDR Auto Fix V9** (latest) | [Lenovo-27UD10-HDR-Select-V9.exe](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/hdrauto-v9/Lenovo-27UD10-HDR-Select-V9.exe) | [hdrauto-v9](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/hdrauto-v9) | Choose the original Dual v1.0.1 image or V9 with strictly linear HDR10 1D LUTs (`0x20B5F0/0x20B730/0x20B870` → `0x203177`), factory `0x25D138` white point, and factory Dolby Vision fallback. [What V9 changes](docs/v9-handoff.md) |
+| **HDR Auto Fix V10** (latest) | [Lenovo-27UD10-HDR-Select-V10.exe](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/hdrauto-v10/Lenovo-27UD10-HDR-Select-V10.exe) | [hdrauto-v10](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/hdrauto-v10) | Choose the original Dual v1.0.1 image or V10 with strictly linear HDR10 1D LUTs (`0x20B5F0/0x20B730/0x20B870` → `0x203177`), D65 `0x25D138` white point (`0.3127, 0.3290`), and factory Dolby Vision fallback. [What V10 changes](docs/v10-handoff.md) |
 | Dimming-Auto dual-v1.0.1 (original release) | [Lenovo-27UD10-HDR-Dimming-Auto.exe](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/dual-v1.0.1/Lenovo-27UD10-HDR-Dimming-Auto.exe) | [dual-v1.0.1](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.1) | Skips the HDR brightness drop at 40:01 and switches HDR Auto to the brighter panel profile |
 
 > [!CAUTION]
@@ -23,7 +23,7 @@ Each updater is a single Windows EXE file for 64-bit Windows. Nothing is written
 
 ## Quick start
 
-1. Close monitor-control apps and double-click the EXE. With the selectable updater, enter `1` for the original dual-v1.0.1 image or `2` for V9.
+1. Close monitor-control apps and double-click the EXE. With the selectable updater, enter `1` for the original dual-v1.0.1 image or `2` for V10.
 2. When the check passes, type `APPLY`. Keep power and HDMI connected until the updater reports that the selected image was written and verified.
 
 ## What changes after 40 minutes
@@ -225,27 +225,27 @@ In the tested Dolby Vision path, `0x37D200` → `0x293655` → `0x34186D` → `0
 
 ---
 
-## HDR Auto Fix V9
+## HDR Auto Fix V10
 
-The V9 updater offers `1` for the original Dual v1.0.1 firmware and `2` for V9. Its checkbox menu shows the changes included in each image. Both choices use the same Flash checks and write procedure.
+The V10 updater offers `1` for the original Dual v1.0.1 firmware and `2` for V10. Its checkbox menu shows the changes included in each image. Both choices use the same Flash checks and write procedure.
 
-### What V9 changes
+### What V10 changes
 
-| Area | V9 behaviour |
+| Area | V10 behaviour |
 | --- | --- |
 | HDR brightness | Keeps the Dual v1.0.1 changes. It skips the timed dimming at 40:01 (`0x38190F`) and uses the brighter profile `0` in HDR Auto (`0x380D3F`). |
-| Colour path and white point | Keeps the `0x2956CE` retarget so HDR Auto takes the `0x2953DB` branch (bypassing per-unit factory gamut, factory 1D LUT, and factory RGB Gain at `0x2931E4`). Keeps the factory `0x25D138` white-point descriptor `(0.3150, 0.3350)`, which applies a mild ~3.5% red trim in the 3×3 gamut matrix (`0x3A8C11`) without modifying sector `0x9D000`. |
-| HDR10 1D LUT (strictly linear) | Replaces the three static compressed 1D LUTs loaded by `0x2952B4` (`0x20B5F0` / `0x20B730` / `0x20B870`, Flash `0x4B670–0x4BA30`) with the factory strictly-linear table `0x203177`. In ordinary HDR10, `0x2952B4` → `0x3A959C` → `0x29D2B3` writes `output code = 16 × input code` across all 1,024 entries in all three channels to `0xC23840`. |
-| Dolby Vision / `0x293576` fallback | Reverted to factory bytes (`0x2935B9`, `0x203E04`, `0x203E1C`, sectors `0x43000` and `0xD0000` untouched). TB400 keeps its factory preset Gamma tables. |
+| Colour path and white point | Keeps the `0x2956CE` retarget so HDR Auto takes the `0x2953DB` branch (bypassing per-unit factory gamut, factory 1D LUT, and factory RGB Gain at `0x2931E4`). Sets `0x25D138` to standard **D65 `(0.3127, 0.3290)`**, so the 3×3 gamut matrix outputs neutral `R: 1.000, G: 1.000, B: 1.000` (zero red/green cut). |
+| HDR10 1D LUT (strictly linear) | Keeps V9's replacement of `0x20B5F0` / `0x20B730` / `0x20B870` (Flash `0x4B670–0x4BA30`) with the factory strictly-linear table `0x203177`. In ordinary HDR10, `0x2952B4` → `0x3A959C` → `0x29D2B3` writes `output code = 16 × input code` across all 1,024 entries in all three channels to `0xC23840`. |
+| Dolby Vision / `0x293576` fallback | Kept at factory bytes (`0x2935B9`, `0x203E04`, `0x203E1C`, sectors `0x43000` and `0xD0000` untouched). TB400 keeps its factory preset Gamma tables. |
 
-Relative to Dual v1.0.1, V9 modifies only four 4 KiB sectors: `0x10000`, `0x4B000`, `0xD1000`, and `0x1D0000`.
+Relative to V9, V10 modifies only three 4 KiB sectors (`0x10000`, `0x9D000`, `0x1D0000`). Relative to Dual v1.0.1, V10 modifies five sectors.
 
 ### Supported sources and switching
 
-Both options recognise exact images of the factory firmware, dimming-only repair, Dual v1.0.1, Gamma V2, V3 through V8, and V9. Selecting the installed target skips writing. Factory → V9 rewrites five sectors, V8 → V9 rewrites six, and Dual v1.0.1 ↔ V9 rewrites four per direction.
+Both options recognise exact images of the factory firmware, dimming-only repair, Dual v1.0.1, Gamma V2, V3 through V9, and V10. Selecting the installed target skips writing. V9 → V10 rewrites three sectors, V8 → V10 and Dual v1.0.1 ↔ V10 rewrite five, and Factory → V10 rewrites six.
 
 ### Integrity and verification
 
-`verify_v9.py` passed native AEON end-to-end HDR10 emulation (`0x29532C` → `0x2952B4` → `0x3A959C` → `0x29D2B3`), verifying `W = (0.3150, 0.3350)`, `RGBGain = 0`, and all 3 × 1,024 entries strictly equal to `16 × x` in `0xC23840` (with V8 verified as a non-linear control), plus the native boot inflater at `0x257B`. `verify_flash_select.py` passed all 44 simulated Flash cases, repeated `V8 → V9 → Dual → V9` switching, and unknown-source rejection. The packaged EXE passed `--self-test` and offline reference verification.
+`verify_v10.py` passed native AEON end-to-end HDR10 emulation (`0x29532C` → `0x2952B4` → `0x3A959C` → `0x29D2B3`), verifying `W = (0.3127, 0.3290)`, `RGBGain = 0`, and all 3 × 1,024 entries strictly equal to `16 × x` in `0xC23840`, plus boot loader verification. `verify_flash_select.py` passed all 48 simulated Flash cases, repeated `V9 → V10 → Dual → V10` switching, and unknown-source rejection. The packaged EXE passed `--self-test` and offline reference verification.
 
-[V9 technical handoff and checksums](docs/v9-handoff.md) · [Build and verify V9](src/v9/README.md) · [V8 handoff](docs/v8-handoff.md) · [Previous versions](archive/README.md)
+[V10 technical handoff and checksums](docs/v10-handoff.md) · [Build and verify V10](src/v10/README.md) · [V9 handoff](docs/v9-handoff.md) · [V8 handoff](docs/v8-handoff.md) · [Previous versions](archive/README.md)
