@@ -23,9 +23,9 @@ Two colour-temperature instructions, at `0x3ABB60` and `0x293174`, were patched 
 
 The HDR colour configuration routine at `0x295284` has two paths, selected at `0x2956D2` by the value returned from `0x389D58`.
 
-- **Picture modes 1 to 3** (HDR Photo, HDR Movie, HDR Game) take the white-point path. The test computes `mode - 1` and returns 1 when the result is 0, 1, or 2.
-- **Picture mode 0** (HDR Auto) underflows in that subtraction, so the test returns 0 and HDR Auto takes the panel-table path. This path copies the factory calibration record and builds per-gray-level RGB tables from it, which carries the panel's native warm white point.
-- **A second source of warmth** is the colour-space table for mode 0 at `0x25D138`, whose white point is 0.3150, 0.3350. The table for modes 1 to 3 at `0x25D15E` holds 0.3265, 0.3310. The primaries in both tables are identical.
+- **Picture modes 1 to 3** (HDR Photo, HDR Movie, HDR Game) take the `0x2953DB` static path: they read the static gamut descriptor `0x25D15E` (`W = 0.3265, 0.3310`), call `0x2952B4` to load the three static compressed 1D LUTs (`0x20B5F0` / `0x20B730` / `0x20B870`, full-scale `15728 / 15964 / 16304`, R -3.5%, G -2.1%, B 99.6%), and skip factory per-unit RGB Gain. Because `0x25D15E` declares a warm native white point `(0.3265, 0.3310)` to the 3×3 gamut matrix (`0x3A8C11`), the matrix cuts Red by ~13.9% (`R: 0.861, G: 0.977, B: 1.000`), producing a cooler look.
+- **Picture mode 0** (HDR Auto, and mode 4 TB400) underflows in that subtraction, so the test returns 0 and HDR Auto takes the per-unit factory calibration path (`0x2956D6` → `0x295D85`). This path loads three per-unit calibration records: (1) measured gamut/luminance via `0x293211` → `0x3A98D4`, (2) measured 3-channel 1D LUT via `0x2935E3` → `0x3A88A6`, and (3) **per-unit 3-byte RGB Gain** via `0x2931E4` → `0x3A8851` (applied later by `0x3A8B04` → `0x3AD384` to `0x29D69A`, which HDR Game never calls).
+- **Static fallback white point**: if any of the 10 measured gamut/luminance fields is out of range, mode 0 falls back to `0x25D138` (`W = 0.3150, 0.3350`), whose 3×3 matrix weights (`R: 0.965, G: 0.950, B: 1.000`) also cut far less Red than HDR Game's `0x25D15E`. The primaries in both tables are identical.
 
 The panel-table path only runs when the calibration record passes its checksum, which is the case on the monitor that was tested. Correcting the table alone therefore left the cast unchanged. The release corrects both: the table entry and the branch.
 
@@ -47,7 +47,7 @@ The earlier gamma tests called the calibration reader and the LUT builder separa
 | --- | --- | --- | --- | --- |
 | `0x37D200` | Dolby Vision | Valid | Factory calibration record | New curve |
 | `0x37D200` | Dolby Vision | Bad checksum or absent | Fallback tables | New curve |
-| `0x37EE40`, calling `0x293655` at `0x37EE5B` | HDR Auto | Valid, bad checksum, or absent | As above | New curve |
+| `0x37EE40`, calling `0x293655` at `0x37EE5B` | Dolby Vision / mode `0xC` (previously mislabelled as ordinary HDR Auto; ordinary HDR10 enters `0x37E825(win, 1)` and does not call `0x37EE40`) | Valid, bad checksum, or absent | As above | New curve |
 | `0x2936A5` | Third loader | Valid, bad checksum, or absent | As above | New curve |
 
 - **The new curve is written in every tested combination**, and all three channels are identical.
@@ -62,8 +62,8 @@ A byte-by-byte scan finds three call sites for the calibration reader at `0x2935
 | Call site | Consumer | Effect of forcing the fallback |
 | --- | --- | --- |
 | `0x293665` | Gamma loader `0x293655` | Loads the new curve. This is the intended effect. |
-| `0x29361C` | HDR Auto alternate branch at `0x37F121` | Uses the second LUT RAM region at 0xC25040 when its write mask is nonzero |
-| `0x2935F1` | Panel-table path of the HDR colour configuration routine | Not reached in the released firmware, because HDR Auto now takes the white-point path |
+| `0x29361C` | Dolby Vision / mode `0xC` alternate branch (`0x29360F`, reached from `msDrvHDRAutoDetect` / `0x37EE40`) | Uses the second LUT RAM region at `0xC25040` when its write mask is nonzero |
+| `0x2935F1` | Factory-calibration 1D LUT path of `0x29532C` (`0x295D89`) | Not reached in V6/V7/V8 because `0x2956CE` redirects HDR Auto to `0x2953DB`. Note: `0x2953DB` instead calls `0x2952B4`, which loads the unmodified static compressed 1D LUTs (`0x20B5F0` / `0x20B730` / `0x20B870`, midtone dip ~2.5–3.0%, full-scale `15728 / 15964 / 16304`), and `HDR_MainProcess` → `0x3A959C` writes those tables to `0xC23840` in ordinary HDR10. |
 
 The third row matters for builds that contain the gamma change without the branch change: in those builds, forcing the fallback also replaces the calibration data that HDR Auto uses for its panel tables.
 
@@ -90,7 +90,7 @@ Because the segment keeps the factory slope at its start and reaches the same en
 
 - **Codes 768 to about 944 get more separation.** Highlight detail that falls in this range is spread over more panel levels.
 - **Codes above about 944 get less.** The last four codes share one output value, and the panel's bit depth decides how visible this is.
-- **The curve cannot separate values that were already equal before the LUT.** Where the firmware's HDR luminance mapping places highlights in the input range was not located.
+- **The curve cannot separate values that were already equal before the LUT.** Decompilation of `0x37D24A` → `0x3AA72C` → `0x3A7ED8` shows that all static descriptors (`0x25D138`, `0x25D15E`) declare `MaxLum = 420` nits (and all `Pro 27UD-10` EDID blocks advertise `408.8` nits), and `0x3A7ED8` hard-clips content above `420` nits to `420` nits (`register 0x334 = 420`) before normalizing `[0..420 nits]` to the 10-bit LUT input `[0..1023]`. Thus codes `768..1023` cover highlights *within* `0..420` nits (~223–420 nits in a Gamma 2.2 driving domain), while content > 420 nits is already clipped to code `1023` before the LUT. Furthermore, in V6/V7/V8 ordinary HDR10, `0x2952B4` → `0x3A959C` writes `0x20B5F0 / 0x20B730 / 0x20B870` rather than the `0x293576` fallback tables.
 
 ## Limits of these results
 

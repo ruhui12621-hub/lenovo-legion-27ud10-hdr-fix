@@ -234,8 +234,8 @@ The V8 updater offers `1` for the original Dual v1.0.1 firmware and `2` for V8. 
 | Area | V8 behaviour |
 | --- | --- |
 | HDR brightness | Keeps the Dual v1.0.1 changes. It skips the timed dimming at 40:01 and uses the brighter profile `0` in HDR Auto. |
-| Colour and white point | HDR Auto and TB400 take the white-point calculation branch used by HDR Game in the tested configuration. They read a D65 target descriptor at `x = 0.3127, y = 0.3290`. |
-| Gamma | The default, cfg3, and cfg4 fallback configurations share the original linear table. When written, all three channels satisfy `output code = 16 × input code` across all 1,024 entries. TB400 keeps its factory preset Gamma tables. |
+| Colour and white point | HDR Auto and TB400 take the `0x2953DB` branch used by HDR Game (bypassing per-unit factory gamut, factory 1D LUT, and factory RGB Gain at `0x2931E4`). They still read `0x25D138`, now set to D65 (`0.3127, 0.3290`), whereas HDR Game reads `0x25D15E` (`0.3265, 0.3310`). Because the 3×3 gamut matrix (`0x3A8C11`) no longer applies HDR Game's ~14% red cut, V8 HDR Auto appears noticeably warmer/redder than HDR Game and V6 on physical hardware. |
+| Gamma / 1D LUT | The `0x293576` fallback descriptors (`default`, `cfg3`, `cfg4`) point to the factory linear table `0x203177` (`output = 16 × input`), which applies to Dolby Vision / mode `0xC` and SDR calibration loaders. In **ordinary HDR10**, however, routing HDR Auto through `0x2953DB` skips `0x293576` and instead executes `0x2952B4` → `0x3A959C`, writing the unmodified static compressed 1D LUTs (`0x20B5F0` / `0x20B730` / `0x20B870`, with a ~2.5–3.0% midtone dip and full-scale `15728 / 15964 / 16304`) to `0xC23840`. TB400 keeps its factory preset Gamma tables. |
 
 Relative to V7, V8 redirects six RGB table pointers and updates the required checksums. V8 retains V7’s tone-mapping, Hard Clip, and panel-peak settings.
 
