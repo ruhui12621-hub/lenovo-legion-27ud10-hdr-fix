@@ -32,19 +32,6 @@ The downloadable EXEs above predate the source changes on main. [Build the curre
 1. Disconnect other identical displays before checking the route. Close monitor-control apps. Keep the same display, HDMI port and GPU connected throughout both sessions. Double-click the EXE. With the selectable updater, enter `1` for the original dual-v1.0.1 image or `2` for V10.
 2. Review the selected target and the reported plan. The current source build will stop if the EDID, source fingerprint, target fingerprint or sector list changes. Identical displays can share an EDID. Type `APPLY` only if the plan is correct. Keep power and HDMI connected until the updater reports that the selected image was written and verified.
 
-## Function chain and register
-
-Use **AEON runtime addresses** for the code and RAM below. Results are from the 27UD-10 emulator fixtures.
-
-| Behavior | Entry and decision | What to check |
-| --- | --- | --- |
-| Timed dimming | Tick `0x397165` sets the one-second flag `0x48AD6F`. Handler `0x3814E7` reaches `0x38190F`. | Factory calls `0x3851FE`. Dual and V10 resume at `0x381913`. [Timed writes to `0x005E`](#gain-timeline) fall from 111 to 0 in the 45:01 test. |
-| Manual brightness | Setter `0x341E71` still reaches the shared panel writer `0x38142E`. | [Ordinary gain writes](docs/research-record.md#firmware-map-and-patch) to `0x005E` still work. |
-| HDR Auto brightness profile | Selector `0x380CF6` branches at `0x380D3F`. Dual and V10 take `0x380D2E`. | [Panel register `0x001E`](research/verify_dual_audit.py) changes from profile 1 to 0 for Auto. TB400 keeps profile 1. |
-| HDR10 Auto panel LUT | Start at `0x297497` with Auto selected (setting 0). Dispatcher `0x37EBB1` calls `0x37E825(win, 1)` at `0x37F0B9` for HDR10. | [Trace the RGB sources and writes](#hdr10-auto-trace). V8 misses the linear target at 3,062 of 3,072 points. V9 and V10 match every point in this test. |
-
-**Identify the input before tracing LUT writes.** [Dolby Vision mode `0xC`](docs/v8-handoff.md#区分模式和写表路径) can also write `0xC23840`. Starting at `0x37EE40` skips the mode decision and led to the V8 misidentification.
-
 ## What changes after 40 minutes
 
 In the HDR Photo and HDR TB400 simulations, the original firmware starts at **1023**, first drops to **1019 at 40:01**, and reaches **578 at 41:51**. The patched firmware holds **1023** throughout the same timed test. Ordinary HDR and SDR brightness controls passed separate simulator checks.
@@ -67,23 +54,24 @@ The table shows the original firmware's internal gain (0–255) alongside simula
 | **41:51** | **144** | **Final write 578 (`0x0242`)** | Held 1023 (`0x03FF`) |
 | 41:52–45:01 | 144 | Held 578 (`0x0242`) | Held 1023 (`0x03FF`) |
 
+### Function chain and register
+
+Use **AEON runtime addresses** for the code and RAM below. Results are from the 27UD-10 emulator fixtures.
+
+| Behavior | Entry and decision | What to check |
+| --- | --- | --- |
+| Timed dimming | Tick `0x397165` sets the one-second flag `0x48AD6F`. Handler `0x3814E7` reaches `0x38190F`. | Factory calls `0x3851FE`. Dual and V10 resume at `0x381913`. [Timed writes to `0x005E`](#gain-timeline) fall from 111 to 0 in the 45:01 test. |
+| Manual brightness | Setter `0x341E71` still reaches the shared panel writer `0x38142E`. | [Ordinary gain writes](docs/research-record.md#firmware-map-and-patch) to `0x005E` still work. |
+| HDR Auto brightness profile | Selector `0x380CF6` branches at `0x380D3F`. Dual and V10 take `0x380D2E`. | [Panel register `0x001E`](research/verify_dual_audit.py) changes from profile 1 to 0 for Auto. TB400 keeps profile 1. |
+| HDR10 Auto panel LUT | Start at `0x297497` with Auto selected (setting 0). Dispatcher `0x37EBB1` calls `0x37E825(win, 1)` at `0x37F0B9` for HDR10. | [Trace the RGB sources and writes](#hdr10-auto-trace). V8 misses the linear target at 3,062 of 3,072 points. V9 and V10 match every point in this test. |
+
+**Identify the input before tracing LUT writes.** [Dolby Vision mode `0xC`](docs/v8-handoff.md#区分模式和写表路径) can also write `0xC23840`. Starting at `0x37EE40` skips the mode decision and led to the V8 misidentification.
+
 The [full gain trace](docs/research-record.md#firmware-map-and-patch) covers gain RAM `0x48418A`, wrapper `0x341E4A`, scaling at `0x3DD694`, indirect dispatch through RAM `0x55018C` and the I²C transfer at `0x3503AF` to panel address `0x30`.
 
-### What the patch changes
+### Deployed changes in SPI Flash
 
-| Source and target | Different stored bytes including CRCs | 4 KiB sectors |
-| --- | ---: | ---: |
-| Factory → Dual v1.0.1 | 41 | 3 |
-| Factory → V10 | 1,040 | 6 |
-| Dual v1.0.1 → V10 | 1,007 | 5 |
-| V8 → V10 | 996 | 5 |
-| V9 → V10 | 14 | 3 |
-
-The following byte windows describe **factory to Dual v1.0.1**. See [V10](#hdr-auto-fix-v10) for the additional changes.
-
-#### Deployed changes in SPI Flash
-
-| SPI Flash offsets | Original → patched bytes | Meaning |
+| SPI Flash offsets | Factory → Dual v1.0.1 bytes | Meaning |
 | --- | --- | --- |
 | `0x1452A0–0x1452AA` | `C0 57 D0 D2 65 F4 7D 0F D2 66 82` → `8C 2E 68 E9 12 08 3D 48 9F FA 8A` | Equal-length DEFLATE rewrite for the HDR Auto branch |
 | `0x145983–0x145998` | `2D 47 3C 7F 31 38 B2 E3 88 B1 54 B4 F6 E6 62 4D 57 96 8A CF 1F E6` → `AD 9E D4 93 C1 CD CD 71 C4 58 2A 5A 7B 73 B1 A6 2B 4B 05 5E 2E E4` | Equal-length DEFLATE rewrite for the dimming call |
@@ -92,9 +80,9 @@ The following byte windows describe **factory to Dual v1.0.1**. See [V10](#hdr-a
 
 The factory and dual-patch images differ by **41 stored bytes** across three 4 KiB sectors. The compressed stream keeps its original length and position. [Checksum coverage and write checks](docs/technical.md#repair-design)
 
-#### Changes in the decompressed AEON code
+### Changes in the decompressed AEON code
 
-| AEON address | Original | Patched |
+| AEON address | Factory | Dual v1.0.1 |
 | --- | --- | --- |
 | `0x38190F` | `E4 00 71 DE` calls the timed dimming routine at `0x3851FE` | `80 01 80 01` skips the call and resumes at `0x381913` |
 | `0x380D3F` | `20 C1 00` branches to the panel profile `1` path for HDR Auto | `20 C3 BC` branches to `0x380D2E`, the existing profile `0` path |
