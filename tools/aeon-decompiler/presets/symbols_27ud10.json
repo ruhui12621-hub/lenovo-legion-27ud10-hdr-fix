@@ -32,7 +32,7 @@
     "0x3A8B04": "HDR_ApplyPanelRGBGainIfEnabled",
     "0x3AD384": "HDR_WriteColorTempRGBGain",
     "0x3A959C": "HDR_ApplyPanel1DLUTToHW",
-    "0x3ABB40": "HDR_GamutMappingConfig",
+    "0x3AB62C": "HDR_GamutMappingConfig",
     "0x3AC2DA": "HDR_SetTargetWhitePointAsNative",
     "0x3A8C11": "HDR_ComputeAndWrite3x3GamutMatrix",
     "0x3AC362": "HDR_MainProcess",

@@ -1,7 +1,9 @@
 """Distinguish V8 fallback loaders from ordinary HDR10 Auto detection."""
 import json
+import struct
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -24,15 +26,28 @@ HDR10_STATIC_TRACE = [
 ]
 
 
-def trace_hdr10(image, picture_mode, red_override=None):
-    """Inject HDR10 metadata, a valid panel record and window 0 with LUT mask 1.
+class DetectorResult(NamedTuple):
+    trace: list
+    sources: list
+    static: bytes
+    writes: list  # (writer PC, destination, 14-bit value) in execution order
+    lut: dict     # emulated memory at detector return
+    descriptors: set
+    matrix_inputs: list  # (panel xy, mapping target xy) at 0x3A8C11
+    gain_enabled: int
+    preset_slots: list
+
+
+def run_hdr10_detector(image, picture_mode, red_override=None, *, record_ok=True,
+                       force_native_at_mapping=False):
+    """Inject HDR10 metadata, a sample panel record and window 0 with LUT mask 1.
 
     Simulate hardware, system services and unrelated brightness/tone processing.
     Execute detection, mode selection, panel LUT selection and writes natively.
-    The optional override affects only the emulator's copy of the red source.
+    The red override, record failure and native-white controls only affect the fixture.
     """
     g = gamma.g
-    cpu, writes, _, _ = g.make_cpu(image, "valid")
+    cpu, _, _, _ = g.make_cpu(image, "valid")
     static = 0x20B5F0 - cpu.base
     if red_override is not None:
         assert len(red_override) == 0x140
@@ -68,7 +83,7 @@ def trace_hdr10(image, picture_mode, red_override=None):
         fields = (1000, 10000000, 6800, 3100, 2500, 7120, 1450, 620, 3250, 3450)
         for i, value in enumerate(fields):
             c.sw(c.r[3] + 4 * i, value)
-        c.r[3] = 1
+        c.r[3] = int(record_ok)
         c.pc = c.r[9]
 
     def zero(c):
@@ -76,6 +91,10 @@ def trace_hdr10(image, picture_mode, red_override=None):
         c.pc = c.r[9]
 
     cpu._off = offset
+    # Use the mapped 0x80C23840 alias. Execute clears, byte operations and both
+    # masked writers natively, including the 0x347B81 preset writes after 0x347B47.
+    for address in (0x347AFF, 0x347AF3, 0x347B0B, 0x347B47):
+        del cpu.stubs[address]
     services = (
         0x241708, 0x20E375, 0x23F9EE, 0x34F340, 0x2F6496, 0x2F8013, 0x3D254E,
         0x3AAECA, 0x3DA99B, 0x3DA889, 0x350ECA, 0x380CF6, 0x33FE2E, 0x3A1BA9,
@@ -95,11 +114,12 @@ def trace_hdr10(image, picture_mode, red_override=None):
     cpu.sb(0x561027, 0)
 
     watch = {0x2956D6, 0x2935E3} | set(HDR10_STATIC_TRACE) | {0x37EE40, 0x293576, 0x290184, 0x2931E4, 0x3A8851}
-    trace, sources = [], []
-    writes.clear()
+    trace, sources, writes = [], [], []
+    descriptors, preset_slots, matrix_inputs = set(), [], []
+    native_copy = False
     cpu.r[1], cpu.r[3], cpu.r[9] = g.STACK, 0, g.RET_MAGIC
     cpu.pc = 0x297497
-    for _ in range(1_100_000):
+    for _ in range(2_000_000):
         if cpu.pc == g.RET_MAGIC:
             break
         if cpu.pc in watch:
@@ -109,20 +129,54 @@ def trace_hdr10(image, picture_mode, red_override=None):
         if cpu.pc == 0x3A88A6:
             src = offset(cpu.r[4], 960)
             sources.append(bytes(cpu.mem[src:src + 960]))
+        if cpu.pc in (0x37BE8A, 0x37BEA5):
+            descriptors.add(cpu.r[4])
+        if cpu.pc == 0x3AB62C and force_native_at_mapping:
+            # Artificial branch control after settings initialization, not an OSD setting.
+            cpu.sb(0x578797, 1)
+            cpu.sb(0x578798, 1)
+        if cpu.pc == 0x3AC2DA:
+            native_copy = True
+        if cpu.pc == 0x3A8C11:
+            assert cpu.r[9] == 0x3ABDC0
+            pair = []
+            for ptr, source in zip(cpu.r[4:6], (0x26D290, 0x48DFA1)):
+                pos, src = offset(ptr, 33), offset(source, 33)
+                assert cpu.mem[pos:pos + 33] == cpu.mem[src:src + 33]
+                pair.append(struct.unpack_from("<2f", cpu.mem, pos + 0x19))
+            matrix_inputs.append(tuple(pair))
+        if cpu.pc == 0x38EE18:
+            preset_slots.append(cpu.r[4])
+        if cpu.pc in (0x347B47, 0x347B81):
+            address, value, mask = cpu.r[3:6]
+            if g.LUT <= address < g.LUT + 0x1800:
+                assert mask == 0x3FFF
+                writes.append((cpu.pc, address, value & mask))
         cpu.step()
     else:
         raise AssertionError(f"HDR10 detector stalled at {cpu.pc:#x}")
-    assert trace[:7] == HDR10_STATIC_TRACE[:7] and 0x37EE40 not in trace, [hex(pc) for pc in trace]
+    prefix = HDR10_STATIC_TRACE[:7] if record_ok else HDR10_STATIC_TRACE[:6] + [0x2953DB]
+    assert trace[:7] == prefix and 0x37EE40 not in trace, [hex(pc) for pc in trace]
     assert cpu.lw(0x48DF10) == 1 and cpu.lb(g.SETTINGS + 0x9D) == picture_mode
-    assert sum(mask == 0x3FFF for _, _, mask in writes) == 3072
-    lut = gamma.lut_of(writes)
-    assert all(None not in channel for channel in lut.values())
-    values = [(a, v & 0x3FFF) for a, v, mask in writes if mask == 0x3FFF]
-    return trace, sources, bytes(cpu.mem[static:static + 960]), values, lut
+    assert native_copy == force_native_at_mapping
+    assert sum(pc == 0x347B47 for pc, _, _ in writes) == 3072
+    base = 0x80000000 | g.LUT
+    lut = {c: [cpu.lh(base + c * 0x800 + 2 * x) & 0x3FFF for x in range(1024)]
+           for c in range(3)}
+    return DetectorResult(trace, sources, bytes(cpu.mem[static:static + 960]), writes, lut,
+                          descriptors, matrix_inputs, cpu.lb(0x48DF08), preset_slots)
+
+
+def trace_hdr10(image, picture_mode, red_override=None):
+    """Return the ordered writes and the LUT remaining after any preset reload."""
+    result = run_hdr10_detector(image, picture_mode, red_override)
+    values = [(a, v) for _, a, v in result.writes]
+    return result.trace, result.sources, result.static, values, result.lut
 
 
 def hdr10_auto(image, red_override=None):
-    trace, sources, static, _, lut = trace_hdr10(image, 0, red_override)
+    trace, sources, static, values, lut = trace_hdr10(image, 0, red_override)
+    assert len(values) == 3072
     assert trace == HDR10_STATIC_TRACE, [hex(pc) for pc in trace]
     assert sources == [static]
     return lut

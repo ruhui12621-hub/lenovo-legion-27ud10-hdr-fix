@@ -35,7 +35,7 @@ Use 64-bit Windows and direct HDMI from an AMD GPU. The release uses fixed AMD A
 
 | Situation | What the published tools support |
 | --- | --- |
-| Known firmware on the verified AMD HDMI route | Both V10 menu options recognise the same exact builds: factory, dimming-only, Dual v1.0.1, Gamma V2, V3 through V10. See the [source and target matrix](v10-handoff.md#兼容范围) for sector counts. |
+| Known firmware on the verified AMD HDMI route | Both V10 menu options recognise the same exact builds: factory, dimming-only, Dual v1.0.1, Gamma V2, V3 through V10. See the [source and target matrix](v10-handoff.md#兼容范围与扇区数) for sector counts. |
 | Same monitor model with a different firmware build | Use the V10 read-only audit to determine whether the fingerprint is recognised. If it is unrecognised, stop at the read-only check. A new build needs its own image layout, patch locations, checksums, and verification. Even the offline extraction script requires the exact bundled reference image by SHA-256. |
 | NVIDIA or Intel drives the display output | The published updater and full Flash reader use AMD ADL. NVIDIA and Intel live Flash access remains unverified. The bundled sample and offline tests are available on these systems. See the [open transport research](research-record.md#hdrreset-vcp-and-alternative-leads). |
 | AMD with a different port or ADL route | Use the documented direct HDMI route and confirm it with the EDID check. DisplayPort, docks, adapters, and other ADL indices are outside the verified release setup. |

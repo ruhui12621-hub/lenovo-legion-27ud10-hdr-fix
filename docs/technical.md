@@ -102,7 +102,7 @@ Keep raw measurements separate from simulated gain codes and DDC status. See [re
 
 ## Preset Gamma and saturation
 
-These values describe the factory firmware in the AEON simulation. The panel gain row shows the initial value before timed dimming. V10 preserves the four sets of fixed preset Gamma tables. The [panel LUT](../README.md#hdr10-auto-trace) is separate. With a valid panel record, V10 changes its selection for both HDR Auto and TB400. Saturation is shown on the firmware's 0–100 scale, with **50** as neutral. The six axes are listed in firmware call order. [Reference firmware](../research/reference/README.md)
+These values describe the factory firmware in the AEON simulation. The panel gain row shows the initial value before timed dimming. V10 preserves the four sets of fixed preset Gamma tables. The initial panel LUT and fixed presets use separate source tables but write to the same destination. In the [HDR10 replay](v10-handoff.md#hdr10-mode-evidence), Photo, Movie and Game overwrite the initial LUT with their fixed tables. With a valid panel record, V10 changes the initial LUT selection for Auto and TB400. Saturation is shown on the firmware's 0–100 scale, with **50** as neutral. The six axes are listed in firmware call order. [Reference firmware](../research/reference/README.md)
 
 The four preset columns show ordinary HDR. The last column shows Dolby Vision when active.
 
@@ -121,7 +121,7 @@ The four preset columns show ordinary HDR. The last column shows Dolby Vision wh
 | Panel luminance profile `0x001E` | 0 | 0 | 0 | 1 | `0` for Photo, Movie, and Game. `1` for TB400 |
 | Panel gain `0x005E` | 1023 | 1023 | 1023 | 1023 | 1023 |
 
-TB400 uses saved saturation and Gamma settings. Its column shows the factory defaults, including the three shared 1024-entry Gamma LUTs selected by slot `2`.
+The TB400 column lists saved-setting defaults, including the three 1,024-entry Gamma tables in slot `2`. The HDR10 detector replay did not load that slot. Its values describe the stored tables, not the LUT at detector return.
 
 In the tested Dolby Vision path, `0x37D200` → `0x293655` → `0x34186D` → `0x29D2B3` replaces the active Gamma RAM at `0xC23840` with the curves read from shared calibration. The loader uses a firmware fallback if the calibration fails validation. In visual checks, profile `0` looked brighter than profile `1` with Dolby Vision active.
 
