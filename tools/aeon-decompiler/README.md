@@ -14,9 +14,9 @@ $env:AEON_RUNTIME = 'C:\path\to\runtime'
 
 - `decompile.exe` 来自 Ghidra 12.2 的 `Ghidra/Features/Decompiler/os/win_x86_64/`。
 - `pylibs/pypcode` 或当前 Python 环境中的 pypcode 4.1.0。可用 `py -3.12 -m pip install pypcode==4.1.0`。
-- `aeon/aeon.pspec`、`aeon/aeon.cspec` 与编译后的 `aeon.sla`：请直接基于本目录已修正的 [`sleigh/`](sleigh/) 源码编译（`sleigh.exe sleigh/aeon.slaspec aeon.sla`），并放入 `pypcode` 的 `SPECFILES_DIR/AEON/data/languages/`。本目录 `sleigh/` 已修复上游 [ghidra-aeon](https://github.com/shinyquagsire23/ghidra-aeon) 两处关键缺陷：
-  1. `aeon.slaspec` 中 `i16_uimm4_2` / `i24_uimm4_2` 位域修正为 `(4, 5)`；
-  2. **P0 语义修复**：`aeon_ORBIS32.sinc` 中 `bn.lh` / `bn.lbz` / `bg.lhs` / `bg.lhz` / `bg.lbz` 改为 `zext/sext(*:N ...)`，修复 `rD == rA`（目标寄存器等于基址寄存器）时提前清零高位导致 `0x48ADC0`（`g_HDRInputActive`）被误解析为 `0xFFFFADC0` 的严重缺陷。指令大端，数据小端。
+- 使用 pypcode 附带的 `bin/sleigh.exe`，也可将 `sleigh` 编译器加入 `PATH`。导出器和语义测试都从仓库的 [SLEIGH 源码](sleigh/) 编译，每个进程在临时目录编译一次。处理器和调用约定也取自该目录。无需手动安装 `aeon.sla`。缺少依赖时测试返回非零状态。
+
+`python tools/aeon-patchkit/test_sleigh_vs_emu.py` 对比 P-code 与仓库模拟器，覆盖同寄存器寻址、半字读写、负偏移和六种立即数分支。原厂 `0x38EE7E` 的 `bg.lhz r7,-0x5240(r7)` 应从 `0x0048ADC0` 读半字。指令大端，数据小端。
 
 ## 仓库根目录运行
 
@@ -29,7 +29,13 @@ python "$dec/aeon_export.py" -i work/before.bin -o work/single --symbols "$dec/p
 
 陌生版本先去掉 `--symbols`，根据实际布局指定 `--base` 和 `--ram`。已知地址可直接用 `--only 0x地址`。新构建使用 [Patchkit](../aeon-patchkit/README.md) 的 `--runtime-out` 输出修改后的镜像，再对照相同入口。
 
-`functions_index.txt` 列出成功和失败的目标，`all_functions.c` 包含伪 C，`xrefs.json` 记录全固件调用关系（`callers` / `callees`）、数据地址引用与字符串引用。使用预设时还有 `named_functions.c`。加 `--strict` 可在存在失败时返回非零状态。
+`functions_index.txt` 列出目标和导出状态，`all_functions.c` 包含伪 C。使用预设时还有 `named_functions.c`。`--strict` 在请求的函数有导出失败时返回非零状态。
+
+`xrefs.json` 中的 `scope` 标明发现、请求和成功导出的数量。
+
+- `call_sites` 按目标地址列出发现阶段遍历到的直接 CALL 指令位置。`--only` 仍会做函数发现，显式地址也会用作起点。该索引不收录间接调用或跳转。
+- `callers`、`callees`、`data_refs` 和 `string_refs` 来自成功导出的伪 C，受 `--only` 限制。数据索引识别预设符号名、运行时和 RAM 范围内的候选地址。数值常量仍可能误报，优化掉的引用也可能漏掉。
+- 原厂预设下，`data_refs["0x0048ADC0"]` 包含对 `_g_HDRInputActive` 的引用。`call_sites["0x00389D58"]` 有 `0x2956CE`、`0x37EA60` 两处。伪 C 中有三个调用者，因为 `0x37ED5D` 通过 `bg.j 0x37E825` 跳入另一个入口，两个入口共享 `0x37EA60`。修改调用点前请核对反汇编。
 
 ## 如何理解结果
 

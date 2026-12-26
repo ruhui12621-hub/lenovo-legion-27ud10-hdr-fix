@@ -98,6 +98,7 @@ define token instr24(24)
 	i24_uimm5_8 = (5, 12)
 	i24_uimm5_9 = (5, 9)
 
+	i24_simm1_7 = (1, 7) signed
 	i24_simm2_6 = (2, 7) signed
 
 	i24_simm0_5 = (0, 4) signed

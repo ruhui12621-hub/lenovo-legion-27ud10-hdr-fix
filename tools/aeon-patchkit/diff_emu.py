@@ -5,19 +5,17 @@ Generic Differential AEON R2 Simulator (`diff_emu.py`)
 Runs a base firmware image and a candidate firmware image side-by-side through
 the AEON R2 emulator (`research/vendor/aeon/aeonemu.py`) across a sweep of
 input states (e.g. picture modes 0..5 or 0..255), comparing:
-  - return register `r3`
+  - return register `r3` or an explicit stop PC
   - watched RAM addresses
   - watched function-call / hook hits (with captured arguments `r3..r5`)
 
 Designed to catch unintended side effects across modes (such as TB400 changing
-when only HDR Auto was intended to change) on ANY AEON R2 firmware.
+when only HDR Auto was intended to change) on supported AEON R2 paths.
 """
 
 import argparse
 import json
-import struct
 import sys
-import zlib
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -32,33 +30,48 @@ import aeonemu
 import mstar_patch_engine as engine
 
 
-def load_runtime_auto(path: Path, runtime_base: int = 0x200000) -> bytes:
-    """Load either an 8 MiB MStar SPI Flash dump (auto-inflated) or a raw runtime .bin."""
+RETURN_PC = 0xDEAD0000
+
+
+def load_runtime_auto(path: Path, runtime_base: int = 0x200000, image_format="auto", main_start=0x40080) -> bytes:
     raw = path.read_bytes()
-    if len(raw) == 0x800000:
-        layout = engine.detect_layout(raw, runtime_base=runtime_base, main_crc_offset=None, package_crc_offset=None)
+    if image_format == "flash" or (image_format == "auto" and len(raw) == 0x800000):
+        layout = engine.detect_layout(raw, main_start=main_start, runtime_base=runtime_base,
+                                      main_crc_offset=None, package_crc_offset=None)
         return engine.inflate_runtime(raw, layout)
     return raw
 
 
-def _parse_sweep(spec: str) -> Tuple[str, int, List[int]]:
-    """
-    Parse sweep expression:
-      - `r3=0..5` or `r3=0,1,2,4`
-      - `mem1:0x48009d=0..5` (1-byte RAM sweep)
-    """
-    lhs, rhs = spec.split("=", 1)
-    lhs = lhs.strip().lower()
+def _register(name):
+    name = name.strip().lower()
+    if not name.startswith("r") or not name[1:].isdigit() or int(name[1:]) not in range(1, 32):
+        raise ValueError(f"Invalid writable register {name}")
+    if int(name[1:]) == 9:
+        raise ValueError("r9 is reserved for the return address")
+    return int(name[1:])
+
+
+def _values(rhs):
     if ".." in rhs:
-        lo_s, hi_s = rhs.split("..", 1)
-        vals = list(range(int(lo_s, 0), int(hi_s, 0) + 1))
-    else:
-        vals = [int(x.strip(), 0) for x in rhs.split(",") if x.strip()]
-    if lhs.startswith("r"):
-        return ("reg", int(lhs[1:]), vals)
+        lo, hi = (int(v, 0) for v in rhs.split(".."))
+        if hi < lo:
+            raise ValueError("Empty sweep range")
+        return range(lo, hi + 1)
+    return [int(x, 0) for x in rhs.split(",")]
+
+
+def _parse_sweep(spec: str):
+    lhs, rhs = spec.lower().split("=", 1)
+    lhs = lhs.strip()
+    vals = _values(rhs)
+    bounds = (vals[0], vals[-1]) if isinstance(vals, range) else (min(vals), max(vals))
     if lhs.startswith("mem1:"):
-        return ("mem1", int(lhs.split(":", 1)[1], 0), vals)
-    raise ValueError(f"Invalid sweep spec: {spec!r} (use r3=0..5 or mem1:0xADDR=0..5)")
+        if not 0 <= bounds[0] <= bounds[1] <= 255:
+            raise ValueError("mem1 values must be 0..255")
+        return "mem1", int(lhs.split(":")[1], 0), vals
+    if bounds[0] < -(1 << 31) or bounds[1] >= 1 << 32:
+        raise ValueError("register values must fit in 32 bits")
+    return "reg", _register(lhs), vals
 
 
 def _run_one(
@@ -71,68 +84,61 @@ def _run_one(
     watch_calls: List[int],
     stub_calls: Dict[int, Optional[int]],
     step_limit: int = 50000,
+    *, stop_at=(), memory_size=0x400000, use_riu=False,
 ) -> dict:
-    cpu = aeonemu.CPU(runtime, base=runtime_base, size=0x400000)
-    for addr, blob in init_mem.items():
-        for k, b in enumerate(blob):
-            cpu.sb(addr + k, b)
-
-    hits: List[Tuple[str, int, int, int]] = []
-    watch_set = set(watch_calls)
-    hooks = {}
-
-    for addr, ret_val in stub_calls.items():
-        def _make_stub(a=addr, rv=ret_val):
-            def _fn(c):
-                if a in watch_set:
-                    hits.append((f"0x{a:06X}", c.r[3] & 0xFFFFFFFF, c.r[4] & 0xFFFFFFFF, c.r[5] & 0xFFFFFFFF))
-                if rv is not None:
-                    c.r[3] = rv & 0xFFFFFFFF
-                c.pc = c.r[9]
-            return _fn
-        hooks[addr] = _make_stub()
-
-    for addr in watch_calls:
-        if addr not in hooks:
-            def _make_watch(a=addr):
-                def _fn(c):
-                    hits.append((f"0x{a:06X}", c.r[3] & 0xFFFFFFFF, c.r[4] & 0xFFFFFFFF, c.r[5] & 0xFFFFFFFF))
-                return _fn
-            hooks[addr] = _make_watch()
-
+    if not runtime:
+        raise ValueError("Empty runtime")
+    if len(runtime) > memory_size:
+        raise ValueError("Runtime exceeds --memory-size")
+    cpu = aeonemu.CPU(runtime, base=runtime_base, size=memory_size)
+    if not use_riu:
+        cpu.stubs.clear()
+    cpu.r[1] = runtime_base + min(0x38F000, memory_size - 16)
     for r, v in init_regs.items():
         cpu.r[r] = v & 0xFFFFFFFF
-    cpu.r[1] = 0x58F000  # stack pointer
-    cpu.r[9] = 0xDEAD0000
+    cpu.r[9] = RETURN_PC
     cpu.pc = entry
-
-    steps = 0
-    while cpu.pc != 0xDEAD0000 and steps < step_limit:
-        h = hooks.get(cpu.pc)
-        if h is not None:
-            prev_pc = cpu.pc
-            h(cpu)
-            if cpu.pc != prev_pc:
-                steps += 1
-                continue
-        cpu.step()
-        steps += 1
-
+    hits = []
     watched = {}
-    for addr, sz in watch_mem:
-        val = int.from_bytes(bytes(cpu.lb(addr + k) for k in range(sz)), "little")
-        watched[f"0x{addr:06X}"] = val
+    steps = 0
+    error = None
+    try:
+        for addr, blob in init_mem.items():
+            for k, b in enumerate(blob):
+                cpu.sb(addr + k, b)
+        while cpu.pc != RETURN_PC and cpu.pc not in stop_at and steps < step_limit:
+            pc = cpu.pc
+            if pc in watch_calls:
+                hits.append((f"0x{pc:06X}", *cpu.r[3:6]))
+            if pc in stub_calls:
+                rv = stub_calls[pc]
+                if rv is not None:
+                    cpu.r[3] = rv & 0xFFFFFFFF
+                cpu.pc = cpu.r[9]
+            else:
+                cpu.step()
+            steps += 1
+        if cpu.pc != RETURN_PC and cpu.pc not in stop_at:
+            error = "step limit"
+        elif stop_at and cpu.pc == RETURN_PC:
+            error = "returned before requested stop"
+        for addr, sz in watch_mem:
+            watched[f"0x{addr:06X}"] = int.from_bytes(bytes(cpu.lb(addr + k) for k in range(sz)), "little")
+    except aeonemu.Stop as exc:
+        error = str(exc)
 
     return {
         "r3": cpu.r[3] & 0xFFFFFFFF,
         "steps": steps,
-        "returned": cpu.pc == 0xDEAD0000,
+        "returned": cpu.pc == RETURN_PC,
+        "stop_pc": cpu.pc,
+        "error": error,
         "mem": watched,
         "hits": hits,
     }
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description="Generic Differential AEON R2 Simulator")
     parser.add_argument("--base", required=True, type=Path, help="Original 8 MiB Flash or runtime .bin")
     parser.add_argument("--candidate", required=True, type=Path, help="Patched 8 MiB Flash or runtime .bin")
@@ -146,16 +152,39 @@ def main():
     parser.add_argument("--stub-call", action="append", default=[], help="Stub call `0xADDR=ret_val` (repeatable)")
     parser.add_argument("--limit", type=int, default=50000, help="Max steps per case")
     parser.add_argument("--json-out", type=Path, default=None, help="Optional JSON report path")
-    args = parser.parse_args()
+    parser.add_argument("--stop-at", type=lambda x: int(x, 0), action="append", default=[],
+                        help="Stop before any listed PC and compare destinations instead of return r3")
+    parser.add_argument("--expect-diff", help="Exact changed inputs, e.g. 0,4 or 1..3 or none")
+    parser.add_argument("--format", choices=["auto", "flash", "runtime"], default="auto")
+    parser.add_argument("--main-start", type=lambda x: int(x, 0), default=0x40080)
+    parser.add_argument("--memory-size", type=lambda x: int(x, 0), default=0x400000)
+    parser.add_argument("--riu-27ud10", action="store_true", help="Enable vendor emulator's model-specific RIU stubs")
+    args = parser.parse_args(argv)
+    try:
+        return compare(args)
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
 
-    rt_base = load_runtime_auto(args.base, args.runtime_base)
-    rt_cand = load_runtime_auto(args.candidate, args.runtime_base)
+
+def compare(args):
+    if args.limit <= 0 or args.memory_size < 16 or not 0 <= args.runtime_base <= 2**32 - args.memory_size:
+        raise ValueError("Invalid step limit or memory layout")
+    if not args.runtime_base <= args.entry < args.runtime_base + args.memory_size:
+        raise ValueError("Entry outside emulated memory")
+    if args.entry == RETURN_PC or args.entry in args.stop_at or RETURN_PC in args.stop_at:
+        raise ValueError("Entry, return sentinel and stop PCs must be distinct")
+    expected = None
+    if args.expect_diff is not None:
+        expected = set() if args.expect_diff == "none" else set(_values(args.expect_diff))
+
+    rt_base = load_runtime_auto(args.base, args.runtime_base, args.format, args.main_start)
+    rt_cand = load_runtime_auto(args.candidate, args.runtime_base, args.format, args.main_start)
 
     sweep_kind, sweep_target, sweep_vals = _parse_sweep(args.sweep)
     base_regs: Dict[int, int] = {}
     for item in args.init_reg:
         k, v = item.split("=", 1)
-        base_regs[int(k.strip().lower().lstrip("r"))] = int(v, 0)
+        base_regs[_register(k)] = int(v, 0)
     base_mem: Dict[int, bytes] = {}
     for item in args.init_mem:
         k, v = item.split("=", 1)
@@ -163,6 +192,8 @@ def main():
     watch_mem = []
     for item in args.watch_mem:
         a, sz = item.split(":", 1)
+        if int(sz, 0) <= 0 or any(addr == int(a, 0) for addr, _ in watch_mem):
+            raise ValueError("Each watch address must be unique with positive size")
         watch_mem.append((int(a, 0), int(sz, 0)))
     watch_calls = [int(x, 0) for x in args.watch_call]
     stub_calls: Dict[int, Optional[int]] = {}
@@ -175,40 +206,54 @@ def main():
     print("-" * 78)
 
     report = []
-    diff_count = 0
+    changed, incomplete = set(), 0
+    keys = ("stop_pc" if args.stop_at else "r3", "mem", "hits")
+    options = dict(stop_at=set(args.stop_at), memory_size=args.memory_size, use_riu=args.riu_27ud10)
     for val in sweep_vals:
         regs = dict(base_regs)
         mem = dict(base_mem)
         if sweep_kind == "reg":
             regs[sweep_target] = val
         else:
-            mem[sweep_target] = bytes([val & 0xFF])
+            # Preserve neighboring bytes if the sweep starts on an initialized block.
+            tail = mem.pop(sweep_target, b"")[1:]
+            mem[sweep_target] = bytes([val]) + tail
 
-        r_base = _run_one(rt_base, args.runtime_base, args.entry, regs, mem, watch_mem, watch_calls, stub_calls, args.limit)
-        r_cand = _run_one(rt_cand, args.runtime_base, args.entry, regs, mem, watch_mem, watch_calls, stub_calls, args.limit)
-        same = (r_base["r3"] == r_cand["r3"] and r_base["mem"] == r_cand["mem"] and r_base["hits"] == r_cand["hits"])
-        if not same:
-            diff_count += 1
-        detail = ""
-        if not same:
-            parts = []
-            if r_base["hits"] != r_cand["hits"]:
-                parts.append(f"hits: {r_base['hits']} -> {r_cand['hits']}")
-            if r_base["mem"] != r_cand["mem"]:
-                parts.append(f"mem: {r_base['mem']} -> {r_cand['mem']}")
-            detail = "; ".join(parts)
-        elif r_cand["hits"]:
-            detail = f"hits={r_cand['hits']}"
-        print(f"{val:8d} | 0x{r_base['r3']:08X} | 0x{r_cand['r3']:08X} | {'SAME' if same else 'DIFF':>7s} | {detail}")
+        r_base, r_cand = [
+            _run_one(rt, args.runtime_base, args.entry, regs, mem, watch_mem, watch_calls,
+                     stub_calls, args.limit, **options) for rt in (rt_base, rt_cand)
+        ]
+        if r_base["error"] or r_cand["error"]:
+            same, status = None, "ERROR"
+            incomplete += 1
+            detail = f"base={r_base['error']} candidate={r_cand['error']}"
+        else:
+            differences = [k for k in keys if r_base[k] != r_cand[k]]
+            same = not differences
+            status = "SAME" if same else "DIFF"
+            if not same:
+                changed.add(val)
+            detail = "; ".join(f"{k}: {r_base[k]} -> {r_cand[k]}" for k in differences if k != "stop_pc")
+        if args.stop_at or same is None:
+            detail = f"PC {r_base['stop_pc']:#x} -> {r_cand['stop_pc']:#x} {detail}"
+        print(f"{val:8d} | 0x{r_base['r3']:08X} | 0x{r_cand['r3']:08X} | {status:>7s} | {detail}")
         report.append({"input": val, "same": same, "base": r_base, "candidate": r_cand})
 
-    print("-" * 78)
-    print(f"[DiffEmu] Summary: {diff_count}/{len(sweep_vals)} case(s) differed between base and candidate.")
+    print(f"[DiffEmu] {sum(row['same'] is False for row in report)}/{len(report)} differed, {incomplete} incomplete")
     if args.json_out:
         args.json_out.parent.mkdir(parents=True, exist_ok=True)
         args.json_out.write_text(json.dumps(report, indent=2), encoding="utf-8")
         print(f"[DiffEmu] Saved JSON report to {args.json_out}")
 
+    if incomplete:
+        return 2
+    if expected is not None and expected != changed:
+        missing, extra = expected - changed, changed - expected
+        print(f"[DiffEmu] Missing {len(missing)}: {sorted(missing)[:16]}, "
+              f"unexpected {len(extra)}: {sorted(extra)[:16]} (first 16 each)")
+        return 1
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

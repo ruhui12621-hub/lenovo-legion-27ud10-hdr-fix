@@ -5,14 +5,13 @@ AEON R2 Semantic Cross-Check: Disassembly vs SLEIGH P-code vs AEON Emulator
 Verifies that the loaded AEON R2 SLEIGH specification (`aeon.sla` via `pypcode`)
 produces the EXACT same register and memory semantics as the AEON R2 emulator
 (`research/vendor/aeon/aeonemu.py`), including regression checks for the P0
-`rD == rA` load-clobber bug (`bg.lhz`, `bg.lhs`, `bg.lbz`, `bn.lh`, `bn.lbz`).
+`rD == rA` load-clobber bug (`bg.lhz`, `bg.lhs`, `bg.lbz`, `bn.lhz`, `bn.lhs`, `bn.lbz`).
 """
 
-import os
 import struct
 import sys
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, Tuple
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[1]
@@ -21,15 +20,8 @@ for p in (str(HERE), str(VENDOR_AEON)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-# Optional AEON_RUNTIME / local pylibs discovery for pypcode
-_rt = os.environ.get("AEON_RUNTIME")
-if _rt:
-    _pl = Path(_rt) / "pylibs"
-    if _pl.is_dir() and str(_pl) not in sys.path:
-        sys.path.insert(0, str(_pl))
-_default_pl = REPO_ROOT / "tools" / "aeon-decompiler" / "runtime" / "pylibs"
-if _default_pl.is_dir() and str(_default_pl) not in sys.path:
-    sys.path.insert(0, str(_default_pl))
+sys.path.insert(0, str(HERE.parent / "aeon-decompiler"))
+from aeon_language import new_context
 
 import aeon_asm
 import aeonemu
@@ -50,12 +42,13 @@ def _run_emu(code: bytes, pc: int, init_regs: Dict[int, int], init_mem: Dict[int
     while cpu.pc != 0xDEAD0000 and steps < 32:
         cpu.step()
         steps += 1
+    assert cpu.pc == 0xDEAD0000, "emulator did not return"
     regs = {i: cpu.r[i] & 0xFFFFFFFF for i in range(32)}
     mem_out = {addr: int.from_bytes(bytes(cpu.lb(addr + k) for k in range(len(blob))), "little") for addr, blob in init_mem.items()}
     return regs, mem_out
 
 
-def _eval_pcode(ctx, code: bytes, pc: int, init_regs: Dict[int, int], init_mem: Dict[int, bytes]) -> Tuple[Dict[int, int], Dict[int, int]]:
+def _eval_pcode(ctx, code: bytes, pc: int, init_regs: Dict[int, int], init_mem: Dict[int, bytes], *, branch=False):
     """Minimal concrete P-code evaluator for AEON R2 straight-line/load/store/ALU ops."""
     import pypcode
 
@@ -63,7 +56,6 @@ def _eval_pcode(ctx, code: bytes, pc: int, init_regs: Dict[int, int], init_mem: 
     for r, v in init_regs.items():
         struct.pack_into("<I", reg_bytes, 0x1000 + r * 4, v & 0xFFFFFFFF)
     unique_bytes: Dict[int, int] = {}
-    ram = bytearray()
     mem_map: Dict[int, int] = {}
     for addr, blob in init_mem.items():
         for k, b in enumerate(blob):
@@ -101,6 +93,16 @@ def _eval_pcode(ctx, code: bytes, pc: int, init_regs: Dict[int, int], init_mem: 
         oc = op.opcode
         if oc == Op.IMARK:
             continue
+        elif oc in (Op.INT_EQUAL, Op.INT_NOTEQUAL, Op.INT_LESS, Op.INT_SLESS,
+                    Op.INT_LESSEQUAL, Op.INT_SLESSEQUAL):
+            a, b = map(read_vn, op.inputs)
+            if oc in (Op.INT_SLESS, Op.INT_SLESSEQUAL):
+                a, b = ((v ^ 0x80000000) - 0x80000000 for v in (a, b))
+            write_vn(op.output, {Op.INT_EQUAL: a == b, Op.INT_NOTEQUAL: a != b,
+                                 Op.INT_LESS: a < b, Op.INT_SLESS: a < b,
+                                 Op.INT_LESSEQUAL: a <= b, Op.INT_SLESSEQUAL: a <= b}[oc])
+        elif oc == Op.CBRANCH and branch:
+            return op.inputs[0].offset if read_vn(op.inputs[1]) else pc + len(code)
         elif oc == Op.COPY:
             write_vn(op.output, read_vn(op.inputs[0]))
         elif oc == Op.INT_ZEXT:
@@ -149,13 +151,29 @@ def _eval_pcode(ctx, code: bytes, pc: int, init_regs: Dict[int, int], init_mem: 
     return regs, mem_out
 
 
+def _branches(ctx):
+    pc = 0x2956D2
+    count = 0
+    cpu = aeonemu.CPU(b"", base=pc, size=64)
+    for op in ("blesi", "bleui", "beqi", "bgtsi", "bgtui", "bnei"):
+        for imm, target in ((-16, pc - 4096), (-1, pc + 4095), (3, 0x2953DB), (15, pc + 8)):
+            code = aeon_asm.assemble(pc, [f"bg.{op} r3,{imm},{target}"])
+            if op == "bleui" and imm == 3:
+                assert code.hex() == "d063e849"
+            for value in (0, 3, 4, 15, 16, 31, 0x80000000, 0xfffffff0, 0xffffffff):
+                cpu.pc, cpu.r[3] = pc, value
+                cpu.mem[:4] = code
+                cpu.step()
+                dst = _eval_pcode(ctx, code, pc, {3: value}, {}, branch=True)
+                assert cpu.pc == dst, (op, imm, value, cpu.pc, dst)
+                count += 1
+    print(f"  [PASS] {count} compare-and-branch cases")
+
+
 def main():
-    try:
-        import pypcode
-        ctx = pypcode.Context("aeon:LE:32:default")
-    except Exception as e:
-        print(f"[SKIP] pypcode with aeon:LE:32:default not available ({e}); set AEON_RUNTIME or install pypcode.")
-        return
+    if not __debug__:
+        raise SystemExit("Assertions required. Run without -O.")
+    ctx = new_context()
 
     tests = [
         (
@@ -200,8 +218,17 @@ def main():
         ),
     ]
 
+    for mnemonic, raw, base in (("bn.lhs", "08e7fe", 0x48adc2), ("bn.lhz", "08e7ff", 0x48adc2),
+                                ("bn.lbz", "10e7ff", 0x48adc1)):
+        tests.append((mnemonic, 0x200100, bytes.fromhex(raw), {7: base}, {0x48adc0: b"\x80\xff"}, [7]))
+    tests.append(("bg.lhz distinct", 0x200100, ["bg.lhz r4,-0x5240(r6)"], {6: 0x490000},
+                  {0x48adc0: b"\x80\xff"}, [4, 6]))
+    for raw in ("0ce4fd", "0ce4ff", "ece40001", "ece40003", "ece4fffd", "ece4ffff"):
+        tests.append(("halfword store " + raw, 0x200100, bytes.fromhex(raw),
+                      {4: 0x480004, 7: 0x1234abcd}, {0x480000: b"\xaa" * 12}, [4, 7]))
+
     for name, pc, insns, init_regs, init_mem, check_regs in tests:
-        code = aeon_asm.assemble(pc, insns, verify=True)
+        code = insns if isinstance(insns, bytes) else aeon_asm.assemble(pc, insns, verify=True)
         emu_regs, emu_mem = _run_emu(code, pc, init_regs, init_mem)
         pcode_regs, pcode_mem = _eval_pcode(ctx, code, pc, init_regs, init_mem)
         for r in check_regs:
@@ -212,6 +239,16 @@ def main():
         summary = ", ".join(f"r{r}=0x{emu_regs[r]:X}" for r in check_regs)
         print(f"  [PASS] {name:52s} | {summary}")
 
+    _branches(ctx)
+
+    from aeon_export import discover_all_functions
+    import diff_emu
+    image = diff_emu.load_runtime_auto(REPO_ROOT / "research/reference/original-8m.bin")
+    sites = {}
+    seeds = {0x29532C: "Panel", 0x37E825: "Apply", 0x37EBB1: "Dispatch"}
+    discover_all_functions(image, 0x200000, seeds, enable_deep_scan=False, direct_calls=sites)
+    assert sites[0x389D58] == {0x2956CE, 0x37EA60}, sites[0x389D58]
+    print("  [PASS] Two direct factory CALL sites for 0x389D58")
     print("\nALL SLEIGH P-CODE vs AEON EMULATOR SEMANTIC CHECKS PASSED.")
 
 

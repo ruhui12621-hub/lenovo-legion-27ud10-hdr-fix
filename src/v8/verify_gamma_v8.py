@@ -7,6 +7,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "archive/hdr-auto")]
 
+import build_v7
 import build_v8
 import verify_gamma_e2e as gamma
 import aeondis
@@ -17,7 +18,13 @@ def select_alternate(cpu):
     cpu.pc = cpu.r[9]
 
 
-def hdr10_auto(image, red_override=None):
+HDR10_STATIC_TRACE = [
+    0x297497, 0x37EBB1, 0x37F0B9, 0x37E825, 0x29532C, 0x293211, 0x2956CE,
+    0x29D4BC, 0x2953DB, 0x2952B4, 0x3A88A6, 0x3A959C, 0x29D2B3,
+]
+
+
+def trace_hdr10(image, picture_mode, red_override=None):
     """Inject HDR10 metadata, a valid panel record and window 0 with LUT mask 1.
 
     Simulate hardware, system services and unrelated brightness/tone processing.
@@ -76,7 +83,7 @@ def hdr10_auto(image, red_override=None):
     )
     cpu.stubs.update(dict.fromkeys(services, zero))
     cpu.stubs.update({0x3A94DA: metadata, 0x293211: gamut, 0x3E2B99: fill})
-    cpu.sb(g.SETTINGS + 0x9D, 0)  # Auto picture setting, distinct from input mode 1
+    cpu.sb(g.SETTINGS + 0x9D, picture_mode)  # distinct from input mode 1
     cpu.sb(g.SETTINGS + 0x144, 1)
     cpu.sb(g.SETTINGS + 0x3D, 1)
     cpu.sb(g.SETTINGS + 0x52, 1)
@@ -87,12 +94,8 @@ def hdr10_auto(image, red_override=None):
     cpu.sb(0x227210, 0)
     cpu.sb(0x561027, 0)
 
-    checkpoints = [
-        0x297497, 0x37EBB1, 0x37F0B9, 0x37E825, 0x29532C, 0x293211, 0x2956CE,
-        0x29D4BC, 0x2953DB, 0x2952B4, 0x3A88A6, 0x3A959C, 0x29D2B3,
-    ]
-    watch = set(checkpoints) | {0x37EE40, 0x293576, 0x290184, 0x2931E4, 0x3A8851}
-    trace = []
+    watch = {0x2956D6, 0x2935E3} | set(HDR10_STATIC_TRACE) | {0x37EE40, 0x293576, 0x290184, 0x2931E4, 0x3A8851}
+    trace, sources = [], []
     writes.clear()
     cpu.r[1], cpu.r[3], cpu.r[9] = g.STACK, 0, g.RET_MAGIC
     cpu.pc = 0x297497
@@ -105,15 +108,23 @@ def hdr10_auto(image, red_override=None):
             assert tuple(cpu.r[3:5]) == (0, 1)
         if cpu.pc == 0x3A88A6:
             src = offset(cpu.r[4], 960)
-            assert cpu.mem[src:src + 960] == cpu.mem[static:static + 960]
+            sources.append(bytes(cpu.mem[src:src + 960]))
         cpu.step()
     else:
         raise AssertionError(f"HDR10 detector stalled at {cpu.pc:#x}")
-    assert trace == checkpoints, [hex(pc) for pc in trace]
-    assert cpu.lw(0x48DF10) == 1 and cpu.lb(g.SETTINGS + 0x9D) == 0
+    assert trace[:7] == HDR10_STATIC_TRACE[:7] and 0x37EE40 not in trace, [hex(pc) for pc in trace]
+    assert cpu.lw(0x48DF10) == 1 and cpu.lb(g.SETTINGS + 0x9D) == picture_mode
     assert sum(mask == 0x3FFF for _, _, mask in writes) == 3072
     lut = gamma.lut_of(writes)
     assert all(None not in channel for channel in lut.values())
+    values = [(a, v & 0x3FFF) for a, v, mask in writes if mask == 0x3FFF]
+    return trace, sources, bytes(cpu.mem[static:static + 960]), values, lut
+
+
+def hdr10_auto(image, red_override=None):
+    trace, sources, static, _, lut = trace_hdr10(image, 0, red_override)
+    assert trace == HDR10_STATIC_TRACE, [hex(pc) for pc in trace]
+    assert sources == [static]
     return lut
 
 
@@ -144,9 +155,14 @@ def check_hdr10(v7, v8, linear):
 
 
 def main():
-    v7 = (HERE / "firmware-v7.bin").read_bytes()
-    v8 = (HERE / "firmware-v8.bin").read_bytes()
-    assert v8 == build_v8.build_v8(v7)
+    if not __debug__:
+        raise SystemExit("Run without -O")
+    path7, path8 = HERE / "firmware-v7.bin", HERE / "firmware-v8.bin"
+    v7 = path7.read_bytes() if path7.is_file() else build_v7.build_v7()
+    v8 = build_v8.build_v8(v7)
+    assert build_v8.repair.sha(v8) == "deb5a7238fff197cff9c72ecc0515a3ecddcfe7a50d177058b38a4d980af3837"
+    if path8.is_file():
+        assert v8 == path8.read_bytes()
     linear = [16 * code for code in range(1024)]
     check_hdr10(v7, v8, linear)
     cases = 0

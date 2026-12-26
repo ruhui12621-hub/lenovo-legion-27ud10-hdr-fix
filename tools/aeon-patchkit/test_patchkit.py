@@ -1,9 +1,11 @@
 """Offline smoke test for a different layout and a non-ADL transport."""
 import struct
 import sys
+import tempfile
 import zlib
 from pathlib import Path
 
+from diff_emu import load_runtime_auto
 from isp_transport import IspTransport, MstarIspClient, flash_link, verify_readonly_transport
 from mstar_patch_engine import apply_patch_spec, inflate_runtime
 
@@ -24,6 +26,11 @@ def test_layout():
     result, layout, sectors = apply_patch_spec(image, spec)
     assert inflate_runtime(result, layout)[16:20] == b"test"
     assert result[96:] == image[96:] and sectors == [0]
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "sample.bin"
+        path.write_bytes(result)
+        assert load_runtime_auto(path, 0x100000, "flash", 64) == inflate_runtime(result, layout)
+        assert load_runtime_auto(path, 0x100000, "runtime") == result
 
 
 class ModelTransport(IspTransport):

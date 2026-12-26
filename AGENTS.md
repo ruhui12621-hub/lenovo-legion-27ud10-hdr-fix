@@ -5,9 +5,9 @@ Choose the task below. A new firmware layout and a new GPU driver are independen
 ## New firmware or behavior change
 
 1. **Extract the runtime.** Use [Patchkit](tools/aeon-patchkit/README.md). For a different layout, pass a JSON file with the image start, load address and applicable CRC offsets. The defaults are for the 27UD-10 sample.
-2. **Find the code.** Use the [zero-JDK decompiler](tools/aeon-decompiler/README.md). Set `AEON_RUNTIME` if the native tools live elsewhere. For an unknown build, omit the 27UD-10 symbol preset. Use strings, I²C register writes and callers to relocate the behavior. Function discovery is heuristic.
+2. **Find the code.** Use the [zero-JDK decompiler](tools/aeon-decompiler/README.md). Set `AEON_RUNTIME` if the native tools live elsewhere. For an unknown build, omit the 27UD-10 symbol preset. Use strings, I²C register writes and callers to relocate the behavior. Check `xrefs.json` direct `call_sites` against the disassembly. Function discovery and pseudocode references are heuristic.
 3. **Build a separate candidate.** Put the relevant edits and expected original bytes in a JSON spec. Use the assembler for branches. The engine handles raw DEFLATE and CRCs. Compare the changed runtime, including the modified functions, with the intended edits.
-4. **Exercise the changed behavior.** Adapt the relevant [AEON fixture](research/runtime_fixtures.py) to the build and run it on the actual candidate. State what was simulated and what remains untested. See [worked examples](docs/dual-verification-workflow.md).
+4. **Exercise the changed behavior.** Use [diff_emu.py](tools/aeon-patchkit/README.md#compare-behavior) to sweep affected inputs and controls. Adapt the relevant [AEON fixture](research/runtime_fixtures.py) to the build and run it on the actual candidate. State what was simulated and what remains untested. See [worked examples](docs/dual-verification-workflow.md).
 
 ```powershell
 $kit = "tools/aeon-patchkit"

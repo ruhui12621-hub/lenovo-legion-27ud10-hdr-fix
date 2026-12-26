@@ -29,6 +29,22 @@ For another version use `-s layout.json --runtime-out work/before.bin` with only
 - Each edit uses a runtime `address` and one of `asm`, `raw_hex`, `float32_le` or `copy_from` with `length`. Copy sources refer to the original runtime. Use `expect_hex` for an original instruction or `base_sha256` for a specific input. The engine verifies the decoded candidate against the requested edits.
 - Use `--base` and `--ram` in the decompiler when the memory map changes. The released V10 addresses and tests are specific to that build.
 
+## Compare behavior
+
+Run `python tools/aeon-patchkit/test_tools.py` for offline regressions and `python tools/aeon-patchkit/test_sleigh_vs_emu.py` with the [decompiler dependencies](../aeon-decompiler/README.md). The assembler checks decoded operands as well as instruction lengths. Following the bundled ISA table and emulator, the six `bg.b*i` comparisons take a signed five-bit immediate (-16 to 15), including unsigned comparisons after sign extension.
+
+For the 27UD-10 sample, start at the mode test and stop **before** either successor. The V10 example above changes the destination for 253 inputs, including 4. The original selects the static path for 1, 2 and 3.
+
+```powershell
+python "$kit/diff_emu.py" --base work/before.bin --candidate work/after.bin --format runtime --entry 0x2956CE --sweep r3=0..255 --stop-at 0x2953DB --stop-at 0x2956D6 --json-out work/modes.json
+python research/verify_hdr10_modes.py
+```
+
+- Add `--expect-diff 0` for an Auto-only candidate. The command returns 1 for a different set of changed inputs. Use `none` for equivalence, or a comma list or inclusive range. Without an expectation, completed comparisons are informational. Incomplete runs return 2 and have `"same": null` in JSON.
+- Default comparison uses return `r3`. With `--stop-at` it uses the destination PC instead. Both include `--watch-mem 0xADDR:size` and `--watch-call 0xADDR` if given. A matched stop identifies the path only. Use the upstream fixture to check actual writes.
+- `--format auto` treats an 8 MiB file as Flash. Use `--format runtime` for a raw image of that size, or `--format flash --main-start ...` for another Flash layout. Set `--runtime-base`, `--memory-size` and optionally `--init-reg r1=...`. The emulator reserves `r9` for return. The 27UD-10 RIU stubs require `--riu-27ud10`. Other builds can supply `--stub-call address=value`.
+- [The upstream fixture](../../research/verify_hdr10_modes.py) builds two branch-only controls in memory from the original sample. It injects HDR10 metadata and one valid calibration record, then compares all 3,072 masked writes for picture modes 0 and 4 on window 0. The Auto-only control preserves mode 4. Forcing the static path changes both modes. These controls isolate selection and do not include V10’s table edits. Neither experiment measures panel output.
+
 ## Adapt a driver
 
 Implement `IspTransport.open()`, `close()` and `xfer(tx, rx_len)` in [isp_transport.py](isp_transport.py). Send the payload to I²C address `0x49`. Return exactly `rx_len` bytes, including `b""` for send-only. The Windows AMD adapter adds the address byte. Linux passes the address separately.

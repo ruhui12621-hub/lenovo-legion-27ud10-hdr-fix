@@ -23,7 +23,7 @@ Supported instructions:
   - `bg.sb|bg.sh|bg.sw <off>(r<A>), r<B>`           (4B stores)
   - `bg.jal <target>`             (4B; signed 25-bit relative offset)
   - `bg.j <target>`               (4B; signed 25-bit relative offset)
-  - `bg.bleui|bg.bgtui r<A>, <uimm5>, <target>` (4B; unsigned 5-bit imm + signed 13-bit rel)
+  - `bg.bleui|bg.bgtui r<A>, <simm5>, <target>` (4B; unsigned comparison, signed 5-bit imm + signed 13-bit rel)
   - `bg.blesi|bg.bgtsi|bg.beqi|bg.bnei r<A>, <simm5>, <target>` (4B; signed 5-bit imm + signed 13-bit rel)
 """
 
@@ -165,6 +165,8 @@ def assemble_one(pc: int, text: str) -> bytes:
             raise ValueError("bg.lbz requires rD, off(rA)")
         rd = _parse_reg(args[0])
         off, ra = _parse_mem(args[1])
+        if rd == 0:
+            raise ValueError("bg.lbz r0 encodes bg.pclwz")
         _check_signed(off, 16, "bg.lbz off")
         return ((0x3C << 26) | (rd << 21) | (ra << 16) | (off & 0xFFFF)).to_bytes(4, "big")
 
@@ -229,12 +231,12 @@ def assemble_one(pc: int, text: str) -> bytes:
         return word.to_bytes(4, "big")
 
     cmp_branch_subops = {
-        "bg.blesi": (0b000, True),
-        "bg.bleui": (0b001, False),
-        "bg.beqi":  (0b010, True),
-        "bg.bgtsi": (0b100, True),
-        "bg.bgtui": (0b101, False),
-        "bg.bnei":  (0b110, True),
+        "bg.blesi": 0b000,
+        "bg.bleui": 0b001,
+        "bg.beqi":  0b010,
+        "bg.bgtsi": 0b100,
+        "bg.bgtui": 0b101,
+        "bg.bnei":  0b110,
     }
     if mnem in cmp_branch_subops:
         if len(args) != 3:
@@ -242,11 +244,9 @@ def assemble_one(pc: int, text: str) -> bytes:
         ra = _parse_reg(args[0])
         imm = _parse_int(args[1])
         target = _parse_int(args[2])
-        subop, is_signed = cmp_branch_subops[mnem]
-        if is_signed:
-            _check_signed(imm, 5, f"{mnem} simm5")
-        elif not (0 <= imm <= 31):
-            raise ValueError(f"{mnem} uimm5 {imm} out of [0..31]")
+        # ISA operand I is signed even for comparisons of unsigned values.
+        subop = cmp_branch_subops[mnem]
+        _check_signed(imm, 5, f"{mnem} simm5")
         delta = target - pc
         _check_signed(delta, 13, f"{mnem} delta")
         word = (0x34 << 26) | (ra << 21) | ((imm & 0x1F) << 16) | ((delta & 0x1FFF) << 3) | subop
@@ -268,6 +268,8 @@ def disassemble_check(pc: int, raw: bytes) -> List[Tuple[int, int, str]]:
         addr, insn_bytes, info = item[0], item[1], item[2]
         length = len(insn_bytes) if isinstance(insn_bytes, (bytes, bytearray)) else int(insn_bytes)
         if isinstance(info, dict):
+            if not info.get("name") or info.get("len") != length:
+                raise ValueError(f"Invalid or truncated instruction at 0x{addr:X}")
             text = f"{info.get('name', '?')} {info.get('ops', '')}".strip()
         else:
             text = str(info)
@@ -278,6 +280,28 @@ def disassemble_check(pc: int, raw: bytes) -> List[Tuple[int, int, str]]:
     if total != len(raw):
         raise RuntimeError(f"Round-trip length mismatch: decoded {total} != {len(raw)} bytes")
     return out
+
+
+def _canonical(instruction: str):
+    """Normalize source aliases and vendor disassembler spelling for verification."""
+    parts = instruction.split("#")[0].strip().lower().split(None, 1)
+    op = {"bg.sbz": "bg.sb", "nop": "bt.nop"}.get(parts[0], parts[0])
+    if op == "ret":
+        return ("bt.jr", ["r9"])
+    args = []
+    for token in parts[1].split(",") if len(parts) > 1 else []:
+        token = token.strip()
+        if "(" in token:
+            args.append(_parse_mem(token))
+        elif token.startswith("r"):
+            args.append(f"r{_parse_reg(token)}")
+        else:
+            args.append(_parse_int(token))
+    if op == "bt.addi" and len(args) == 2:
+        args.insert(0, args[0])
+    if op == "bt.nop" and not args:
+        args = [0]
+    return op, args
 
 
 def assemble(pc: int, instructions: List[str], pad_to: Optional[int] = None, verify: bool = True) -> bytes:
@@ -294,12 +318,10 @@ def assemble(pc: int, instructions: List[str], pad_to: Optional[int] = None, ver
             if not sub:
                 continue
             enc = assemble_one(cur_pc, sub)
-            if verify and sub.split()[0].lower() in ("bn.bf", "bn.bnf", "bn.j", "bn.jal", "bg.j", "bg.jal"):
-                mnemonic, operand = sub.split("#")[0].split()
+            if verify and enc:
                 [(_, _, decoded)] = disassemble_check(cur_pc, enc)
-                op, dest = decoded.split()
-                if op != mnemonic.lower() or int(dest, 0) != int(operand, 0):
-                    raise ValueError(f"Branch at 0x{cur_pc:x} decoded as {decoded}, expected {sub}")
+                if _canonical(sub) != _canonical(decoded):
+                    raise ValueError(f"At 0x{cur_pc:x} decoded as {decoded}, expected {sub}")
             buf.extend(enc)
             cur_pc += len(enc)
 

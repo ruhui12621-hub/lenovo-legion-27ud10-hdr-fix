@@ -22,26 +22,15 @@ import os
 import re
 import struct
 import subprocess
-import sys
 import threading
 import time
 from typing import Dict, List, Optional, Set, Tuple
 
+from aeon_language import AEON_DIR, RUNTIME_DIR, new_context, pypcode
+
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
-RUNTIME_DIR = os.path.abspath(os.environ.get("AEON_RUNTIME") or os.path.join(ROOT_DIR, "runtime"))
-PYLIBS_DIR = os.path.join(RUNTIME_DIR, "pylibs")
-AEON_DIR = os.path.join(RUNTIME_DIR, "aeon")
 DECOMPILE_EXE = os.path.join(RUNTIME_DIR, "decompile.exe")
 IDS_JSON = os.path.join(ROOT_DIR, "runtime", "ghidra_ids.json")
-
-if PYLIBS_DIR not in sys.path:
-    sys.path.insert(0, PYLIBS_DIR)
-
-try:
-    import pypcode
-except ImportError as error:
-    pypcode = None
-    import_error = str(error)
 
 with open(IDS_JSON, "r", encoding="utf-8") as _f:
     _IDS = json.load(_f)
@@ -306,6 +295,7 @@ def discover_all_functions(
     base_addr: int,
     seed_functions: Dict[int, str],
     enable_deep_scan: bool = True,
+    direct_calls: Optional[Dict[int, Set[int]]] = None,
 ) -> Dict[int, str]:
     """
     Zero-JDK AEON R2 function discovery:
@@ -313,7 +303,7 @@ def discover_all_functions(
       2. Function-pointer table scan (4-byte LE pointers to valid prologues).
       3. Post-return gap scan (valid prologues right after `jr r9` returns).
     """
-    ctx = pypcode.Context("aeon:LE:32:default")
+    ctx = new_context()
     fw_end = base_addr + len(fw)
     discovered: Dict[int, str] = dict(seed_functions)
 
@@ -357,6 +347,8 @@ def discover_all_functions(
                         if op.opcode == pypcode.OpCode.CALL:
                             tgt = op.inputs[0]
                             if tgt.space.name == "ram" and base_addr <= tgt.offset < fw_end:
+                                if direct_calls is not None:
+                                    direct_calls.setdefault(tgt.offset, set()).add(pc)
                                 if tgt.offset not in discovered:
                                     discovered[tgt.offset] = f"FUN_{tgt.offset:08x}"
                                     worklist.append(tgt.offset)
@@ -479,7 +471,7 @@ class ZeroJDKDecompilerWorker:
         self.data_labels = data_labels
         self.strings = strings or {}
 
-        self.ctx = pypcode.Context("aeon:LE:32:default")
+        self.ctx = new_context()
         self.reg_by_name: Dict[str, Tuple[int, int]] = {}
         self.reg_by_off_size: Dict[Tuple[int, int], str] = {}
         for name, vn in self.ctx.registers.items():
@@ -1069,6 +1061,46 @@ def parse_ram_arg(spec: str) -> List[Tuple[int, int]]:
     return regions
 
 
+def build_xrefs(all_funcs, target_addrs, results_by_addr, data_labels, regions):
+    """Heuristic references in successfully rendered C only."""
+    callers: Dict[str, List[str]] = {}
+    callees: Dict[str, List[str]] = {}
+    data_refs: Dict[str, List[str]] = {}
+    string_refs: Dict[str, List[str]] = {}
+    known_names = set(all_funcs.values())
+    rx_call = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+    labels = {name: addr for addr, name in data_labels.items()}
+    rx_ram = re.compile(r"\b(?:[a-z]+Ram([0-9a-fA-F]{8})|(0x[0-9a-fA-F]{1,8})[uUlL]*)\b")
+    rx_ident = re.compile(r"\b[A-Za-z_]\w*\b")
+    rx_literal = re.compile(r'//[^\n]*|/\*.*?\*/|"((?:[^"\\]|\\.)*)"|\'(?:[^\'\\]|\\.)*\'', re.S)
+    for addr in target_addrs:
+        ok, text = results_by_addr[addr]
+        if not ok:
+            continue
+        fname = all_funcs[addr]
+        literals = {m[1] for m in rx_literal.finditer(text) if m[1] and 4 <= len(m[1]) <= 120}
+        text = rx_literal.sub(" ", text)
+        f_callees = sorted({m for m in rx_call.findall(text) if m in known_names and m != fname})
+        if f_callees:
+            callees[fname] = f_callees
+            for c in f_callees:
+                callers.setdefault(c, []).append(fname)
+        refs = set()
+        for m in rx_ram.finditer(text):
+            addr_value = int(m[1] or m[2], 16)
+            if addr_value in data_labels or any(lo <= addr_value < hi for lo, hi in regions):
+                refs.add(addr_value)
+        for token in rx_ident.findall(text):
+            key = token if token in labels else token.removeprefix("_")
+            if key in labels:
+                refs.add(labels[key])
+        for ref in sorted(refs):
+            data_refs.setdefault(f"0x{ref:08X}", []).append(fname)
+        for literal in sorted(literals):
+            string_refs.setdefault(literal, []).append(fname)
+    return callers, callees, data_refs, string_refs
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Zero-JDK AEON R2 Full-Firmware Decompiler & C Exporter"
@@ -1086,6 +1118,7 @@ def main():
     parser.add_argument("--only", default=None, help="Decompile only specific comma-separated addresses or symbol names")
     args = parser.parse_args()
     if pypcode is None:
+        from aeon_language import import_error
         parser.error(f"Cannot load pypcode ({import_error}). See tools/aeon-decompiler/README.md "
                      "or set AEON_RUNTIME to an installed runtime directory.")
     for path in (DECOMPILE_EXE, os.path.join(AEON_DIR, "aeon.cspec"), os.path.join(AEON_DIR, "aeon.pspec")):
@@ -1126,8 +1159,18 @@ def main():
 
     # Step 1: Function discovery + ASCII string scan
     t0 = time.time()
+    # Explicit addresses can also be outside the automatically discovered graph.
+    for token in (args.only or "").split(","):
+        try:
+            address = int(token.strip(), 0)
+        except ValueError:
+            continue
+        if not base_addr <= address < base_addr + len(fw):
+            parser.error(f"Target outside runtime: {address:#x}")
+        seed_funcs.setdefault(address, f"FUN_{address:08x}")
+    direct_calls = {}
     all_funcs = discover_all_functions(
-        fw, base_addr, seed_funcs, enable_deep_scan=(not args.no_deep_scan)
+        fw, base_addr, seed_funcs, enable_deep_scan=(not args.no_deep_scan), direct_calls=direct_calls
     )
     strings = scan_ascii_strings(fw, base_addr, set(all_funcs.keys()))
     print(f"[AEON-NoJDK] Discovered {len(all_funcs):,} functions & {len(strings):,} ASCII strings in {time.time() - t0:.2f}s", flush=True)
@@ -1143,10 +1186,10 @@ def main():
             if tok in name_to_addr:
                 target_addrs.append(name_to_addr[tok])
             else:
-                a = int(tok, 0)
-                if a not in all_funcs:
-                    all_funcs[a] = f"FUN_{a:08x}"
-                target_addrs.append(a)
+                try:
+                    target_addrs.append(int(tok, 0))
+                except ValueError:
+                    parser.error(f"Unknown target {tok}")
         target_addrs = sorted(set(target_addrs))
     else:
         target_addrs = sorted(all_funcs.keys())
@@ -1226,38 +1269,19 @@ def main():
 
     # Step 4: Build Call-Graph & Data/String Cross-Reference Index (xrefs.json)
     xrefs_path = os.path.join(args.out, "xrefs.json")
-    callers: Dict[str, List[str]] = {}
-    callees: Dict[str, List[str]] = {}
-    data_refs: Dict[str, List[str]] = {}
-    string_refs: Dict[str, List[str]] = {}
-    known_names = set(all_funcs.values())
-    rx_call = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
-    rx_ram = re.compile(r"\b(?:[a-z]+Ram([0-9a-fA-F]{8})|(0x[0-9a-fA-F]{6,8}))\b")
-    rx_str = re.compile(r'"((?:[^"\\]|\\.){4,120})"')
-    for addr in target_addrs:
-        ok, text = results_by_addr[addr]
-        if not ok:
-            continue
-        fname = all_funcs[addr]
-        f_callees = sorted({m for m in rx_call.findall(text) if m in known_names and m != fname})
-        if f_callees:
-            callees[fname] = f_callees
-            for c in f_callees:
-                callers.setdefault(c, []).append(fname)
-        for m in rx_ram.finditer(text):
-            raw_a = m.group(1) or m.group(2)
-            a_hex = f"0x{int(raw_a, 16):08X}" if not raw_a.startswith("0x") else f"0x{int(raw_a, 16):08X}"
-            if 0x200000 <= int(a_hex, 16) <= 0x600000:
-                lst = data_refs.setdefault(a_hex, [])
-                if not lst or lst[-1] != fname:
-                    lst.append(fname)
-        for s in sorted(set(rx_str.findall(text))):
-            lst = string_refs.setdefault(s, [])
-            if not lst or lst[-1] != fname:
-                lst.append(fname)
+    callers, callees, data_refs, string_refs = build_xrefs(
+        all_funcs, target_addrs, results_by_addr, data_labels, [(base_addr, base_addr + len(fw)), *ram_regions]
+    )
+    call_sites = {f"0x{target:08X}": [f"0x{pc:08X}" for pc in sorted(sites)]
+                  for target, sites in direct_calls.items()}
     with open(xrefs_path, "w", encoding="utf-8") as f_xr:
         json.dump(
-            {"callers": callers, "callees": callees, "data_refs": data_refs, "string_refs": string_refs},
+            {"callers": callers, "callees": callees, "data_refs": data_refs, "string_refs": string_refs,
+             "call_sites": call_sites,
+             "scope": {"discovered": len(all_funcs), "requested": len(target_addrs),
+                       "decompiled": sum(bool(results_by_addr[a][0]) for a in target_addrs),
+                       "call_sites": "direct CALLs in discovery traversal",
+                       "other_indices": "heuristic, successful pseudocode only"}},
             f_xr,
             indent=2,
             sort_keys=True,
