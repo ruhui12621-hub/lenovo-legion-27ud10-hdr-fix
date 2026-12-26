@@ -16,7 +16,15 @@ The [gain timeline](../archive/README-pre-v8.md#gain-timeline) came from executi
 
 ## Repair design
 
+### V10 selectable updater
+
+The V10 selector double-reads 26 audit sectors. Before a write it verifies the full 1,908,736-byte prefix. The live tail is preserved. It writes the ordered differences between the matched source and selected target, verifies the immediate neighbors around each erase, reads each page and written sector back, then verifies all 26 audit sectors. For factory → V10 the order is `0x10000, 0x4B000, 0x9D000, 0xD1000, 0x145000, 0x1D0000`. See the [generated plans](../src/v10/flash_select.py).
+
+On main, the launcher binds confirmation to the checked EDID hash, source and target prefix hashes and sector order. A mismatch requires a fresh check. The quick check samples sectors. Use `--check-full` for read-only prefix verification. If a page journal write fails after erase, the writer attempts to finish and verify the current sector and stops before another erase. Hardware errors still stop immediately. If the device may be partially written, keep power and HDMI connected, preserve the journal and seek hardware assistance. Do not assume a retry can recover a mixed image.
+
 ### Building the patch
+
+The following byte ranges and 27-sector procedure describe the **standalone Dual v1.0.1 updater**.
 
 The factory image builder checks the original SHA-256 and CRC32 values. At `0x38190F` it replaces the call to the timed dimming routine with two NOPs. At `0x380D3F` it redirects HDR Auto to the existing profile `0` branch. Both local DEFLATE rewrites preserve the stream length. The builder compares the complete decoded runtime with the expected result and recomputes the main image and package CRCs.
 
@@ -43,6 +51,18 @@ The update uses 128-byte programming chunks. A write interrupted before the cove
 - An interruption such as a power cut, HDMI disconnect, GPU reset, or write failure can leave the monitor unable to start or respond to HDMI ISP. The repair app creates no backup and has no recovery function. Even with a separately saved original image, board-level SPI recovery remains unverified on this monitor and may require hardware service.
 - Damage attributed to an unofficial modification may be excluded from warranty coverage. The outcome depends on local law, the terms for the unit, and the cause of the damage. [Lenovo China monitor warranty](https://iknow.lenovo.com.cn/detail/431230) · [Lenovo China service terms](https://newsupport.lenovo.com.cn/policyDetails.html?docid=1282893416968)
 - Sustaining higher brightness can increase power use, heat, and OLED wear. Lenovo's purpose for this particular timer and the long-term impact of bypassing it are unknown.
+
+## V10 measurement record
+
+V10 optical results are pending. Record the firmware hash, mode, input, refresh rate, HDR metadata, test window size, average picture level, meter, warm-up and ambient conditions for each run. Use identical conditions before and after the update. Keep image content and link stable. Disable HDRReset. Avoid ISP queries during the test because they restart the scaler.
+
+| Measurement | Record for each firmware |
+| --- | --- |
+| Sustained brightness | Luminance in cd/m² at 0, 30, 35, 39, 40, 41, 42 and 45 minutes in Photo and TB400 |
+| White point | Measured xy and luminance in HDR Auto, with the signal level recorded |
+| EOTF | Signal levels and measured cd/m² across the same HDR10 grayscale ramp |
+
+Keep raw measurements separate from simulated gain codes and DDC status. See [research controls](research-record.md#evidence-map).
 
 ## Verification and limits
 

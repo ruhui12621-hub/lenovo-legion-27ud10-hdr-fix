@@ -4,7 +4,7 @@ import argparse
 from pathlib import Path
 import sys
 
-import launch_mst9u6_repair as launcher
+import mst9u6_flash as flash
 import mst9u6_hdr_repair as repair
 from mst9u6_hdr_dimming_auto import DUAL_UPDATE, build_offline
 
@@ -12,6 +12,7 @@ from mst9u6_hdr_dimming_auto import DUAL_UPDATE, build_offline
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--check-full', action='store_true', help='Read the full prefix without writing.')
     modes.add_argument('--check', action='store_true', help='Run the read-only Flash audit.')
     modes.add_argument('--verify-reference', type=Path, metavar='IMAGE',
                        help='Build and verify the dual-patch image from an exact supported 8 MiB image.')
@@ -19,7 +20,10 @@ def main(argv=None):
     parser.add_argument('--version', action='version', version='Lenovo 27UD-10 HDR Dimming and Auto Bright 1.0.1')
     args = parser.parse_args(argv)
     if args.licenses:
-        return launcher.main(['--licenses'])
+        root = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent))
+        for path in sorted((root / 'licenses').glob('*.txt')):
+            print(path.read_text(encoding='utf-8', errors='replace'))
+        return 0
     if args.verify_reference is not None:
         candidate = build_offline(args.verify_reference.read_bytes())
         print(f'Offline candidate verified. SHA-256 {repair.sha(candidate)}')
@@ -31,33 +35,10 @@ def main(argv=None):
     print('Upgrading from HDR Auto Bright restores the factory TB400, saturation, and Movie Gamma settings.')
     print('Use direct HDMI from the supported AMD GPU. Close HDRReset and other monitor tools.')
     print('The read-only check briefly interrupts the display.')
-    outcome = launcher.run_core('check', None, update=DUAL_UPDATE)
-    if outcome == 'already_repaired':
-        print('The audited Flash sectors already match the dual-patch update.')
-        return 0
-    if outcome != 'read_only_checks_passed':
-        return 1
-    print('Read-only audit passed for a supported source firmware.')
-    if args.check:
-        return 0
-
-    print('A failed or interrupted write can brick the monitor. Keep power and HDMI connected.')
-    try:
-        answer = input('Type APPLY to proceed, or press Enter to exit: ').strip()
-    except EOFError:
-        return 0
-    if answer != 'APPLY':
-        print('Exited without writing firmware.')
-        return 0
-
-    outcome = launcher.run_core('apply', None, update=DUAL_UPDATE)
-    if outcome == 'repair_written_and_verified':
-        print('Dual-patch update written and verified.')
-        return 0
-    if outcome == 'already_repaired':
-        print('The audited Flash sectors already match the dual-patch update.')
-        return 0
-    return 1
+    labels = {plan.source_prefix_sha: plan.name for plan in DUAL_UPDATE.alternates}
+    labels[DUAL_UPDATE.source_prefix_sha] = 'Factory'
+    return flash.interactive_update(DUAL_UPDATE, 'Dual v1.0.1', check=args.check,
+                                    full_check=args.check_full, source_labels=labels)
 
 
 if __name__ == '__main__':

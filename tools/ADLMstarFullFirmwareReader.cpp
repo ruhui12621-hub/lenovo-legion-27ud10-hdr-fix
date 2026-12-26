@@ -34,57 +34,165 @@ static void report_progress(int pass, uint32_t bytes_read, ULONGLONG start) {
               << (GetTickCount64() - start) / 1000 << 's' << std::endl;
 }
 
-int main(){SetConsoleOutputCP(CP_UTF8);wchar_t ep[MAX_PATH]{};DWORD el=GetModuleFileNameW(nullptr,ep,MAX_PATH);if(!el||el>=MAX_PATH)return 2;auto dir=std::filesystem::path(ep).parent_path();SYSTEMTIME t{};GetLocalTime(&t);wchar_t stem[100]{};swprintf_s(stem,L"MstarFullRead_%04u%02u%02u_%02u%02u%02u",t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond);auto base=dir/stem;auto logp=base;logp+=L".txt";auto part=base;part+=L".bin.partial";auto bin=base;bin+=L".bin";std::ofstream log(logp,std::ios::binary);if(!log){std::cout<<"Cannot create log beside EXE. Press Enter.";std::cin.get();return 3;}Tee tee(std::cout.rdbuf(),log.rdbuf());auto old=std::cout.rdbuf(&tee);
-std::cout<<"MStar 8MiB FULL FIRMWARE READER - STRICT READ ONLY\nWindows 11 / AMD ADL / HDMI; adapter=0 display=4; I2C 7-bit=0x49\nJEDEC whitelist: 0x9F; Flash read whitelist: 0x03 only; 256-byte aligned blocks.\nNo WREN, program, erase, status/config writes, standby, or monitor power commands.\nISP exit 0x24 may reinitialize scaler and briefly show Lenovo logo. Monitor remains ON.\nOutput files: "<<logp.string()<<"\nWARNING: full read is 8MiB twice and may take a long time. Do not disconnect HDMI or run other monitor tools.\nStarting in 3 seconds...\n";for(int i=3;i>0;i--){std::cout<<i<<"...\n";std::cout.flush();Sleep(1000);}
-bool isp=false,ok=false;HMODULE dll=LoadLibraryW(L"atiadlxx.dll");if(!dll){std::cout<<"ERROR: LoadLibrary atiadlxx.dll "<<GetLastError()<<"\n";goto done;}{
-auto create=(CREATE)GetProcAddress(dll,"ADL2_Main_Control_Create");auto destroy=(DESTROY)GetProcAddress(dll,"ADL2_Main_Control_Destroy");auto ddc=(DDC)GetProcAddress(dll,"ADL2_Display_DDCBlockAccess_Get");if(!create||!destroy||!ddc){std::cout<<"ERROR: required ADL exports missing\n";FreeLibrary(dll);goto done;}HCTX ctx=nullptr;int cr=create(A,1,&ctx);std::cout<<"ADL create rc="<<cr<<"\n";if(cr||!ctx){FreeLibrary(dll);goto done;}Link link(ddc,ctx);isp=link.handshake();std::cout<<"MSTAR handshake: "<<(isp?"OK":"FAILED")<<"\n";if(isp){Sleep(250);uint8_t id1[3]{},id2[3]{};bool j1=link.jedec(id1),j2=j1&&link.jedec(id2);std::cout<<"JEDEC 1: "<<(j1?hx(id1,3):"FAILED")<<"\nJEDEC 2: "<<(j2?hx(id2,3):"FAILED")<<"\n";if(j1&&j2&&!memcmp(id1,id2,3)&&id1[0]==0xC2&&id1[1]==0x20&&id1[2]==0x17){std::cout<<"JEDEC confirmed C2 20 17; capacity target 8MiB (0x000000-0x7FFFFF).\n";std::ofstream f(part,std::ios::binary|std::ios::trunc);if(!f){std::cout<<"ERROR: cannot create partial BIN\n";}else{Hash h;bool good=h.init();uint64_t zeros=0,ffs=0;uint8_t b[256];auto start=GetTickCount64();for(uint32_t a=0;good&&a<0x800000;a+=256){if(!link.read(a,b)){std::cout<<"READ FAILURE at 0x"<<std::hex<<a<<std::dec<<"; stop, partial retained.\n";good=false;break;}f.write((char*)b,256);if(!f){std::cout<<"DISK WRITE FAILURE at 0x"<<std::hex<<a<<std::dec<<"\n";good=false;break;}if(!h.add(b,256)){std::cout<<"HASH FAILURE\n";good=false;break;}for(uint8_t x:b){if(!x)zeros++;if(x==255)ffs++;}if ((a + 256) % PROGRESS_INTERVAL == 0) { f.flush(); report_progress(1, a + 256, start); }}
-f.flush();if(!f)good=false;f.close();std::string hash1; if(good){hash1=h.finish();std::error_code ec;std::filesystem::rename(part,bin,ec);if(ec){std::cout<<"Cannot finalize first-pass BIN: "<<ec.message()<<"\n";good=false;}else{std::cout<<"PASS 1 COMPLETE. BIN="<<bin.string()<<"\nSHA256="<<hash1<<"\n00 bytes="<<zeros<<" FF bytes="<<ffs<<"\n";if(zeros==0x800000||ffs==0x800000)std::cout<<"WARNING: entire image is uniform; suspicious read result.\n";}}
-if (good) {
-    std::ifstream in(bin, std::ios::binary);
-    Hash h2;
-    good = in.good() && h2.init();
-    uint64_t diffs = 0;
-    uint32_t firstDiff = 0;
-    const auto pass2_start = GetTickCount64();
-    if (good) {
-        report_progress(2, 0, pass2_start);
+static bool target_edid(DDC ddc, HCTX ctx) {
+    char request[] = {static_cast<char>(0xA0), 0};
+    uint8_t edid[128]{};
+    int size = sizeof(edid);
+    const int rc = ddc(ctx, 0, 4, 0x10, 0, sizeof(request), request, &size,
+                       reinterpret_cast<char*>(edid));
+    constexpr uint8_t id[] = {0, 255, 255, 255, 255, 255, 255, 0, 0x30, 0xAE, 0xCE, 0x68};
+    if (rc || size != sizeof(edid) || std::memcmp(id, edid, sizeof(id))) return false;
+    unsigned sum = 0;
+    for (auto b : edid) sum += b;
+    return (sum & 255) == 0;
+}
+
+static bool read_backup(Link& link, const std::filesystem::path& part,
+                        const std::filesystem::path& bin) {
+    if (std::filesystem::exists(part) || std::filesystem::exists(bin)) {
+        std::cout << "Output already exists. No file replaced.\n";
+        return false;
     }
-    for (uint32_t a = 0; good && a < FLASH_SIZE; a += 256) {
-        uint8_t expected[256], actual[256];
-        in.read(reinterpret_cast<char*>(expected), sizeof(expected));
-        if (in.gcount() != sizeof(expected) || !link.read(a, actual)) {
-            std::cout << "PASS 2 read/file failure at 0x" << std::hex << a << std::dec << '\n';
-            good = false;
-            break;
+    std::ofstream out(part, std::ios::binary);
+    Hash first;
+    if (!out || !first.init()) return false;
+    bool all_zero = true, all_ff = true;
+    uint8_t block[256];
+    auto start = GetTickCount64();
+    for (uint32_t a = 0; a < FLASH_SIZE; a += sizeof(block)) {
+        if (!link.read(a, block) || !first.add(block, sizeof(block))) return false;
+        for (auto b : block) {
+            all_zero &= b == 0;
+            all_ff &= b == 255;
         }
-        if (!h2.add(actual, sizeof(actual))) {
-            good = false;
-            break;
-        }
-        for (uint32_t k = 0; k < sizeof(expected); k++) {
-            if (expected[k] != actual[k]) {
-                if (!diffs) {
-                    firstDiff = a + k;
-                }
-                diffs++;
+        if (!out.write(reinterpret_cast<char*>(block), sizeof(block))) return false;
+        if ((a + sizeof(block)) % PROGRESS_INTERVAL == 0)
+            report_progress(1, a + sizeof(block), start);
+    }
+    out.close();
+    const auto hash1 = first.finish();
+    if (!out || hash1.empty() || all_zero || all_ff) {
+        std::cout << "Invalid first pass (file, hash, all zero or all FF).\n";
+        return false;
+    }
+    std::cout << "PASS 1 COMPLETE. Partial file only.\nSHA256=" << hash1 << '\n';
+
+    std::ifstream in(part, std::ios::binary);
+    Hash second;
+    if (!in || !second.init()) return false;
+    uint32_t diffs = 0;
+    start = GetTickCount64();
+    report_progress(2, 0, start);
+    for (uint32_t a = 0; a < FLASH_SIZE; a += sizeof(block)) {
+        uint8_t expected[sizeof(block)];
+        if (!in.read(reinterpret_cast<char*>(expected), sizeof(expected)) ||
+            !link.read(a, block) || !second.add(block, sizeof(block))) return false;
+        for (size_t k = 0; k < sizeof(block); k++) {
+            if (expected[k] != block[k]) {
+                if (!diffs) std::cout << "First mismatch at " << a + k << '\n';
+                ++diffs;
             }
         }
-        const uint32_t bytes_read = a + sizeof(actual);
-        if (bytes_read % PROGRESS_INTERVAL == 0) {
-            report_progress(2, bytes_read, pass2_start);
-        }
+        if ((a + sizeof(block)) % PROGRESS_INTERVAL == 0)
+            report_progress(2, a + sizeof(block), start);
     }
-    if (good) {
-        const auto hash2 = h2.finish();
-        std::cout << "PASS 2 SHA256=" << hash2 << '\n';
-        std::cout << "Byte differences=" << diffs;
-        if (diffs) {
-            std::cout << " first mismatch=0x" << std::hex << firstDiff << std::dec;
-        }
-        std::cout << '\n';
-        good = diffs == 0 && hash2 == hash1;
+    in.close();
+    const auto hash2 = second.finish();
+    std::cout << "PASS 2 SHA256=" << hash2 << "\nByte differences=" << diffs << '\n';
+    if (diffs || hash1 != hash2 || std::filesystem::file_size(part) != FLASH_SIZE) return false;
+    // MoveFileW never overwrites an existing backup.
+    if (!MoveFileW(part.c_str(), bin.c_str())) {
+        std::cout << "Could not finalize backup. Win32 error " << GetLastError() << '\n';
+        return false;
     }
+    std::cout << "Verified BIN=" << bin.string() << '\n';
+    return true;
 }
-ok=good;}}
-else std::cout<<"STOP: JEDEC ID not exactly C2 20 17 and stable; full read blocked.\n";if(isp){std::cout<<"Sending one ISP exit/reset 0x24 (may briefly reinitialize display)...\n";std::cout<<"Exit command accepted="<<(link.exit()?"YES":"NO")<<"\n";}std::cout<<"ADL destroy rc="<<destroy(ctx)<<"\n";}}FreeLibrary(dll);
-done:std::cout<<"\nFINAL RESULT: "<<(ok?"PASS - two complete 8MiB reads match":"FAIL / INCOMPLETE - do not treat as verified firmware")<<"\n";std::cout<<"No Flash write/program/erase command was issued.\nLog: "<<logp.string()<<"\nPress Enter to close...";std::cout.flush();std::string wait;std::getline(std::cin,wait);std::cout.rdbuf(old);log.close();return ok?0:1;}
+
+static bool capture(DDC ddc, HCTX ctx, const std::filesystem::path& part,
+                    const std::filesystem::path& bin) {
+    if (!target_edid(ddc, ctx)) {
+        std::cout << "Valid LEN68CE EDID missing on adapter 0/display 4. ISP not entered.\n";
+        return false;
+    }
+    Link link(ddc, ctx);
+    if (!link.handshake()) return false;
+    Sleep(250);
+    bool ok = false;
+    try {
+        uint8_t a[3]{}, b[3]{};
+        constexpr uint8_t chip[] = {0xC2, 0x20, 0x17};
+        if (link.jedec(a) && link.jedec(b) && !memcmp(a, b, 3) && !memcmp(a, chip, 3)) {
+            std::cout << "JEDEC confirmed " << hx(a, 3) << '\n';
+            ok = read_backup(link, part, bin);
+        } else {
+            std::cout << "JEDEC ID not stable or unsupported.\n";
+        }
+    } catch (const std::exception& error) {
+        std::cout << "Read failed: " << error.what() << '\n';
+    }
+    if (!link.exit()) std::cout << "WARNING: ISP exit was not acknowledged.\n";
+    return ok;
+}
+
+#ifndef READER_TEST
+int main() {
+    SetConsoleOutputCP(CP_UTF8);
+    HANDLE lock = CreateMutexW(nullptr, FALSE, L"Local\\Codex_MST9U6_Legion_27UD10_HDMI_ISP");
+    if (!lock || GetLastError() == ERROR_ALREADY_EXISTS) {
+        std::cout << "Cannot acquire the ISP session lock. Close other monitor tools.\n";
+        if (lock) CloseHandle(lock);
+        return 1;
+    }
+    wchar_t ep[MAX_PATH]{};
+    DWORD len = GetModuleFileNameW(nullptr, ep, MAX_PATH);
+    if (!len || len >= MAX_PATH) return 2;
+    SYSTEMTIME t{};
+    GetLocalTime(&t);
+    wchar_t stem[100]{};
+    swprintf_s(stem, L"MstarFullRead_%04u%02u%02u_%02u%02u%02u",
+               t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    const auto base = std::filesystem::path(ep).parent_path() / stem;
+    auto logp = base, part = base, bin = base;
+    logp += L".txt";
+    part += L".bin.partial";
+    bin += L".bin";
+    if (std::filesystem::exists(logp)) return 3;
+    std::ofstream log(logp, std::ios::binary);
+    if (!log) {
+        std::cout << "Cannot create log beside EXE. Press Enter.";
+        std::cin.get();
+        return 3;
+    }
+    Tee tee(std::cout.rdbuf(), log.rdbuf());
+    auto old = std::cout.rdbuf(&tee);
+    std::cout << "Read-only 8 MiB backup. AMD HDMI adapter 0/display 4.\n"
+                 "ISP exit may briefly interrupt the display. Keep power and HDMI connected.\n"
+                 "Close other monitor tools. Starting in 3 seconds.\n" << std::flush;
+    Sleep(3000);
+    bool ok = false;
+    HMODULE dll = LoadLibraryW(L"atiadlxx.dll");
+    if (dll) {
+        auto create = reinterpret_cast<CREATE>(GetProcAddress(dll, "ADL2_Main_Control_Create"));
+        auto destroy = reinterpret_cast<DESTROY>(GetProcAddress(dll, "ADL2_Main_Control_Destroy"));
+        auto ddc = reinterpret_cast<DDC>(GetProcAddress(dll, "ADL2_Display_DDCBlockAccess_Get"));
+        HCTX ctx = nullptr;
+        if (create && destroy && ddc && create(A, 1, &ctx) == 0 && ctx) {
+            ok = capture(ddc, ctx, part, bin);
+            destroy(ctx);
+        } else {
+            std::cout << "ADL initialization failed.\n";
+        }
+        FreeLibrary(dll);
+    } else {
+        std::cout << "Cannot load AMD ADL.\n";
+    }
+    CloseHandle(lock);
+    std::cout << "\nFINAL RESULT: " << (ok ? "PASS - two complete 8MiB reads match" :
+                   "FAIL / INCOMPLETE - do not treat partial files as verified firmware")
+              << "\nLog: " << logp.string() << "\nPress Enter to close..." << std::flush;
+    std::cin.get();
+    std::cout.rdbuf(old);
+    return ok ? 0 : 1;
+}
+#endif

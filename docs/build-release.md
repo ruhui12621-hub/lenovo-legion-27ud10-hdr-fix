@@ -2,7 +2,27 @@
 
 [Back to the repair README](../README.md) · [Dual-patch release](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.1)
 
-The source for the published single-file EXE is tag `dual-v1.0.1`. Build it on Windows x64 with Git and the 64-bit installer for CPython 3.12.10, including `py` and `pip`. The original build used PyInstaller 6.22.3 and hooks 2026.10. The commands below pin the other build dependencies and bundle both notices found in the published EXE. [Python installer](https://www.python.org/downloads/release/python-31210/)
+## Build the current V10 selector
+
+Use the main branch for the updated launcher. From a clean checkout, use 64-bit Python 3.12 on Windows and install PyInstaller in a virtual environment. See the [offline reproduction guide](reproduce.md) and [V10 build and test sequence](../src/v10/README.md#build-and-verify). The last two steps below only inspect bundled data.
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install pyinstaller==6.22.3
+python src/v10/gen_flash_select.py
+if ($LASTEXITCODE) { throw 'Generation failed' }
+python src/v10/build_exe_select.py
+if ($LASTEXITCODE) { throw 'Packaging failed' }
+.\src\v10\dist\Lenovo-27UD10-HDR-Select-V10.exe --self-test
+.\src\v10\dist\Lenovo-27UD10-HDR-Select-V10.exe --target v10 --verify-reference src/v10/firmware-v9.bin
+```
+
+The executable hash changes with launcher code and packaging. Compare both firmware hashes against the [release pins](v10-handoff.md#交付与验证).
+
+## Historical standalone release
+
+The source for the published standalone Dual EXE is tag `dual-v1.0.1`. Build it on Windows x64 with Git and the 64-bit installer for CPython 3.12.10, including `py` and `pip`. The original build used PyInstaller 6.22.3 and hooks 2026.10. The commands below pin the other build dependencies and bundle both notices found in the published EXE. [Python installer](https://www.python.org/downloads/release/python-31210/)
 
 ## Build the Dual v1.0.1 EXE
 
@@ -60,6 +80,6 @@ The packaged EXE checksum is listed in the [published release](https://github.co
 
 ## Build V8
 
-The current V8 package uses the Windows x64 Python 3.12 and PyInstaller 6.22.3 toolchain. The bundle contains the exact Dual v1.0.1 and V8 target images. See the [V8 build commands](../src/v8/README.md) and [V8 technical handoff](v8-handoff.md) for verification and checksums.
+The historical V8 package uses the Windows x64 Python 3.12 and PyInstaller 6.22.3 toolchain. The bundle contains the exact Dual v1.0.1 and V8 target images. See the [V8 build commands](../src/v8/README.md) and [V8 technical handoff](v8-handoff.md) for verification and checksums.
 
 The previous V7 instructions are preserved in the [V7 tag](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/blob/hdrauto-v7/docs/build-release.md). Other historical builds are listed in the [archive](../archive/README.md).

@@ -6,11 +6,8 @@ table 0x203177, keeps factory 0x25D138 white point (0.3150, 0.3350), and
 restores Dolby Vision / 0x293576 fallback paths to factory bytes.
 """
 import argparse
-import json
-import os
 import struct
 import sys
-from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -158,26 +155,10 @@ def select_target(value=None):
     return choices.get(answer)
 
 
-def run_core(target, operation):
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-    logs = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Lenovo27UD10HDRFix" / "logs"
-    logs.mkdir(parents=True, exist_ok=True)
-    journal = logs / f"select-{target.lower()}-{operation}-{stamp}.jsonl"
-    try:
-        flash.main([operation, "--journal", str(journal)], update=plan.UPDATES[target])
-    except (OSError, RuntimeError, KeyboardInterrupt) as error:
-        print(f"Stopped. {error or type(error).__name__}")
-        print(f"Journal: {journal}")
-        if journal.is_file() and '"isp_reset_withheld"' in journal.read_text(encoding="utf-8"):
-            print("Keep the monitor powered and connected. Save the journal before further action.")
-        return None
-    records = [json.loads(line) for line in journal.read_text(encoding="utf-8").splitlines()]
-    return records[-1]["outcome"] if records and records[-1]["event"] == "complete" else None
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check-full", action="store_true", help="Verify full live prefix without writing.")
     mode.add_argument("--check", action="store_true", help="Read-only Flash audit (no writes).")
     mode.add_argument("--verify-reference", type=Path, metavar="IMAGE",
                       help="Build and verify a selected target offline from an exact 8 MiB image.")
@@ -209,36 +190,9 @@ def main(argv=None):
     print("Supported sources include factory, dual-v1.0.1, gamma-v2, and V3 through V9.")
     print("Use direct HDMI from the supported AMD GPU. Close HDRReset and other monitor tools.")
     print("The read-only check briefly interrupts the display.")
-    outcome = run_core(target, "check")
-    if outcome == "already_repaired":
-        print(f"The audited Flash sectors already match {plan.TARGET_LABELS[target]}.")
-        return 0
-    if outcome != "read_only_checks_passed":
-        return 1
-    print("Read-only audit passed for a supported source firmware.")
-    if args.check:
-        return 0
-
-    print()
-    print("WARNING: the updater will erase only the sectors in the exact matched plan shown")
-    print("above. A failed or interrupted write can brick the monitor. No recovery image is")
-    print("saved. Keep the computer and monitor powered and the HDMI cable connected.")
-    try:
-        answer = input("Type APPLY to proceed, or press Enter to exit: ").strip()
-    except EOFError:
-        return 0
-    if answer != "APPLY":
-        print("Exited without writing firmware.")
-        return 0
-
-    outcome = run_core(target, "apply")
-    if outcome == "repair_written_and_verified":
-        print(f"{plan.TARGET_LABELS[target]} written and verified. The same EDID returned.")
-        return 0
-    if outcome == "already_repaired":
-        print(f"The audited Flash sectors already match {plan.TARGET_LABELS[target]}.")
-        return 0
-    return 1
+    labels = {entry["prefix_sha"]: name for name, entry in plan.SOURCES.items()}
+    return flash.interactive_update(plan.UPDATES[target], plan.TARGET_LABELS[target],
+                                    check=args.check, full_check=args.check_full, source_labels=labels)
 
 
 if __name__ == "__main__":

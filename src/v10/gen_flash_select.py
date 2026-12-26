@@ -85,6 +85,8 @@ def build_images():
 
 
 def main():
+    if not __debug__:
+        raise SystemExit("Run with Python assertions enabled.")
     images = build_images()
     targets = {key: images[key] for key in TARGET_LABELS}
     writes = {
@@ -201,10 +203,13 @@ UPDATES = {
 ''')
     (HERE / "flash_select.py").write_text("".join(out), encoding="utf-8")
 
-    import importlib
-    importlib.invalidate_caches()
-    sys.modules.pop("flash_select", None)
-    import flash_select as plan
+    # Older builders prepend their own directories to sys.path.
+    # Validate the exact plan just generated, even if V9 is also importable.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("flash_select_v10", HERE / "flash_select.py")
+    plan = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(plan)
+    repair.require(set(plan.PLANS) == set(targets), "Unexpected generated targets.")
     for target, plans in plan.PLANS.items():
         for item in plans:
             source = item.name.rsplit("-", 1)[-1].upper()

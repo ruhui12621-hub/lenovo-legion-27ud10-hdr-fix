@@ -55,6 +55,14 @@ class FlashUpdate:
     alternates: tuple['FlashUpdate', ...] = ()
 
 
+@dataclass(frozen=True)
+class ConfirmedPlan:
+    edid_sha: str
+    source_prefix_sha: str
+    target_prefix_sha: str
+    write_order: tuple[int, ...]
+
+
 DIMMING_UPDATE = FlashUpdate(
     name='hdr-dimming', source_sha=repair.BASE_SHA, target_sha=CANDIDATE_SHA,
     source_prefix_sha=ORIGINAL_PREFIX_SHA, target_prefix_sha=CANDIDATE_PREFIX_SHA,
@@ -222,25 +230,44 @@ def replace_sector(link, address, current, candidate, log):
     for guard in neighbors:
         repair.require(link.read_sector(guard) == sector(current, guard),
                        f'Erase changed neighboring sector 0x{guard:06x}.')
+    # Once erased, finish and verify this sector even if the journal disk fails.
+    # Never start another erase with an incomplete journal.
+    log_error = None
+
+    def page_log(event, **details):
+        nonlocal log_error
+        if log_error is None:
+            try:
+                log(event, **details)
+            except OSError as error:
+                log_error = error
+
     for offset in range(0, SECTOR, PAGE):
         page_address = address + offset
         page = after[offset:offset + PAGE]
-        log('page_start', address=hex(page_address), sha256=repair.sha(page))
+        page_log('page_start', address=hex(page_address), sha256=repair.sha(page))
         for chunk_offset in range(0, PAGE, CHUNK):
             chunk = page[chunk_offset:chunk_offset + CHUNK]
             if chunk != ERASED[:CHUNK]:
                 link.program_chunk(page_address + chunk_offset, chunk)
         repair.require(link.read_page(page_address) == page, f'Page verification failed at 0x{page_address:06x}.')
-        log('page_verified', address=hex(page_address))
+        page_log('page_verified', address=hex(page_address))
     repair.require(link.read_sector(address) == after, f'Final sector verification failed at 0x{address:06x}.')
+    if log_error is not None:
+        raise OSError(f'Journal failed during sector 0x{address:06x}. '
+                      'Sector verified, stopping before further erases.') from log_error
     log('sector_verified', address=hex(address), sha256=repair.sha(after))
 
 
-def run_session(link, apply, log, settle=time.sleep):
+def run_session(link, apply, log, settle=time.sleep, *, confirmed=None, full_check=False, on_plan=None):
     original_update = link.update
     link.mutation_attempted = False
     edid = link.edid()
-    log('edid_before', sha256=repair.sha(edid))
+    edid_sha = repair.sha(edid)
+    log('edid_before', sha256=edid_sha)
+    if confirmed is not None:
+        repair.require(confirmed.edid_sha == edid_sha,
+                       'Display EDID changed since confirmation. Start a new check. No erase started.')
     final_verified = False
     try:
         link.enter_isp()
@@ -250,20 +277,30 @@ def run_session(link, apply, log, settle=time.sleep):
         link.update = update
         link.probe_chunk_transport(sectors[0x145000])
         log('audit_passed', state='original' if is_original else 'already_repaired', transfer_payload=CHUNK)
-        if is_original and original_update.alternates:
-            log('selected_update', repair=update.name, source_prefix_sha256=update.source_prefix_sha,
-                write_order=[hex(address) for address in update.write_order])
-            print(f'Verified source fingerprint. Sectors to rewrite: {len(update.write_order)}.', flush=True)
-        if not apply or not is_original:
-            return edid, 'read_only_checks_passed' if is_original else 'already_repaired'
+        source = update.source_prefix_sha if is_original else update.target_prefix_sha
+        selected = ConfirmedPlan(edid_sha, source, update.target_prefix_sha,
+                                 update.write_order if is_original else ())
+        log('selected_update', repair=update.name, source_prefix_sha256=source,
+            target_prefix_sha256=selected.target_prefix_sha,
+            write_order=[hex(address) for address in selected.write_order])
+        if confirmed is not None:
+            repair.require(confirmed == selected,
+                           'Source, target or sector plan changed. Start a new check. No erase started.')
+        if on_plan is not None:
+            on_plan(selected)
+        result = 'read_only_checks_passed' if is_original else 'already_repaired'
+        if not full_check and (not apply or not is_original):
+            return edid, result
 
-        live = read_prefix(link, 'Pre-write audit', log)
+        live = read_prefix(link, 'Pre-write audit' if apply else 'Full read-only audit', log)
         live_sha = repair.sha(live)
         log('prefix_audit', sha256=live_sha, length=len(live))
-        repair.require(live_sha == update.source_prefix_sha,
+        repair.require(live_sha == source,
                        'The live firmware range does not match the exact reference. No erase was started.')
         for address, data in sectors.items():
             repair.require(sector(live, address) == data, f'0x{address:06x} changed during the pre-write audit.')
+        if not apply or not is_original:
+            return edid, result
 
         candidate = update.build(live)
         repair.require(len(candidate) == len(live) and repair.sha(candidate) == update.target_prefix_sha,
@@ -286,6 +323,8 @@ def run_session(link, apply, log, settle=time.sleep):
         link.armed = False
         link.update = original_update
         if link.mutation_attempted and not final_verified:
+            print('WARNING: Flash may be incomplete. ISP reset withheld. Keep the monitor powered '
+                  'and connected. Save the journal if available.', file=sys.stderr, flush=True)
             log('isp_reset_withheld', reason='An erase or program operation may be incomplete.')
         else:
             errors_pending = sys.exc_info()[0] is not None
@@ -330,10 +369,10 @@ def keep_system_awake():
         set_state(continuous | previous)
 
 
-def main(argv=None, *, update=DIMMING_UPDATE):
+def main(argv=None, *, update=DIMMING_UPDATE, confirmed=None, full_check=False):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('operation', choices=('check', 'apply'))
-    parser.add_argument('reference', nargs='?', type=Path, help='Optional exact 8 MiB input image to verify offline.')
+    parser.add_argument('reference', nargs='?', type=Path, help='Optional exact 8 MiB image checked before live device access.')
     parser.add_argument('--journal', type=Path, help='New journal path. Defaults to a unique file in the current folder.')
     args = parser.parse_args(argv)
     repair.require(sys.platform == 'win32', 'The hardware backend requires Windows with AMD ADL.')
@@ -358,16 +397,19 @@ def main(argv=None, *, update=DIMMING_UPDATE):
             journal.flush()
             os.fsync(journal.fileno())
 
-        log('start', operation=args.operation, repair=update.name, reference_image_sha256=update.source_sha,
-            reference_prefix_sha256=update.source_prefix_sha, candidate_prefix_sha256=update.target_prefix_sha,
-            prefix_length=PREFIX_SIZE, expected_write_order=[hex(a) for a in update.write_order])
+        log('start', operation=args.operation, repair=update.name,
+            candidate_prefix_sha256=update.target_prefix_sha, prefix_length=PREFIX_SIZE,
+            full_check=full_check)
         if update.alternates:
             log('supported_reference_prefixes', sha256=[plan.source_prefix_sha
                                                         for plan in (update, *update.alternates)])
         try:
             link = FlashIsp(update)
             try:
-                edid, outcome = run_session(link, args.operation == 'apply', log)
+                observed = []
+                edid, outcome = run_session(link, args.operation == 'apply', log,
+                                            confirmed=confirmed, full_check=full_check,
+                                            on_plan=observed.append)
             finally:
                 link.close()
             after = repair.wait_for_edid(edid)
@@ -378,6 +420,46 @@ def main(argv=None, *, update=DIMMING_UPDATE):
             raise
         log('complete', outcome=outcome)
         print(outcome)
+        return outcome, observed[0]
+
+
+def interactive_update(update, target_label, *, check=False, full_check=False, source_labels=None):
+    # Bind the user's approval to one device fingerprint and one exact transition.
+    logs = Path(os.environ.get('LOCALAPPDATA') or Path.home()) / 'Lenovo27UD10HDRFix' / 'logs'
+    logs.mkdir(parents=True, exist_ok=True)
+
+    def session(operation, confirmed=None):
+        stamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+        journal = logs / f'{update.name}-{operation}-{stamp}.jsonl'
+        return main([operation, '--journal', str(journal)], update=update,
+                    confirmed=confirmed, full_check=full_check)
+
+    outcome, selected = session('check')
+    scope = 'Full Flash prefix' if full_check else f'{len(update.audit_sectors)} audited sectors'
+    if outcome == 'already_repaired':
+        print(f'{scope} verified for {target_label}. No write needed.')
+        return 0
+    repair.require(outcome == 'read_only_checks_passed', 'Read-only audit did not pass.')
+    print(f'{scope} verified. Display EDID SHA-256: {selected.edid_sha}')
+    source = (source_labels or {}).get(selected.source_prefix_sha, selected.source_prefix_sha)
+    print(f'Source: {source} -> Target: {target_label}')
+    print(f'Sectors to rewrite ({len(selected.write_order)}): ' +
+          ', '.join(f'0x{address:06X}' for address in selected.write_order))
+    if check or full_check:
+        return 0
+    print('WARNING: Interrupted flashing can brick the monitor. No backup or recovery is provided.')
+    print('Keep power and HDMI connected. If other identical monitors are connected, exit now.')
+    try:
+        answer = input('Type APPLY to proceed, or press Enter to exit: ').strip()
+    except EOFError:
+        answer = ''
+    if answer != 'APPLY':
+        print('Exited without writing firmware.')
+        return 0
+    outcome, _ = session('apply', confirmed=selected)
+    repair.require(outcome == 'repair_written_and_verified', 'Update did not complete.')
+    print(f'{target_label} written and verified. The same EDID returned.')
+    return 0
 
 
 if __name__ == '__main__':

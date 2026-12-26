@@ -14,13 +14,15 @@ In PowerShell, open the folder containing the downloaded EXE. If your backup is 
 .\Lenovo-27UD10-HDR-Dimming-Auto.exe --verify-reference '.\original-backup.bin'
 ```
 
-Look for `Offline candidate verified.` This optional command checks the file and candidate hash locally. The normal repair checks the monitor's live Flash in its own sessions. Keep the backup even after a successful repair.
+For the current V10 source build use `Lenovo-27UD10-HDR-Select-V10.exe --target v10 --check-backup original-backup.bin` to check prefix compatibility offline. The command reports exact 8 MiB identity separately. Tail differences can occur outside the live write range. Use `--verify-reference` when an exact reference match is required. Neither command connects to a display.
+
+For the standalone Dual command above, look for `Offline candidate verified.` This optional command checks the file and candidate hash locally. The normal repair checks the monitor's live Flash in its own sessions. Keep the backup even after a successful repair.
 
 ## Read an original backup
 
 The [full Flash reader](../tools/ADLMstarFullFirmwareReader.cpp) is the tool used to acquire the reference image. It enters MStar ISP, reads the Flash twice, and compares the two passes. ISP exit may briefly reinitialize the display. The reader only sends Flash identification and read commands.
 
-The [reference files page](../research/reference/README.md) includes a prebuilt Windows x64 reader and its SHA-256. You can also build it from source below.
+The [reference files page](../research/reference/README.md) includes a prebuilt Windows x64 reader and its SHA-256. The prebuilt reader predates the safety checks on main. Build the current reader below to enforce EDID validation before ISP, the shared ISP lock, rejection of all-zero/all-FF dumps and finalization only after both passes agree. The older binary can create a .bin after only one pass. Never use a partial file or a uniform dump.
 
 ### Check the HDMI route
 
@@ -44,8 +46,8 @@ cl /nologo /EHsc /std:c++17 /O2 /utf-8 tools\ADLMstarFullFirmwareReader.cpp /Fe:
 
 ### Save and verify the dump
 
-1. Close HDRReset and other monitor tools. Keep the computer, monitor, and HDMI connection active throughout both passes. Run the [Windows reader](../tools/windows/MstarFullFirmwareReader.exe).
-2. Wait for both passes. The reader prints progress every 64 KiB for each pass, with a separate percentage and elapsed time. `Pass 2: 0/128` marks the start of the comparison pass. The first pass took about 14 minutes in the reference capture. The reader saves a timestamped `MstarFullRead_*.bin` and a text log beside the executable. Use the dump only after the final `PASS`, with exactly **8,388,608 bytes**, `Byte differences=0`, and matching SHA-256 values. Retain a copy separately.
+1. Close HDRReset and other monitor tools. Keep the computer, monitor, and HDMI connection active throughout both passes. Run the newly built `MstarFullFirmwareReader.exe` from a writable directory.
+2. Wait for both passes. The reader prints progress every 64 KiB for each pass, with a separate percentage and elapsed time. `Pass 2: 0/128` marks the start of the comparison pass. The first pass took about 14 minutes in the reference capture. After both passes agree, the current reader finalizes a timestamped `MstarFullRead_*.bin` and a text log beside the executable. Use the dump only after the final `PASS`, with exactly **8,388,608 bytes**, `Byte differences=0`, and matching SHA-256 values. Retain a copy separately.
 3. [Verify the backup offline](#verify-an-existing-backup) if you want to check its compatibility. You can also compare the file's SHA-256 with the [verified original hash](technical.md#image-hashes). A successful read can belong to a different firmware version.
 
 ```powershell

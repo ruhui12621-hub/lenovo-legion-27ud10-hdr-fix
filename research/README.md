@@ -12,7 +12,7 @@ This directory contains the reference firmware, emulation scripts, and recorded 
 
 | Script | What it checks or produces |
 | --- | --- |
-| [`verify_dual_audit.py`](verify_dual_audit.py) | One-command static binary/LUT/CRC32 + dynamic AEON emulator cross-verification gate for V10 & Dual v1.0.1. |
+| [`verify_dual_audit.py`](verify_dual_audit.py) | V10 release hashes, sector set, CRCs, code sites, LUT and AEON simulation. Add `--native-boot --self-test-negative` for native inflation and a broken control. Use `verify_dimming_auto.py` for standalone Dual. |
 | [`verify_runtime.py`](verify_runtime.py) and [`trace_gain_path.py`](trace_gain_path.py) | Reproduce the timed HDR gain change and trace the panel writes. |
 | [`verify_boot.py`](verify_boot.py) | Checks firmware inflation and application handoff in the AEON emulator. |
 | [`verify_dimming_auto.py`](verify_dimming_auto.py) | Checks the Dual v1.0.1 firmware changes and simulated flashing. |

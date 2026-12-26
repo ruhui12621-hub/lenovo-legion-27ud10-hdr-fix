@@ -4,7 +4,7 @@
 - 直接通过 Ghidra 12.2 二进制 IPC 协议驱动原生 `decompile.exe`；
 - 显式分离 **数据小端（`bigendian="false"`）+ 指令大端（`aeon.sla`）** 与 `aeon.cspec` 调用约定，输出伪 C 与原版 Java Ghidra 12.2 语义一致；
 - 自动递归下降 + 指针表/序言扫描发现全固件 ~4,683 个函数，并自动扫描还原 3,600+ 条 ASCII 明文字符串；
-- 6 进程并行 + 单函数超时看门狗自动重启，全固件导出约 70 秒（100% 成功率），单函数定向查询约 1~2 秒。
+- 6 进程并行 + 单函数超时看门狗自动重启，全固件导出约 70 秒（原始样本记录，其他输入可能失败），单函数定向查询约 1~2 秒。
 
 ## 运行环境准备（不含二进制入库，按需本地放置）
 
@@ -22,7 +22,7 @@
 py -3.12 tools/aeon-decompiler/aeon_export.py `
   --input aeon-loaded-at-0x200000.bin `
   --symbols tools/aeon-decompiler/presets/symbols_27ud10.json `
-  --out out_27ud10 --workers 6
+  --out out_27ud10 --workers 6 --strict
 
 # 秒查指定函数（约 1~2 秒）
 py -3.12 tools/aeon-decompiler/aeon_export.py `
@@ -30,3 +30,5 @@ py -3.12 tools/aeon-decompiler/aeon_export.py `
   --symbols tools/aeon-decompiler/presets/symbols_27ud10.json `
   --out out_single --only HDR_InitPanelColorConfig,0x3851FE --no-deep-scan
 ```
+
+自动验证请加 `--strict`。工具仍会输出成功的函数和失败索引，任一目标函数失败时返回非零退出码。导出成功只表示反编译器返回了结果，不能证明所有函数、间接调用和副作用均已识别。请同时记录输入 SHA-256、工具版本、处理器定义与符号表。

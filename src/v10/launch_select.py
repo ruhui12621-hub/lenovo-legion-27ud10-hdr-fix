@@ -7,11 +7,8 @@ D65 (0.3127, 0.3290), and keeps Dolby Vision / 0x293576 fallback paths at
 factory bytes.
 """
 import argparse
-import json
-import os
 import struct
 import sys
-from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -110,27 +107,30 @@ def self_test(target):
     return passed
 
 
-def verify_reference(target, path):
-    """Build and verify a selected target offline from an exact 8 MiB image."""
+def verify_reference(target, path, *, allow_tail=False):
+    """Distinguish exact reference identity from live-prefix compatibility."""
     image = path.read_bytes()
     repair.require(len(image) == repair.SIZE, "The reference must be an exact 8 MiB image.")
     repair.validate_known_checksums(image)
-    if repair.sha(image) == plan.TARGETS[target]["sha"]:
-        print(f"Image already matches {plan.TARGET_LABELS[target]}.")
-        print(f"SHA-256 {repair.sha(image)}")
+    prefix = image[:flash.PREFIX_SIZE]
+    digest = repair.sha(prefix)
+    source = next((name for name, info in plan.SOURCES.items() if info["prefix_sha"] == digest), None)
+    repair.require(source is not None, "Unsupported firmware prefix.")
+    exact = repair.sha(image) == plan.SOURCES[source]["sha"]
+    print(f"Source: {source}. Prefix SHA-256 matched. Exact 8 MiB match: {exact}.")
+    if not exact:
+        print("Bytes after the verified prefix differ. A live update preserves that region.")
+        repair.require(allow_tail, "Use --check-backup for a prefix compatibility check.")
+    if source == target:
+        print(f"Firmware prefix already matches {plan.TARGET_LABELS[target]}.")
         return 0
-    for item in plan.PLANS[target]:
-        if repair.sha(image[:flash.PREFIX_SIZE]) == item.source_prefix_sha:
-            candidate = item.build(image)
-            repair.require(repair.sha(candidate) == plan.TARGETS[target]["sha"],
-                           "The offline build differs from the bundled candidate.")
-            print(f"Offline candidate verified. Target: {plan.TARGET_LABELS[target]}")
-            print(f"Source: {item.name}.")
-            print(f"SHA-256 {repair.sha(candidate)}")
-            return 0
-    print("Unsupported source image. Expected factory, dimming-only, dual-v1.0.1, "
-          "gamma-v2, V3, V4, V5, V6, V7, V8, V9, or V10.", file=sys.stderr)
-    return 1
+    item = next(item for item in plan.PLANS[target] if item.source_prefix_sha == digest)
+    candidate = item.build(image if exact else prefix)
+    expected = plan.TARGETS[target]["sha" if exact else "prefix_sha"]
+    repair.require(repair.sha(candidate) == expected, "Offline candidate fingerprint mismatch.")
+    print("Offline candidate verified." if exact else "Offline candidate prefix verified.")
+    print(f"Target: {plan.TARGET_LABELS[target]}. SHA-256 {expected}")
+    return 0
 
 
 def select_target(value=None):
@@ -153,7 +153,7 @@ def select_target(value=None):
 
     print("\nSelect firmware. [x] = included setting.")
     print("\n".join((lines[0], divider, *lines[1:])))
-    print("\nFactory, dual-v1.0.1, gamma-v2, and V3 through V9 are supported as sources.\n")
+    print("\nBoth options are modified firmware. Neither restores factory firmware.\n")
     try:
         answer = input("Enter the firmware number, or press Enter to exit: ").strip()
     except EOFError:
@@ -161,27 +161,13 @@ def select_target(value=None):
     return choices.get(answer)
 
 
-def run_core(target, operation):
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-    logs = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Lenovo27UD10HDRFix" / "logs"
-    logs.mkdir(parents=True, exist_ok=True)
-    journal = logs / f"select-{target.lower()}-{operation}-{stamp}.jsonl"
-    try:
-        flash.main([operation, "--journal", str(journal)], update=plan.UPDATES[target])
-    except (OSError, RuntimeError, KeyboardInterrupt) as error:
-        print(f"Stopped. {error or type(error).__name__}")
-        print(f"Journal: {journal}")
-        if journal.is_file() and '"isp_reset_withheld"' in journal.read_text(encoding="utf-8"):
-            print("Keep the monitor powered and connected. Save the journal before further action.")
-        return None
-    records = [json.loads(line) for line in journal.read_text(encoding="utf-8").splitlines()]
-    return records[-1]["outcome"] if records and records[-1]["event"] == "complete" else None
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check-full", action="store_true", help="Verify full live prefix without writing.")
     mode.add_argument("--check", action="store_true", help="Read-only Flash audit (no writes).")
+    mode.add_argument("--check-backup", type=Path, metavar="IMAGE",
+                      help="Offline compatibility by prefix. Report any difference in the backup tail.")
     mode.add_argument("--verify-reference", type=Path, metavar="IMAGE",
                       help="Build and verify a selected target offline from an exact 8 MiB image.")
     mode.add_argument("--self-test", action="store_true",
@@ -203,45 +189,20 @@ def main(argv=None):
     if target is None:
         print("Exited without writing firmware.")
         return 0
+    if args.check_backup is not None:
+        return verify_reference(target, args.check_backup, allow_tail=True)
     if args.verify_reference is not None:
         return verify_reference(target, args.verify_reference)
 
     repair.require(sys.platform == "win32", "Monitor access requires Windows with AMD ADL.")
     print(f"Lenovo 27UD-10 selectable HDR flasher ({plan.VERSION})")
     print(f"Selected: {plan.TARGET_LABELS[target]}")
-    print("Supported sources include factory, dual-v1.0.1, gamma-v2, and V3 through V10.")
+    print("Supported sources include factory, dimming-only, dual-v1.0.1, gamma-v2, and V3 through V10.")
     print("Use direct HDMI from the supported AMD GPU. Close HDRReset and other monitor tools.")
     print("The read-only check briefly interrupts the display.")
-    outcome = run_core(target, "check")
-    if outcome == "already_repaired":
-        print(f"The audited Flash sectors already match {plan.TARGET_LABELS[target]}.")
-        return 0
-    if outcome != "read_only_checks_passed":
-        return 1
-    print("Read-only audit passed for a supported source firmware.")
-    if args.check:
-        return 0
-
-    print()
-    print("WARNING: the updater will erase only the sectors in the exact matched plan shown")
-    print("above. A failed or interrupted write can brick the monitor. No recovery image is")
-    print("saved. Keep the computer and monitor powered and the HDMI cable connected.")
-    try:
-        answer = input("Type APPLY to proceed, or press Enter to exit: ").strip()
-    except EOFError:
-        return 0
-    if answer != "APPLY":
-        print("Exited without writing firmware.")
-        return 0
-
-    outcome = run_core(target, "apply")
-    if outcome == "repair_written_and_verified":
-        print(f"{plan.TARGET_LABELS[target]} written and verified. The same EDID returned.")
-        return 0
-    if outcome == "already_repaired":
-        print(f"The audited Flash sectors already match {plan.TARGET_LABELS[target]}.")
-        return 0
-    return 1
+    labels = {entry["prefix_sha"]: name for name, entry in plan.SOURCES.items()}
+    return flash.interactive_update(plan.UPDATES[target], plan.TARGET_LABELS[target],
+                                    check=args.check, full_check=args.check_full, source_labels=labels)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,52 @@
+name: Offline firmware verification
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  v10:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Check fresh checkout before generating images
+        run: python research/verify_dual_audit.py --static-only
+      - name: Generate all images and plans
+        run: python src/v10/gen_flash_select.py
+      - name: Reject unexpected changes to tracked files
+        run: git diff --exit-code
+      - name: Check both bundled targets
+        run: python src/v10/launch_select.py --self-test
+      - name: Verify Dual
+        run: python research/verify_dimming_auto.py
+      - name: Verify V10
+        run: python src/v10/verify_v10.py
+      - name: Test transitions and repeated switching
+        run: python src/v10/verify_flash_select.py
+      - name: Test SPI transactions and faults
+        run: python src/v10/verify_isp.py
+      - name: Test confirmation and audit failures
+        run: python src/v10/test_guards.py
+      - name: Check native boot, simulated panel writes and negative control
+        run: python research/verify_dual_audit.py --native-boot --self-test-negative
+      - name: Compile reader and run simulated ADL tests
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
+          call "%VS%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 || exit /b 1
+          cl /nologo /EHsc /std:c++17 /O2 /utf-8 tools\ADLMstarFullFirmwareReader.cpp bcrypt.lib || exit /b 1
+          cl /nologo /EHsc /std:c++17 /O2 /utf-8 tools\test_reader.cpp bcrypt.lib || exit /b 1
+          mkdir "%RUNNER_TEMP%\reader-test" || exit /b 1
+          test_reader.exe "%RUNNER_TEMP%\reader-test" || exit /b 1

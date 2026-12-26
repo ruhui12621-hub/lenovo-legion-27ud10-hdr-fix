@@ -6,9 +6,9 @@ Standalone tool that decompiles AEON R2 firmware binaries (e.g. Lenovo Legion Pr
 27UD-10 / MStar MST9U6) into Ghidra-identical pseudo-C with ZERO Java / ZERO JDK.
 
 Uses:
-  - Bundled pure-C++ `pypcode` (SLEIGH) for AEON R2 disassembly, P-code lifting,
+  - Locally installed `pypcode` (SLEIGH) for AEON R2 disassembly, P-code lifting,
     and automatic function discovery (recursive descent + pointer/prologue scan).
-  - Bundled native C++ `decompile.exe` (Ghidra 12.2 decompiler engine) via its
+  - Locally installed native C++ `decompile.exe` (Ghidra 12.2 decompiler engine) via its
     binary IPC protocol with exact AEON R2 mixed-endianness (`endian=little`,
     `instructionEndian=big`) and `aeon.cspec` calling convention.
 """
@@ -1075,6 +1075,8 @@ def main():
     parser.add_argument("--workers", "-w", type=int, default=min(6, max(1, (os.cpu_count() or 4) // 2)), help="Parallel decompile.exe workers (default: auto)")
     parser.add_argument("--timeout", "-t", type=float, default=10.0, help="Per-function decompile timeout in seconds (default: 10)")
     parser.add_argument("--no-deep-scan", action="store_true", help="Disable pointer-table & post-return gap function scan")
+    parser.add_argument("--strict", action="store_true",
+                        help="Fail after writing the report if any requested function failed")
     parser.add_argument("--only", default=None, help="Decompile only specific comma-separated addresses or symbol names")
     args = parser.parse_args()
 
@@ -1136,6 +1138,9 @@ def main():
         target_addrs = sorted(set(target_addrs))
     else:
         target_addrs = sorted(all_funcs.keys())
+
+    if not target_addrs:
+        parser.error("No functions selected or discovered")
 
     # Step 2: Parallel decompilation in balanced chunks of 120 functions for live progress
     n_workers = max(1, min(args.workers, len(target_addrs)))
@@ -1214,6 +1219,8 @@ def main():
     print(f"  - {all_c_path} ({all_mb:.2f} MB)")
     if seed_funcs:
         print(f"  - {named_c_path}")
+    if args.strict and ok_count != len(target_addrs):
+        raise SystemExit(f"Incomplete export. See {idx_path}")
 
 
 if __name__ == "__main__":

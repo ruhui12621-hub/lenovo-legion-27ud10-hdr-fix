@@ -92,6 +92,8 @@ def source_images():
 
 
 def main():
+    if not __debug__:
+        raise SystemExit("Run with Python assertions enabled.")
     images = source_images()
     targets = {target: plan.load_candidate(target) for target in plan.TARGETS}
     assert tuple(targets) == ("DUAL", "V10")

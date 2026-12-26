@@ -10,7 +10,7 @@ EXACT `--factory` and `--patched` firmware images passed on the CLI:
     2. Equal-length raw DEFLATE integrity & footer check
     3. Exact diff range inventory (uncompressed vs compressed) & affected 4 KiB sectors
     4. Static code-site verification on `--patched`:
-         - 0x2956CF..0x2956D1: HDR_InitPanelColorConfig branch calls 0x29D4BC (returns 1)
+         - 0x2956CE..0x2956D1: HDR_InitPanelColorConfig branch calls 0x29D4BC (returns 1)
          - 0x380D3F..0x380D41: HDR Auto panel profile branches to profile 0 (0x380D2E)
          - 0x38190F..0x381912: 40-min timed dimming call replaced with `bt.nop; bt.nop`
     5. Mathematical check of static 1D LUT tables (0x20B5F0/0x20B730/0x20B870 == 0x203177)
@@ -26,7 +26,7 @@ EXACT `--factory` and `--patched` firmware images passed on the CLI:
        on `patched_bytes`.
 
   Use `--self-test-negative` to construct a deliberately broken control image
-  (linear LUTs + D65 preserved, but 0x2956CF restored to factory) and prove that
+  (linear LUTs + D65 preserved, but 0x2956CE restored to factory) and prove that
   BOTH Stage A and Stage B reject it.
 """
 
@@ -54,6 +54,32 @@ FOOTER = bytes.fromhex("b0 59 1f 00 db 6b")
 RUNTIME_BASE = 0x200000
 COMPRESSED_BASE = 0x28EA78
 SECTOR_SIZE = 0x1000
+# Independent release pins. Never import these from a regenerated plan.
+FACTORY_SHA = "aa4284d0e4117760b77be1b2447a08244858262a7c9475f52fe966c3dab3fafc"
+V10_SHA = "3070ade705f88d7451c37a04b7c0d4426cbd122a654c0cb4d0f27bb366af7f92"
+V10_SECTORS = {0x010000, 0x04B000, 0x09D000, 0x0D1000, 0x145000, 0x1D0000}
+
+
+def check_identity(fac, pat, *, research=False):
+    if len(fac) != 0x800000 or len(pat) != 0x800000:
+        raise ValueError("Expected two full 8 MiB images")
+    if hashlib.sha256(fac).hexdigest() != FACTORY_SHA:
+        raise ValueError("Factory SHA-256 differs from the published reference")
+    sectors = {a for a in range(0, len(fac), SECTOR_SIZE)
+               if fac[a:a + SECTOR_SIZE] != pat[a:a + SECTOR_SIZE]}
+    print("Changed sectors:", ", ".join(hex(a) for a in sorted(sectors)))
+    if research:
+        print("[RESEARCH] Release identity NOT enforced. Extra sectors:",
+              [hex(a) for a in sorted(sectors - V10_SECTORS)],
+              "Missing:", [hex(a) for a in sorted(V10_SECTORS - sectors)])
+        return
+    if sectors != V10_SECTORS:
+        raise ValueError("Unexpected V10 sector set. Symmetric difference: " +
+                         ", ".join(hex(a) for a in sorted(sectors ^ V10_SECTORS)))
+    if hashlib.sha256(pat).hexdigest() != V10_SHA:
+        raise ValueError("V10 SHA-256 differs from the published image")
+    print("[PASS] Exact factory and V10 SHA-256 and changed sectors")
+
 
 
 def make_crc_table():
@@ -107,8 +133,8 @@ def run_static_audit(fac: bytes, pat: bytes, fac_label: str = "factory", pat_lab
     print("=" * 72)
     assert len(fac) == 0x800000 and len(pat) == 0x800000, "Expected 8 MiB images"
 
-    print(f"Factory : {fac_label} (SHA-256: {hashlib.sha256(fac).hexdigest()[:16]}...)")
-    print(f"Patched : {pat_label} (SHA-256: {hashlib.sha256(pat).hexdigest()[:16]}...)")
+    for label, img in ((fac_label, fac), (pat_label, pat)):
+        print(f"{label} SHA-256 {hashlib.sha256(img).hexdigest()}")
 
     # 1. Dual CRC32 verification
     for label, img in (("Factory", fac), ("Patched", pat)):
@@ -119,10 +145,6 @@ def run_static_audit(fac: bytes, pat: bytes, fac_label: str = "factory", pat_lab
         assert main_stored == main_calc, f"{label} main CRC32 mismatch"
         assert pkg_stored == pkg_calc, f"{label} package CRC32 mismatch"
     print("  [PASS] Dual MStar CRC32 (0x10014 LE & 0x1D0C40 BE) valid on both images")
-
-    # 2. Flash sectors touched
-    sectors = sorted({i & ~(SECTOR_SIZE - 1) for i in range(len(fac)) if fac[i] != pat[i]})
-    print(f"  [PASS] Touched Flash sectors ({len(sectors)}): {', '.join(f'0x{s:06X}' for s in sectors)}")
 
     # 3. Inflate & runtime diff inventory
     rt_fac = inflate_runtime(fac)
@@ -209,7 +231,7 @@ def run_dynamic_emulator_audit(fac: bytes, pat: bytes, native_boot: bool = False
 def run_negative_control_self_test(fac: bytes, pat: bytes):
     """
     Construct a deliberately broken control image (keeps V10's 3 linear tables + D65,
-    but restores 0x2956CE back to factory branch 30 1e 8d 14) and prove that BOTH
+    but restores 0x2956CE back to factory branch e4 1e 8d 14) and prove that BOTH
     Stage A and Stage B reject it!
     """
     print("\n" + "=" * 72)
@@ -243,24 +265,47 @@ def run_negative_control_self_test(fac: bytes, pat: bytes):
 
 def main():
     parser = argparse.ArgumentParser(description="Run static + dynamic dual cross-verification audit.")
-    parser.add_argument("--factory", type=Path, default=REPO_ROOT / "src" / "v10" / "firmware-factory.bin")
-    parser.add_argument("--patched", type=Path, default=REPO_ROOT / "src" / "v10" / "firmware-v10.bin")
+    parser.add_argument("--factory", type=Path, default=REPO_ROOT / "research/reference/original-8m.bin")
+    parser.add_argument("--patched", type=Path, help="V10 file. By default use generated V10, or rebuild in memory if absent")
     parser.add_argument("--static-only", action="store_true", help="Skip dynamic AEON emulator checks")
     parser.add_argument("--native-boot", action="store_true", help="Run native AEON bootloader inflater (slower)")
     parser.add_argument("--self-test-negative", action="store_true", help="Also run broken-control negative test")
+    parser.add_argument("--research", action="store_true",
+                        help="Check V10 behavior on an experimental candidate without release identity")
     args = parser.parse_args()
+    if not __debug__:
+        parser.error("Run with Python assertions enabled.")
+    if args.static_only and (args.native_boot or args.self_test_negative):
+        parser.error("--static-only cannot run boot or emulator negative controls")
+    if args.research and not args.patched:
+        parser.error("--research requires an explicit --patched image")
 
     fac = args.factory.read_bytes()
-    pat = args.patched.read_bytes()
+    path = args.patched or REPO_ROOT / "src/v10/firmware-v10.bin"
+    if args.patched is None and not path.exists():
+        import build_v10
+        print("No generated V10 image. Rebuilding from the bundled reference in memory.")
+        pat = build_v10.build_v10()
+        label = "rebuilt V10"
+    else:
+        pat = path.read_bytes()
+        label = path.name
+    try:
+        check_identity(fac, pat, research=args.research)
+    except ValueError as error:
+        parser.error(str(error))
 
-    run_static_audit(fac, pat, args.factory.name, args.patched.name)
+    run_static_audit(fac, pat, args.factory.name, label)
     if not args.static_only:
         run_dynamic_emulator_audit(fac, pat, native_boot=args.native_boot)
     if args.self_test_negative:
         run_negative_control_self_test(fac, pat)
 
     print("\n" + "=" * 72)
-    print("ALL DUAL CROSS-VERIFICATION GATES PASSED (STATIC + EMULATOR)")
+    scope = "RESEARCH ONLY" if args.research else "V10 RELEASE"
+    stages = "STATIC ONLY (emulator skipped)" if args.static_only else (
+        "STATIC + EMULATOR (native boot)" if args.native_boot else "STATIC + EMULATOR (host inflation)")
+    print(f"{scope} PASSED: {stages}")
     print("=" * 72)
 
 

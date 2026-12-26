@@ -31,6 +31,8 @@ import verify_boot
 
 
 def main():
+    if not __debug__:
+        raise SystemExit("Run with Python assertions enabled.")
     v9 = (HERE / "firmware-v9.bin").read_bytes()
     v10 = (HERE / "firmware-v10.bin").read_bytes()
     assert v10 == build_v10.build_v10(v9), "firmware-v10.bin does not match build_v10(v9)"
