@@ -1,0 +1,51 @@
+{
+  "name": "Lenovo Legion Pro 27UD-10 HDR Auto Fix V10 (Declarative Example)",
+  "base_sha256": "aa4284d0e4117760b77be1b2447a08244858262a7c9475f52fe966c3dab3fafc",
+  "runtime_base": "0x200000",
+  "main_start": "0x40080",
+  "main_crc_offset": "0x10014",
+  "package_crc_offset": "0x1D0C40",
+  "patches": [
+    {
+      "name": "disable_40min_dimming",
+      "address": "0x38190F",
+      "expect_hex": "e40071de",
+      "asm": ["bt.nop", "bt.nop"]
+    },
+    {
+      "name": "hdr_auto_panel_profile_0",
+      "address": "0x380D3F",
+      "expect_hex": "20c100",
+      "raw_hex": "20c3bc"
+    },
+    {
+      "name": "hdr_auto_static_lut_branch",
+      "address": "0x2956CE",
+      "expect_hex": "e41e8d14",
+      "asm": ["bg.jal 0x29D4BC"]
+    },
+    {
+      "name": "static_1d_lut_ch0_R_linear",
+      "address": "0x20B5F0",
+      "copy_from": "0x203177",
+      "length": 320
+    },
+    {
+      "name": "static_1d_lut_ch1_G_linear",
+      "address": "0x20B730",
+      "copy_from": "0x203177",
+      "length": 320
+    },
+    {
+      "name": "static_1d_lut_ch2_B_linear",
+      "address": "0x20B870",
+      "copy_from": "0x203177",
+      "length": 320
+    },
+    {
+      "name": "hdr_auto_whitepoint_d65",
+      "address": "0x25D156",
+      "float32_le": [0.3127, 0.3290]
+    }
+  ]
+}
