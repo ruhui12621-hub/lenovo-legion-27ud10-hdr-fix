@@ -3,7 +3,7 @@
 AEON R2 Zero-JDK Full-Firmware Decompiler & Exporter
 ====================================================
 Standalone tool that decompiles AEON R2 firmware binaries (e.g. Lenovo Legion Pro
-27UD-10 / MStar MST9U6) into Ghidra-identical pseudo-C with ZERO Java / ZERO JDK.
+27UD-10 / MStar MST9U6) into pseudo-C with ZERO Java / ZERO JDK.
 
 Uses:
   - Locally installed `pypcode` (SLEIGH) for AEON R2 disassembly, P-code lifting,
@@ -12,6 +12,8 @@ Uses:
     binary IPC protocol with exact AEON R2 mixed-endianness (`endian=little`,
     `instructionEndian=big`) and `aeon.cspec` calling convention.
 """
+
+from __future__ import annotations
 
 import argparse
 import concurrent.futures
@@ -26,16 +28,20 @@ import time
 from typing import Dict, List, Optional, Set, Tuple
 
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
-RUNTIME_DIR = os.path.join(ROOT_DIR, "runtime")
+RUNTIME_DIR = os.path.abspath(os.environ.get("AEON_RUNTIME") or os.path.join(ROOT_DIR, "runtime"))
 PYLIBS_DIR = os.path.join(RUNTIME_DIR, "pylibs")
 AEON_DIR = os.path.join(RUNTIME_DIR, "aeon")
 DECOMPILE_EXE = os.path.join(RUNTIME_DIR, "decompile.exe")
-IDS_JSON = os.path.join(RUNTIME_DIR, "ghidra_ids.json")
+IDS_JSON = os.path.join(ROOT_DIR, "runtime", "ghidra_ids.json")
 
 if PYLIBS_DIR not in sys.path:
     sys.path.insert(0, PYLIBS_DIR)
 
-import pypcode
+try:
+    import pypcode
+except ImportError as error:
+    pypcode = None
+    import_error = str(error)
 
 with open(IDS_JSON, "r", encoding="utf-8") as _f:
     _IDS = json.load(_f)
@@ -1079,6 +1085,12 @@ def main():
                         help="Fail after writing the report if any requested function failed")
     parser.add_argument("--only", default=None, help="Decompile only specific comma-separated addresses or symbol names")
     args = parser.parse_args()
+    if pypcode is None:
+        parser.error(f"Cannot load pypcode ({import_error}). See tools/aeon-decompiler/README.md "
+                     "or set AEON_RUNTIME to an installed runtime directory.")
+    for path in (DECOMPILE_EXE, os.path.join(AEON_DIR, "aeon.cspec"), os.path.join(AEON_DIR, "aeon.pspec")):
+        if not os.path.isfile(path):
+            parser.error(f"Missing {path}. See tools/aeon-decompiler/README.md or set AEON_RUNTIME.")
 
     t_start = time.time()
     base_addr = 0x00200000

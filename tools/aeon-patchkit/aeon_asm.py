@@ -4,7 +4,7 @@ Generic AEON R2 Mini-Assembler & Round-Trip Disassembly Verifier
 ================================================================
 Encodes the core AEON R2 (16/24/32-bit big-endian instruction) patch primitives
 and round-trip verifies every emitted instruction against the bundled AEON R2
-disassembler (`research/vendor/aeon`) and `pypcode` (if installed).
+disassembler (`research/vendor/aeon`).
 
 Supported instructions:
   - `bt.nop`                      (2B)
@@ -165,6 +165,12 @@ def assemble(pc: int, instructions: List[str], pad_to: Optional[int] = None, ver
             if not sub:
                 continue
             enc = assemble_one(cur_pc, sub)
+            if verify and sub.split()[0].lower() in ("bn.bf", "bn.bnf", "bn.j", "bn.jal", "bg.j", "bg.jal"):
+                mnemonic, operand = sub.split("#")[0].split()
+                [(_, _, decoded)] = disassemble_check(cur_pc, enc)
+                op, dest = decoded.split()
+                if op != mnemonic.lower() or int(dest, 0) != int(operand, 0):
+                    raise ValueError(f"Branch at 0x{cur_pc:x} decoded as {decoded}, expected {sub}")
             buf.extend(enc)
             cur_pc += len(enc)
 
@@ -196,7 +202,8 @@ def _self_test():
     ]
     for pc, insns, expected_hex in cases:
         got = assemble(pc, insns, verify=True)
-        assert got.hex() == expected_hex, f"0x{pc:06X} {insns}: got {got.hex()} != {expected_hex}"
+        if got.hex() != expected_hex:
+            raise ValueError(f"0x{pc:06X} {insns}: got {got.hex()} != {expected_hex}")
         dis = disassemble_check(pc, got)
         print(f"  [PASS] 0x{pc:06X} {insns!r:34s} -> {got.hex():10s} | {[t for _, _, t in dis]}")
     print("ALL AEON R2 MINI-ASSEMBLER SELF-TESTS PASSED.")

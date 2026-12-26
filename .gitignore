@@ -20,3 +20,7 @@ __pycache__/
 /src/v8/licenses/
 /src/v9/licenses/
 /src/v10/licenses/
+/work/
+/tools/aeon-decompiler/runtime/aeon/
+/tools/aeon-decompiler/runtime/pylibs/
+/tools/aeon-decompiler/runtime/decompile.exe

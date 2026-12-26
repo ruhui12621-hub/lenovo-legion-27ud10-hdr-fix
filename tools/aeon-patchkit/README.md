@@ -1,36 +1,38 @@
-# Generic AEON R2 / MStar Patchkit (`tools/aeon-patchkit`)
+# AEON R2 / MStar Patchkit
 
-3 个完全通用、不绑定特定固件地址或显卡驱动的衔接工具，用来把“静态反编译 → 补丁编码 → 等长压缩打包 → 跨平台 ISP 传输”全链路自动化：
+Run from the repository root with Python 3.12. For the original 27UD-10 sample, the following commands need only the repository and Python. The [decompiler](../aeon-decompiler/README.md) uses its own native runtime.
 
-## 1. `aeon_asm.py` — AEON R2 迷你指令编码器 + 回环反汇编校验器
-支持常见补丁指令（`bt.nop`、`ret` / `bt.jr`、`bt.movi`、`bt.addi`、`bn.bf` / `bn.bnf`、`bn.j` / `bn.jal`、`bg.j` / `bg.jal`），编码后自动调用仓库内置 `aeondis.py` 反向解码并校验长度与目标地址，彻底杜绝手算变长指令位域出错。
-
-```powershell
-# 运行内置自检
-py -3.12 tools/aeon-patchkit/aeon_asm.py --self-test
-
-# 编码并回环校验指定地址的跳转指令
-py -3.12 tools/aeon-patchkit/aeon_asm.py --pc 0x2956CE --asm "bg.jal 0x29D4BC"
-```
-
-## 2. `mstar_patch_engine.py` — 通用 MStar 声明式固件补丁引擎
-自动扫描 `BE AD DE` 压缩头识别明文区与 DEFLATE 压缩区边界，读取 JSON 声明式补丁清单（支持 `asm`、`raw_hex`、`float32_le`、`copy_from` 及 `expect_hex` 前置保护），自动完成：
-- 明文区原位改写；
-- 压缩区等比特长度局部 DEFLATE 重写（最小化改动扇区，不整段重压缩）；
-- 双 MStar CRC32 重算与全量重解压逐字节一致性校验。
+## Extract, edit and compare
 
 ```powershell
-# 示例：用声明式 JSON 直接从原厂 8 MiB 镜像构建完整 V10 等价固件并过双交叉验证
-py -3.12 tools/aeon-patchkit/mstar_patch_engine.py `
-  --input research/reference/original-8m.bin `
-  --spec tools/aeon-patchkit/examples/v10_patch_spec.json `
-  --out build/v10-declarative.bin
-
-py -3.12 research/verify_dual_audit.py --patched build/v10-declarative.bin --research
+$kit = "tools/aeon-patchkit"
+$dump = "research/reference/original-8m.bin"
+python "$kit/mstar_patch_engine.py" -i $dump --runtime-out work/before.bin
+python "$kit/aeon_asm.py" --pc 0x2956CE --asm "bg.jal 0x29D4BC"
+python "$kit/mstar_patch_engine.py" -i $dump -s "$kit/examples/v10_patch_spec.json" -o work/candidate.bin --runtime-out work/after.bin
 ```
 
-## 3. `isp_transport.py` — 可插拔 MStar ISP（I²C `0x49`）传输层抽象
-将 MStar ISP SPI 协议与具体显卡/系统驱动解耦：
-- 提供抽象基类 `IspTransport`（只需实现 `open()`、`close()`、`xfer(tx, rx_len)`）；
-- 内置通用 `MstarIspClient` 与只读双次回读校验门禁 `verify_readonly_transport()`；
-- 内置开箱即用的 `LinuxI2cIspTransport`（Linux `/dev/i2c-N` `I2C_RDWR` 驱动），方便移植到 Linux、NVIDIA NVAPI 或 Intel IGCL。
+The two runtime files are for disassembly and emulation. The candidate is a Flash image. This [example](examples/v10_patch_spec.json) produces the same runtime as V10 using a slightly different compressed representation. It is not a published updater input. To check the sample's V10 behavior, run `python research/verify_dual_audit.py --research --patched work/candidate.bin`.
+
+For another version use `-s layout.json --runtime-out work/before.bin` with only the applicable layout fields, then add edits for that version. Example defaults:
+
+```json
+{
+  "main_start": "0x40080",
+  "runtime_base": "0x200000",
+  "main_crc_offset": "0x10014",
+  "package_crc_offset": "0x1D0C40"
+}
+```
+
+- Numbers can be JSON integers or hex strings. Use `null` for a CRC field absent from the format. The engine finds the compression marker within the first 64 KiB of the main image. It assumes raw DEFLATE, a six-byte footer and the MStar CRC scheme.
+- Each edit uses a runtime `address` and one of `asm`, `raw_hex`, `float32_le` or `copy_from` with `length`. Copy sources refer to the original runtime. Use `expect_hex` for an original instruction or `base_sha256` for a specific input. The engine verifies the decoded candidate against the requested edits.
+- Use `--base` and `--ram` in the decompiler when the memory map changes. The released V10 addresses and tests are specific to that build.
+
+## Adapt a driver
+
+Implement `IspTransport.open()`, `close()` and `xfer(tx, rx_len)` in [isp_transport.py](isp_transport.py). Send the payload to I²C address `0x49`. Return exactly `rx_len` bytes, including `b""` for send-only. The Windows AMD adapter adds the address byte. Linux passes the address separately.
+
+Use `MstarIspClient` for readback. On an open ISP session, `verify_readonly_transport(client, probe_size=...)` compares two reads of the requested range, default 4 KiB. A probe only checks that range. For the existing 27UD-10 writer, `flash_link(open_transport, read_edid, update)` connects the same-route EDID callback and a matching update plan to the shared SPI implementation. The caller manages the transport, session lock and user confirmation. The published EXE still uses its original AMD route.
+
+Run `python tools/aeon-patchkit/test_patchkit.py` for a synthetic alternate layout and a simulated driver. No hardware is accessed.

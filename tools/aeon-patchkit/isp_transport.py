@@ -6,15 +6,16 @@ Decouples the MStar SPI-over-I2C ISP protocol from any specific GPU/OS driver
 so contributors porting to NVIDIA NVAPI, Intel IGCL, Linux `/dev/i2c-N`, or
 AMD ADL only implement a tiny `IspTransport.xfer(tx, rx_len)` adapter.
 
-Safety Rule:
-  Always verify a new transport with `verify_readonly_transport()` (JEDEC ID +
-  two consecutive identical 8 MiB readback SHA-256 hashes) before ever wiring
-  erase/program commands.
+The client reads through any transport. The optional repeat-read probe checks
+only the requested range. Device-specific flash geometry and update plans live
+outside this module.
 """
 
 from abc import ABC, abstractmethod
 import hashlib
 import os
+from pathlib import Path
+import sys
 from typing import Optional, Tuple
 
 MSTAR_ISP_ADDR_7BIT = 0x49
@@ -64,28 +65,28 @@ class MstarIspClient:
     def exit_isp(self) -> None:
         self.t.xfer(b"\x24")
 
-    def spi_read_jedec_id(self) -> bytes:
+    def _read(self, command: bytes, size: int) -> bytes:
         try:
-            self.t.xfer(b"\x10\x9f")
-            return self.t.xfer(b"\x11", 3)
+            self.t.xfer(b"\x10" + command)
+            reply = self.t.xfer(b"\x11", size)
+            if len(reply) != size:
+                raise IOError(f"ISP read returned {len(reply)} of {size} bytes")
+            return reply
         finally:
             self.t.xfer(b"\x12")
+
+    def spi_read_jedec_id(self) -> bytes:
+        return self._read(b"\x9f", 3)
 
     def spi_read_status(self) -> int:
-        try:
-            self.t.xfer(b"\x10\x05")
-            return self.t.xfer(b"\x11", 1)[0]
-        finally:
-            self.t.xfer(b"\x12")
+        return self._read(b"\x05", 1)[0]
 
     def spi_read_page(self, address: int, size: int = 256) -> bytes:
-        try:
-            self.t.xfer(b"\x10\x03" + address.to_bytes(3, "big"))
-            return self.t.xfer(b"\x11", size)
-        finally:
-            self.t.xfer(b"\x12")
+        return self._read(b"\x03" + address.to_bytes(3, "big"), size)
 
     def read_range(self, start: int, length: int, page_size: int = 256) -> bytes:
+        if page_size <= 0 or start < 0 or length <= 0 or start + length > 1 << 24:
+            raise ValueError("Expected a non-empty 24-bit address range and positive page size")
         out = bytearray()
         addr = start
         end = start + length
@@ -101,20 +102,67 @@ def verify_readonly_transport(
     expected_jedec: Optional[bytes] = None,
     probe_size: int = 0x1000,
 ) -> Tuple[bytes, str]:
-    """
-    Mandatory first gate for any new GPU/OS transport adapter:
-    reads JEDEC ID and performs two consecutive identical readbacks.
-    """
+    """Compare two reads of probe_size bytes (4 KiB by default) on an open ISP session."""
     jedec = client.spi_read_jedec_id()
     if expected_jedec is not None and jedec != expected_jedec:
         raise RuntimeError(f"JEDEC ID mismatch: got {jedec.hex()}, expected {expected_jedec.hex()}")
     pass1 = client.read_range(0, probe_size)
     pass2 = client.read_range(0, probe_size)
     h1 = hashlib.sha256(pass1).hexdigest()
-    h2 = hashlib.sha256(pass2).hexdigest()
-    if h1 != h2:
-        raise RuntimeError(f"Unstable I2C readback: pass1={h1} != pass2={h2}")
+    if pass1 != pass2:
+        raise RuntimeError("Unstable I2C readback")
     return jedec, h1
+
+
+def _load_flash():
+    src = str(Path(__file__).resolve().parents[2] / "src")
+    if src not in sys.path:
+        sys.path.insert(0, src)
+    import mst9u6_flash
+    return mst9u6_flash
+
+
+def flash_link(transport: IspTransport, read_edid, update):
+    """Adapt an open transport and same-route EDID callback to the existing 27UD-10 writer.
+
+    The caller owns the transport lifetime. This does not open ISP or issue commands.
+    Use only with the existing writer's geometry and prefix assumptions.
+    """
+    flash = _load_flash()
+
+    class Link(flash.FlashIsp):
+        def __init__(self):
+            self.update = update
+            self.armed = self.mutation_attempted = False
+
+        def edid(self):
+            return read_edid()
+
+        def _xfer(self, sent, size=0):
+            if sent[0] != MSTAR_ISP_WRITE_BYTE:
+                raise ValueError("Expected MStar bridge address")
+            data = transport.xfer(sent[1:], size)
+            if len(data) != size:
+                raise IOError(f"ISP reply length {len(data)} != {size}")
+            return data
+
+        def close(self):
+            pass  # The surrounding transport context owns the handle.
+
+    return Link()
+
+
+class AdlIspTransport(IspTransport):
+    """Reuse the existing Windows AMD route."""
+
+    def open(self):
+        self.link = _load_flash().repair.AdlReadOnly()
+
+    def close(self):
+        self.link.close()
+
+    def xfer(self, tx, rx_len=0):
+        return self.link._xfer(bytes([MSTAR_ISP_WRITE_BYTE]) + tx, rx_len)
 
 
 class LinuxI2cIspTransport(IspTransport):
@@ -170,10 +218,12 @@ class LinuxI2cIspTransport(IspTransport):
                 I2cMsg(self.addr, self.I2C_M_RD, rx_len, rx_buf),
             )
             data = I2cRdwrIoctlData(msgs, 2)
-            fcntl.ioctl(self.fd, self.I2C_RDWR, data)
+            if fcntl.ioctl(self.fd, self.I2C_RDWR, data) != 2:
+                raise IOError("Incomplete Linux I2C write/read")
             return bytes(rx_buf)
         else:
             msgs = (I2cMsg * 1)(I2cMsg(self.addr, 0, len(tx), tx_buf))
             data = I2cRdwrIoctlData(msgs, 1)
-            fcntl.ioctl(self.fd, self.I2C_RDWR, data)
+            if fcntl.ioctl(self.fd, self.I2C_RDWR, data) != 1:
+                raise IOError("Incomplete Linux I2C write")
             return b""

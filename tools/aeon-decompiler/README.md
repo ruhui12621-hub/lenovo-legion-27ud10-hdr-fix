@@ -1,34 +1,34 @@
-# Zero-JDK AEON R2 Full-Firmware Decompiler (`aeon_export.py`)
+# 零 JDK 的 AEON R2 反编译器
 
-纯 Python + 纯 C++ 的 **零 JDK / 零 Java** AEON R2 全固件反编译导出工具：
-- 直接通过 Ghidra 12.2 二进制 IPC 协议驱动原生 `decompile.exe`；
-- 显式分离 **数据小端（`bigendian="false"`）+ 指令大端（`aeon.sla`）** 与 `aeon.cspec` 调用约定，输出伪 C 与原版 Java Ghidra 12.2 语义一致；
-- 自动递归下降 + 指针表/序言扫描发现全固件 ~4,683 个函数，并自动扫描还原 3,600+ 条 ASCII 明文字符串；
-- 6 进程并行 + 单函数超时看门狗自动重启，全固件导出约 70 秒（原始样本记录，其他输入可能失败），单函数定向查询约 1~2 秒。
+`aeon_export.py` 用 pypcode 解析 AEON 指令，通过 Ghidra 12.2 的原生 `decompile.exe` 导出伪 C。运行时不启动 Java。输入是**解压并拼接后的运行时镜像**，不能直接传 8 MiB Flash 文件。
 
-## 运行环境准备（不含二进制入库，按需本地放置）
+## 运行环境
 
-1. 安装纯 C++ SLEIGH 解码库 `pypcode`：
-   ```powershell
-   py -3.12 -m pip install pypcode
-   ```
-2. 将 Ghidra 12.2 原生 `decompile.exe` 放入 `runtime/decompile.exe`（可从 Ghidra 发行包 `Ghidra/Features/Decompiler/os/win_x86_64/decompile.exe` 提取，无需 JDK）。
-3. 将编译好的 AEON R2 处理器定义（`aeon.sla`、`aeon.ldefs`、`aeon.pspec`、`aeon.cspec`，来源 `shinyquagsire23/ghidra-aeon`，其中 `aeon.slaspec` 的 `i16_uimm4_2` / `i24_uimm4_2` 需修正为 `(4, 5)`）放入 `runtime/aeon/` 与 `pypcode` 的 `SPECFILES_DIR/AEON/data/languages/`。
-
-## 使用方法
+仓库提供脚本、协议 ID 和 27UD-10 符号预设。已有本地运行包时，把环境变量指向包含 `decompile.exe` 的目录即可，无需复制文件进仓库。
 
 ```powershell
-# 全固件导出（带 27UD-10 符号预设）
-py -3.12 tools/aeon-decompiler/aeon_export.py `
-  --input aeon-loaded-at-0x200000.bin `
-  --symbols tools/aeon-decompiler/presets/symbols_27ud10.json `
-  --out out_27ud10 --workers 6 --strict
-
-# 秒查指定函数（约 1~2 秒）
-py -3.12 tools/aeon-decompiler/aeon_export.py `
-  --input aeon-loaded-at-0x200000.bin `
-  --symbols tools/aeon-decompiler/presets/symbols_27ud10.json `
-  --out out_single --only HDR_InitPanelColorConfig,0x3851FE --no-deep-scan
+$env:AEON_RUNTIME = 'C:\path\to\runtime'
 ```
 
-自动验证请加 `--strict`。工具仍会输出成功的函数和失败索引，任一目标函数失败时返回非零退出码。导出成功只表示反编译器返回了结果，不能证明所有函数、间接调用和副作用均已识别。请同时记录输入 SHA-256、工具版本、处理器定义与符号表。
+未设置时默认使用本目录下的 `runtime/`。Windows x64、Python 3.12 上实测的依赖如下。
+
+- `decompile.exe` 来自 Ghidra 12.2 的 `Ghidra/Features/Decompiler/os/win_x86_64/`。
+- `pylibs/pypcode` 或当前 Python 环境中的 pypcode 4.1.0。可用 `py -3.12 -m pip install pypcode==4.1.0`。
+- `aeon/aeon.pspec` 和 `aeon/aeon.cspec` 用于注册处理器和调用约定。pypcode 也要能找到 `aeon:LE:32:default`。将编译好的 `aeon.sla`、`aeon.ldefs`、`aeon.pspec`、`aeon.cspec` 放进其 `SPECFILES_DIR/AEON/data/languages/`。处理器定义来自 [ghidra-aeon](https://github.com/shinyquagsire23/ghidra-aeon)。在编译使用的 `aeon.slaspec` 中核对 `i16_uimm4_2` 和 `i24_uimm4_2` 的位域为 `(4, 5)`。指令大端，数据小端。
+
+## 仓库根目录运行
+
+```powershell
+$dec = "tools/aeon-decompiler"
+python tools/aeon-patchkit/mstar_patch_engine.py -i research/reference/original-8m.bin --runtime-out work/before.bin
+python "$dec/aeon_export.py" -i work/before.bin -o work/full --symbols "$dec/presets/symbols_27ud10.json" --workers 6
+python "$dec/aeon_export.py" -i work/before.bin -o work/single --symbols "$dec/presets/symbols_27ud10.json" --only HDR_InitPanelColorConfig,0x3851FE --no-deep-scan
+```
+
+陌生版本先去掉 `--symbols`，根据实际布局指定 `--base` 和 `--ram`。已知地址可直接用 `--only 0x地址`。新构建使用 [Patchkit](../aeon-patchkit/README.md) 的 `--runtime-out` 输出修改后的镜像，再对照相同入口。
+
+`functions_index.txt` 列出成功和失败的目标，`all_functions.c` 包含伪 C。使用预设时还有 `named_functions.c`。加 `--strict` 可在存在失败时返回非零状态。
+
+## 如何理解结果
+
+预设中的 49 个函数地址也是递归分析的起点。在本项目的原厂样本上，无预设发现 4,668 个入口，使用预设发现 4,683 个。无预设时漏掉了已知的 `0x397165` 计时器入口。所有已发现函数均可导出，不代表覆盖全部代码或解析了间接调用。核对行为时结合反汇编和 [AEON 模拟器](../../research/README.md)。

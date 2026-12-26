@@ -47,7 +47,7 @@
     "0x29300D": "Cal_FlashReadBytes",
     "0x297788": "LUT_Decompress257CtrlPoints",
     "0x37D200": "DV_LoadCalibrationGamma",
-    "0x37EE40": "HDRAuto_LoadGammaEntry",
+    "0x37EE40": "DV_ModeC_LoadGammaEntry",
     "0x293655": "Gamma_SharedLoader",
     "0x2936A5": "Gamma_ThirdLoader",
     "0x29D2B3": "Gamma_WriteLUTRam_0xC23840",

@@ -7,6 +7,8 @@ This firmware update skips the HDR brightness drop at **40:01** and switches **H
 >
 > **Only exact firmware builds are supported.** Even another Lenovo Legion Pro 27UD-10 can have different firmware, so compatibility may be limited to a small subset of units. Before erasing, the updater checks that the first 1.82 MiB of Flash matches a supported SHA-256 fingerprint. A mismatch stops the update before any erase.
 
+**Patching another firmware or porting a driver?** Start with the [AI task guide](AGENTS.md). Use the [zero-JDK AEON decompiler](tools/aeon-decompiler/README.md) to locate code and the [Patchkit](tools/aeon-patchkit/README.md) for runtime extraction, assembly, equal-length repacking and driver adapters. These tools work independently of the historical V10 release build.
+
 ## Downloads
 
 Each updater is a single Windows EXE file for 64-bit Windows. Nothing is written until the read-only check passes and you type `APPLY`.

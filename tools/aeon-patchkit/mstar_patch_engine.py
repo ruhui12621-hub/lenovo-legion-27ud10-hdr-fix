@@ -2,9 +2,9 @@
 """
 Generic MStar / AEON R2 Declarative Firmware Patch Engine
 =========================================================
-Works on ANY MStar MST9U6 / AEON R2 SPI Flash dump without hardcoded offsets:
+For MStar dumps using this header and raw DEFLATE format:
   1. Auto-detects the `BE AD DE` compression header (`main_len`, `prefix_len`),
-     raw DEFLATE stream, footer, and MStar dual CRC32 layout.
+     raw DEFLATE stream and footer at a configured main image offset.
   2. Applies a declarative JSON patch specification supporting:
        - `asm`: AEON R2 instructions assembled & round-trip verified via `aeon_asm.py`
        - `raw_hex`: exact replacement bytes
@@ -83,6 +83,11 @@ def detect_layout(
     package_crc_offset: Optional[int] = 0x1D0C40,
 ) -> MstarLayout:
     """Auto-detect MStar `BE AD DE` compression layout from a Flash dump."""
+    if not 0 <= main_start < len(image):
+        raise ValueError("Main image start outside Flash")
+    for offset in (main_crc_offset, package_crc_offset):
+        if offset is not None and not 0 <= offset <= len(image) - 4:
+            raise ValueError("CRC field outside Flash")
     search_end = min(len(image), main_start + 0x10000)
     marker = image.find(b"\xbe\xad\xde", main_start, search_end)
     if marker == -1:
@@ -92,7 +97,7 @@ def detect_layout(
     main_end = main_start + main_len
     deflate_start = main_start + prefix_len
     deflate_end = main_end - FOOTER_SIZE
-    if not (main_start < deflate_start < deflate_end < len(image)):
+    if not (marker + 11 <= deflate_start < deflate_end and main_end <= len(image)):
         raise ValueError(
             f"Invalid detected bounds: main=[0x{main_start:X}, 0x{main_end:X}), deflate_start=0x{deflate_start:X}"
         )
@@ -138,11 +143,22 @@ def inflate_runtime(image: bytes, layout: MstarLayout) -> bytes:
     return image[layout.main_start:layout.deflate_start] + comp
 
 
+def _number(value):
+    return int(value, 0) if isinstance(value, str) else value
+
+
+def layout_from_spec(image, spec):
+    # Omitted fields use the 27UD-10 defaults. JSON null means no such CRC.
+    return detect_layout(image, **{key: _number(spec[key]) for key in
+                         ("main_start", "runtime_base", "main_crc_offset", "package_crc_offset")
+                         if key in spec})
+
+
 def _resolve_patch_bytes(entry: dict, orig_runtime: bytes, runtime_base: int) -> Tuple[int, bytes]:
-    addr = int(entry["address"], 0) if isinstance(entry["address"], str) else int(entry["address"])
+    addr = _number(entry["address"])
     if "asm" in entry:
         insns = entry["asm"] if isinstance(entry["asm"], list) else [entry["asm"]]
-        pad_to = entry.get("pad_to")
+        pad_to = _number(entry.get("pad_to"))
         new_bytes = aeon_asm.assemble(addr, insns, pad_to=pad_to, verify=True)
     elif "raw_hex" in entry:
         new_bytes = bytes.fromhex(entry["raw_hex"])
@@ -150,12 +166,12 @@ def _resolve_patch_bytes(entry: dict, orig_runtime: bytes, runtime_base: int) ->
         vals = entry["float32_le"]
         new_bytes = struct.pack(f"<{len(vals)}f", *vals)
     elif "copy_from" in entry:
-        src_addr = int(entry["copy_from"], 0) if isinstance(entry["copy_from"], str) else int(entry["copy_from"])
-        length = int(entry["length"], 0) if isinstance(entry["length"], str) else int(entry["length"])
+        src_addr = _number(entry["copy_from"])
+        length = _number(entry["length"])
         src_off = src_addr - runtime_base
-        new_bytes = orig_runtime[src_off : src_off + length]
-        if len(new_bytes) != length:
+        if src_off < 0 or length <= 0 or src_off + length > len(orig_runtime):
             raise ValueError(f"copy_from 0x{src_addr:X} length {length} out of bounds")
+        new_bytes = orig_runtime[src_off : src_off + length]
     else:
         raise ValueError(f"Patch entry at 0x{addr:X} must specify asm, raw_hex, float32_le, or copy_from")
 
@@ -223,13 +239,7 @@ def _patch_deflate_local(stream: bytes, offset: int, replacement: bytes, max_con
 
 def apply_patch_spec(image: bytes, spec: dict) -> Tuple[bytes, MstarLayout, List[int]]:
     """Apply a declarative patch spec to `image`, returning (patched_bytes, layout, touched_sectors)."""
-    layout = detect_layout(
-        image,
-        main_start=int(spec.get("main_start", "0x40080"), 0),
-        runtime_base=int(spec.get("runtime_base", "0x200000"), 0),
-        main_crc_offset=int(spec["main_crc_offset"], 0) if spec.get("main_crc_offset") is not None else 0x10014,
-        package_crc_offset=int(spec["package_crc_offset"], 0) if spec.get("package_crc_offset") is not None else 0x1D0C40,
-    )
+    layout = layout_from_spec(image, spec)
 
     if "base_sha256" in spec:
         got_sha = hashlib.sha256(image).hexdigest()
@@ -244,7 +254,7 @@ def apply_patch_spec(image: bytes, spec: dict) -> Tuple[bytes, MstarLayout, List
     comp_stream = bytes(patched[layout.deflate_start:layout.deflate_end])
 
     for entry in spec.get("patches", []):
-        desc = entry.get("name", entry.get("address"))
+        desc = str(entry.get("name", entry.get("address")))
         addr, new_bytes = _resolve_patch_bytes(entry, orig_runtime, layout.runtime_base)
         rt_off = addr - layout.runtime_base
         if rt_off < 0 or rt_off + len(new_bytes) > len(expected_runtime):
@@ -265,7 +275,8 @@ def apply_patch_spec(image: bytes, spec: dict) -> Tuple[bytes, MstarLayout, List
                 raise RuntimeError(
                     f"Equal-length local DEFLATE rewrite failed for {desc!r} at 0x{addr:06X} ({len(new_bytes)}B)"
                 )
-            assert len(updated_stream) == len(comp_stream), "DEFLATE stream length changed!"
+            if len(updated_stream) != len(comp_stream):
+                raise RuntimeError("DEFLATE stream length changed")
             comp_stream = updated_stream
             print(f"  [COMPRESSED] {desc:32s} @ 0x{addr:06X} ({len(new_bytes):3d}B) -> local equal-length DEFLATE OK")
         else:
@@ -283,6 +294,8 @@ def apply_patch_spec(image: bytes, spec: dict) -> Tuple[bytes, MstarLayout, List
 
     # Full round-trip inflation verification
     patched_bytes = bytes(patched)
+    if layout_from_spec(patched_bytes, spec) != layout:
+        raise RuntimeError("Patch changed the image layout")
     actual_runtime = inflate_runtime(patched_bytes, layout)
     if actual_runtime != bytes(expected_runtime):
         raise RuntimeError("Re-inflated patched runtime differs from expected bytes!")
@@ -293,17 +306,28 @@ def apply_patch_spec(image: bytes, spec: dict) -> Tuple[bytes, MstarLayout, List
 
 def main():
     parser = argparse.ArgumentParser(description="Generic MStar / AEON R2 Declarative Firmware Patch Engine")
-    parser.add_argument("--input", "-i", type=Path, required=True, help="Original 8 MiB SPI Flash dump")
-    parser.add_argument("--spec", "-s", type=Path, required=True, help="Declarative JSON patch spec")
-    parser.add_argument("--out", "-o", type=Path, default=None, help="Output patched 8 MiB firmware path")
+    parser.add_argument("--input", "-i", type=Path, required=True, help="Input SPI Flash dump")
+    parser.add_argument("--spec", "-s", type=Path, help="JSON layout and edits")
+    parser.add_argument("--out", "-o", type=Path, default=None, help="Output patched firmware path")
     parser.add_argument("--expect-sha", default=None, help="Optional expected SHA-256 of the built output")
+    parser.add_argument("--runtime-out", type=Path, help="Export decoded AEON bytes for the decompiler")
     args = parser.parse_args()
+    if not args.spec and (not args.runtime_out or args.out):
+        parser.error("Use --spec for patches or --runtime-out to extract a runtime")
+    outputs = [p.resolve() for p in (args.input, args.out, args.runtime_out) if p]
+    if len(set(outputs)) != len(outputs):
+        parser.error("Input, patched image and runtime must use different paths")
 
     image = args.input.read_bytes()
-    spec = json.loads(args.spec.read_text(encoding="utf-8"))
+    spec = json.loads(args.spec.read_text(encoding="utf-8-sig")) if args.spec else {}
 
     print(f"[MStar-PatchEngine] Input: {args.input} ({len(image):,} bytes)")
-    patched, layout, sectors = apply_patch_spec(image, spec)
+    if spec.get("patches"):
+        patched, layout, sectors = apply_patch_spec(image, spec)
+    else:
+        if args.out or not args.runtime_out:
+            parser.error("A patch build needs at least one edit")
+        patched, layout, sectors = image, layout_from_spec(image, spec), []
     out_sha = hashlib.sha256(patched).hexdigest()
 
     print(f"[MStar-PatchEngine] Output SHA-256: {out_sha}")
@@ -313,6 +337,12 @@ def main():
         if out_sha != args.expect_sha.lower():
             raise SystemExit(f"FAIL: Output SHA-256 {out_sha} != expected {args.expect_sha.lower()}")
         print("[MStar-PatchEngine] [PASS] Output matches expected SHA-256 bit-for-bit!")
+
+    if args.runtime_out:
+        args.runtime_out.parent.mkdir(parents=True, exist_ok=True)
+        args.runtime_out.write_bytes(inflate_runtime(patched, layout))
+        print(f"Runtime {args.runtime_out} loads at 0x{layout.runtime_base:X}, "
+              f"compressed code starts at 0x{layout.runtime_base + layout.prefix_len:X}")
 
     if args.out is not None:
         args.out.parent.mkdir(parents=True, exist_ok=True)

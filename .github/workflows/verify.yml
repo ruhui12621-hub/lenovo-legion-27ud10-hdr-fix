@@ -9,7 +9,20 @@ permissions:
   contents: read
 
 jobs:
+  patchkit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python tools/aeon-patchkit/aeon_asm.py --self-test
+      - run: python tools/aeon-patchkit/test_patchkit.py
+
   v10:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 45
     env:
