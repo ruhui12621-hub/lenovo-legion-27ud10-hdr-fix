@@ -46,6 +46,7 @@ Keep the original sample as a regression control. A pass on that sample covers t
 
 | Test | Reusable checks | Target-specific coverage |
 | --- | --- | --- |
+| [test_discovery.py](aeon-decompiler/test_discovery.py) | Instruction boundaries, bounded jump tables and direct calls inside cases | Synthetic AEON R2 programs at different load addresses. No firmware or symbol preset required. |
 | [test_tools.py](aeon-patchkit/test_tools.py) and [test_sleigh_vs_emu.py](aeon-patchkit/test_sleigh_vs_emu.py) | Assembly, cross-references, incomplete runs and instruction semantics | The factory mode sweep and direct CALL addresses use the 27UD-10 factory image. |
 | [test_patchkit.py](aeon-patchkit/test_patchkit.py) and [test_reader.cpp](test_reader.cpp) | Synthetic layout, simulated ISP and mock ADL responses | The writer and reader tests model the existing hardware assumptions. They do not exercise a physical driver. |
 | [Runtime fixtures](../research/runtime_fixtures.py) and [HDR10 mode experiment](../research/verify_hdr10_modes.py) | Follow the pattern of initializing state, tracing calls and comparing writes. | Rebuild the memory map, service stubs, modes and expected outputs for another build. The HDR10 experiment builds its own controls from the factory sample. |

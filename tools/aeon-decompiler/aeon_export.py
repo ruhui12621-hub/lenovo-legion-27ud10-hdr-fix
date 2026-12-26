@@ -22,6 +22,7 @@ import os
 import re
 import struct
 import subprocess
+import sys
 import threading
 import time
 from typing import Dict, List, Optional, Set, Tuple
@@ -290,28 +291,116 @@ def _looks_like_prologue(ctx: pypcode.Context, fw: bytes, base_addr: int, addr: 
     return False
 
 
+def _switch_cases(ctx, fw, base, guard, fallthrough):
+    """Resolve a bounded unsigned compare followed by jr table[index].
+
+    Only follow the bounded edge, with a straight-line computation of a
+    32-bit absolute pointer. Unknown branches and computed calls stay opaque.
+    """
+    op = pypcode.OpCode
+    if len(guard) != 3:
+        return None
+    compare = guard[1]
+    if compare.opcode == op.INT_LESSEQUAL:       # index <= limit
+        index, limit = compare.inputs
+        start = guard[-1].inputs[0].offset
+    elif compare.opcode == op.INT_LESS:          # limit < index -> default
+        limit, index = compare.inputs
+        start = fallthrough
+    else:
+        return None
+    if index.space.name != "register" or limit.space.name != "const":
+        return None
+    count = limit.offset + 1
+    pos = start - base
+    if not 2 <= count <= len(fw) // 4 or not 0 <= pos < len(fw):
+        return None
+    try:
+        block = ctx.translate(fw[pos:pos + 48], start, max_instructions=12,
+                              flags=pypcode.TranslateFlags.BB_TERMINATING).ops
+    except Exception:
+        return None
+    if len(block) < 3 or block[-1].opcode != op.BRANCHIND:
+        return None
+
+    # Evaluate (index coefficient, constant) in P-code, independent of register
+    # allocation, instruction widths and the firmware's runtime base.
+    def key(v):
+        return v.space.name, v.offset
+
+    load, mark, jump = block[-3:]
+    if (load.opcode != op.LOAD or load.output.size != 4 or mark.opcode != op.IMARK
+            or key(load.output) != key(jump.inputs[0])):
+        return None
+
+    regs = {key(index): (1, 0)}
+    temps = {}
+
+    def read(v):
+        if v.space.name == "const":
+            return 0, v.offset
+        return (temps if v.space.name == "unique" else regs).get(key(v))
+
+    for ins in block[:-3]:
+        code, args = ins.opcode, ins.inputs
+        if code == op.IMARK:
+            temps.clear()
+            continue
+        if ins.output is None or ins.output.size != 4:
+            return None
+        values = [read(v) for v in args]
+        if None in values:
+            return None
+        if code == op.COPY:
+            k, n = values[0]
+        elif code == op.INT_ADD:
+            k, n = values[0][0] + values[1][0], values[0][1] + values[1][1]
+        elif code == op.INT_LEFT and values[1][0] == 0 and values[1][1] < 32:
+            k, n = (x << values[1][1] for x in values[0])
+        elif code == op.INT_OR and values[0][0] == values[1][0] == 0:
+            k, n = 0, values[0][1] | values[1][1]
+        else:
+            return None
+        dest = temps if ins.output.space.name == "unique" else regs
+        dest[key(ins.output)] = (k, n & 0xffffffff)
+    scale, table = read(load.inputs[1]) or (0, 0)
+    off = table - base
+    if scale != 4 or not 0 <= off <= len(fw) - 4 * count:
+        return None
+    targets = struct.unpack_from(f"<{count}I", fw, off)
+    if all(base <= t < base + len(fw) - 1 and not table <= t < table + 4 * count
+           for t in targets):
+        return mark.inputs[0].offset, targets
+    return None
+
+
 def discover_all_functions(
     fw: bytes,
     base_addr: int,
     seed_functions: Dict[int, str],
     enable_deep_scan: bool = True,
     direct_calls: Optional[Dict[int, Set[int]]] = None,
+    jump_tables: Optional[Dict[int, Tuple[int, ...]]] = None,
+    conflicts: Optional[Dict[int, int]] = None,
 ) -> Dict[int, str]:
     """
     Zero-JDK AEON R2 function discovery:
-      1. Recursive descent from reset/exception vectors + seed functions.
+      1. Recursive descent from reset then seeds, including bounded switches.
       2. Function-pointer table scan (4-byte LE pointers to valid prologues).
       3. Post-return gap scan (valid prologues right after `jr r9` returns).
     """
     ctx = new_context()
     fw_end = base_addr + len(fw)
-    discovered: Dict[int, str] = dict(seed_functions)
+    discovered: Dict[int, str] = {}
 
     # Always include AEON R2 reset vector if in range
-    if base_addr + 0x100 < fw_end and (base_addr + 0x100) not in discovered:
+    if base_addr + 0x100 < fw_end:
         discovered[base_addr + 0x100] = "App_ResetEntry"
 
     visited_code: Set[int] = set()
+    # Interior bytes store the distance back to their instruction start.
+    interior = bytearray(len(fw))
+    overlaps = {}
     return_ends: List[int] = []
 
     def run_recursive_descent(initial_worklist: List[int]):
@@ -328,8 +417,9 @@ def discover_all_functions(
                 pc = bb_queue.pop()
                 while pc not in local_seen and base_addr <= pc < fw_end:
                     local_seen.add(pc)
-                    visited_code.add(pc)
                     off = pc - base_addr
+                    if interior[off]:
+                        break
                     chunk = fw[off:off + 16]
                     if len(chunk) < 2:
                         break
@@ -340,8 +430,18 @@ def discover_all_functions(
                     inst_len = sum(
                         op.inputs[0].size for op in tx.ops if op.opcode == pypcode.OpCode.IMARK
                     )
-                    if inst_len == 0:
+                    if inst_len == 0 or pc + inst_len > fw_end:
                         break
+                    if pc not in visited_code:
+                        for other in range(pc + 1, pc + inst_len):
+                            if other in visited_code:
+                                overlaps[pc] = other
+                                break
+                        if pc in overlaps:
+                            break
+                        visited_code.add(pc)
+                        for i in range(1, inst_len):
+                            interior[off + i] = i
                     term = False
                     for op in tx.ops:
                         if op.opcode == pypcode.OpCode.CALL:
@@ -366,6 +466,12 @@ def discover_all_functions(
                             tgt = op.inputs[0]
                             if tgt.space.name == "ram" and base_addr <= tgt.offset < fw_end:
                                 bb_queue.append(tgt.offset)
+                                switch = _switch_cases(ctx, fw, base_addr, tx.ops, pc + inst_len)
+                                if switch:
+                                    jump, cases = switch
+                                    if jump_tables is not None:
+                                        jump_tables[jump] = cases
+                                    bb_queue.extend(dict.fromkeys(cases))
                         elif op.opcode == pypcode.OpCode.RETURN:
                             return_ends.append(pc + inst_len)
                             term = True
@@ -375,8 +481,12 @@ def discover_all_functions(
                         break
                     pc += inst_len
 
-    # Stage 1: Recursive descent from seeds
+    # Give reachable code precedence over user-supplied guesses. Explicit
+    # block entries on instruction boundaries remain valid analysis targets.
     run_recursive_descent(list(discovered.keys()))
+    extra = sorted(set(seed_functions) - visited_code, reverse=True)
+    discovered.update(seed_functions)
+    run_recursive_descent(extra)
 
     if enable_deep_scan and visited_code:
         # Restrict deep scan to the actual code span reached by Stage 1 (excludes OSD/font/LUT data tails)
@@ -388,7 +498,8 @@ def discover_all_functions(
         n = len(fw)
         for off in range(0, n - 4, 4):
             val = struct.unpack_from("<I", fw, off)[0]
-            if code_lo <= val < code_hi and val not in discovered and val not in visited_code:
+            if (code_lo <= val < code_hi and not interior[val - base_addr]
+                    and val not in discovered and val not in visited_code):
                 ptr_cands.add(val)
 
         new_seeds: List[int] = []
@@ -411,7 +522,8 @@ def discover_all_functions(
                         cand += 1
                     else:
                         break
-                if cand >= code_hi or cand in seen_gaps or cand in discovered or cand in visited_code:
+                if (cand >= code_hi or interior[cand - base_addr] or cand in seen_gaps
+                        or cand in discovered or cand in visited_code):
                     continue
                 seen_gaps.add(cand)
                 if _looks_like_prologue(ctx, fw, base_addr, cand):
@@ -422,6 +534,13 @@ def discover_all_functions(
                 break
             run_recursive_descent(gap_seeds)
 
+    for addr in list(discovered):
+        if base_addr <= addr < fw_end and interior[addr - base_addr]:
+            overlaps[addr] = addr - interior[addr - base_addr]
+        if addr in overlaps:
+            if conflicts is not None:
+                conflicts[addr] = overlaps[addr]
+            del discovered[addr]
     return discovered
 
 
@@ -1160,18 +1279,28 @@ def main():
     # Step 1: Function discovery + ASCII string scan
     t0 = time.time()
     # Explicit addresses can also be outside the automatically discovered graph.
-    for token in (args.only or "").split(","):
+    requested = {tok.strip() for tok in (args.only or "").split(",") if tok.strip()}
+    explicit = set()
+    for token in requested:
         try:
-            address = int(token.strip(), 0)
+            address = int(token, 0)
         except ValueError:
             continue
         if not base_addr <= address < base_addr + len(fw):
             parser.error(f"Target outside runtime: {address:#x}")
         seed_funcs.setdefault(address, f"FUN_{address:08x}")
-    direct_calls = {}
+        explicit.add(address)
+    direct_calls, jump_tables, conflicts = {}, {}, {}
     all_funcs = discover_all_functions(
-        fw, base_addr, seed_funcs, enable_deep_scan=(not args.no_deep_scan), direct_calls=direct_calls
+        fw, base_addr, seed_funcs, enable_deep_scan=(not args.no_deep_scan),
+        direct_calls=direct_calls, jump_tables=jump_tables, conflicts=conflicts
     )
+    for addr, owner in sorted(conflicts.items()):
+        if addr in seed_funcs:
+            msg = f"Entry {addr:#x} ({seed_funcs[addr]}) overlaps the instruction at {owner:#x}"
+            if args.strict or addr in explicit or seed_funcs[addr] in requested:
+                parser.error(msg)
+            print(f"Warning: {msg}, skipping", file=sys.stderr)
     strings = scan_ascii_strings(fw, base_addr, set(all_funcs.keys()))
     print(f"[AEON-NoJDK] Discovered {len(all_funcs):,} functions & {len(strings):,} ASCII strings in {time.time() - t0:.2f}s", flush=True)
 
@@ -1278,6 +1407,8 @@ def main():
         json.dump(
             {"callers": callers, "callees": callees, "data_refs": data_refs, "string_refs": string_refs,
              "call_sites": call_sites,
+             "jump_tables": {f"0x{pc:08X}": [f"0x{target:08X}" for target in targets]
+                             for pc, targets in jump_tables.items()},
              "scope": {"discovered": len(all_funcs), "requested": len(target_addrs),
                        "decompiled": sum(bool(results_by_addr[a][0]) for a in target_addrs),
                        "call_sites": "direct CALLs in discovery traversal",
