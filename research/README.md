@@ -12,9 +12,10 @@ This directory contains the reference firmware, emulation scripts, and recorded 
 
 | Script | What it checks or produces |
 | --- | --- |
+| [`verify_dual_audit.py`](verify_dual_audit.py) | One-command static binary/LUT/CRC32 + dynamic AEON emulator cross-verification gate for V10 & Dual v1.0.1. |
 | [`verify_runtime.py`](verify_runtime.py) and [`trace_gain_path.py`](trace_gain_path.py) | Reproduce the timed HDR gain change and trace the panel writes. |
 | [`verify_boot.py`](verify_boot.py) | Checks firmware inflation and application handoff in the AEON emulator. |
 | [`verify_dimming_auto.py`](verify_dimming_auto.py) | Checks the Dual v1.0.1 firmware changes and simulated flashing. |
 | [`extract_regions.py`](extract_regions.py) and [`deflate_local.py`](deflate_local.py) | Extract firmware regions and reproduce the same-length DEFLATE edit. |
 
-For V8 Gamma and firmware-switching checks, see the [V8 build and verification guide](../src/v8/README.md) and the [V8 handoff](../docs/v8-handoff.md). Hardware diagnostics and read-only acquisition tools are listed in [`tools/`](../tools/README.md).
+For the complete static + dynamic verification workflow and porting guide (other firmware builds / NVIDIA / Intel / Linux), see [Dual Cross-Verification Workflow](../docs/dual-verification-workflow.md). For V10 checks, see [V10 build and verification guide](../src/v10/README.md) and [V10 handoff](../docs/v10-handoff.md). Hardware diagnostics and read-only acquisition tools are listed in [`tools/`](../tools/README.md).

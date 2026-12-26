@@ -19,7 +19,7 @@ Each updater is a single Windows EXE file for 64-bit Windows. Nothing is written
 > [!CAUTION]
 > **A failed or interrupted flash can brick the monitor and may affect warranty coverage.** [Risks and recovery](docs/technical.md#risks-and-recovery)
 
-[Reproduce the project and check firmware and GPU compatibility](docs/reproduce.md)
+[Reproduce the project and check firmware and GPU compatibility](docs/reproduce.md) · [Dual Cross-Verification Workflow & Porting Guide (other firmware / NVIDIA / Intel / Linux)](docs/dual-verification-workflow.md)
 
 ## Quick start
 
@@ -113,6 +113,12 @@ The main firmware image occupies Flash `[0x040080, 0x1A0C22)`. In the table, the
 Run the verifier from the repository root with Python 3.12. It uses the [included original 8 MiB firmware](research/reference/README.md).
 
 ```powershell
+py -3.12 research/verify_dual_audit.py
+```
+
+Or run the standalone dual-v1.0.1 native boot verifier:
+
+```powershell
 py -3.12 research/verify_dimming_auto.py --native
 ```
 
@@ -188,7 +194,7 @@ self._finish_mutation(0.5)
 
 [ADL transport and reader](src/mst9u6_hdr_repair.py) · [Guarded writer with erase and readback checks](src/mst9u6_flash.py)
 
-[Technical notes](docs/technical.md) · [Research handoff and extended tests](docs/research-record.md) · [Build the Windows release from source](docs/build-release.md)
+[Dual Cross-Verification Workflow & Porting Guide](docs/dual-verification-workflow.md) · [Technical notes](docs/technical.md) · [Research handoff and extended tests](docs/research-record.md) · [Build the Windows release from source](docs/build-release.md)
 
 ## License
 
