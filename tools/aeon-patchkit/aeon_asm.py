@@ -17,6 +17,8 @@ Supported instructions:
   - `bn.j <target>`               (3B; signed 18-bit relative offset)
   - `bg.jal <target>`             (4B; signed 25-bit relative offset)
   - `bg.j <target>`               (4B; signed 25-bit relative offset)
+  - `bg.bleui|bg.bgtui r<A>, <uimm5>, <target>` (4B; unsigned 5-bit imm + signed 13-bit rel)
+  - `bg.blesi|bg.bgtsi|bg.beqi|bg.bnei r<A>, <simm5>, <target>` (4B; signed 5-bit imm + signed 13-bit rel)
 """
 
 import argparse
@@ -123,6 +125,30 @@ def assemble_one(pc: int, text: str) -> bytes:
         word = (0x39 << 26) | ((delta & 0x1FFFFFF) << 1) | bit0
         return word.to_bytes(4, "big")
 
+    cmp_branch_subops = {
+        "bg.blesi": (0b000, True),
+        "bg.bleui": (0b001, False),
+        "bg.beqi":  (0b010, True),
+        "bg.bgtsi": (0b100, True),
+        "bg.bgtui": (0b101, False),
+        "bg.bnei":  (0b110, True),
+    }
+    if mnem in cmp_branch_subops:
+        if len(args) != 3:
+            raise ValueError(f"{mnem} requires rA, imm5, target")
+        ra = _parse_reg(args[0])
+        imm = _parse_int(args[1])
+        target = _parse_int(args[2])
+        subop, is_signed = cmp_branch_subops[mnem]
+        if is_signed:
+            _check_signed(imm, 5, f"{mnem} simm5")
+        elif not (0 <= imm <= 31):
+            raise ValueError(f"{mnem} uimm5 {imm} out of [0..31]")
+        delta = target - pc
+        _check_signed(delta, 13, f"{mnem} delta")
+        word = (0x34 << 26) | (ra << 21) | ((imm & 0x1F) << 16) | ((delta & 0x1FFF) << 3) | subop
+        return word.to_bytes(4, "big")
+
     raise ValueError(f"Unsupported AEON R2 mnemonic: {mnem!r}")
 
 
@@ -199,6 +225,7 @@ def _self_test():
         (0x38523D, ["bg.j 0x341E4A"], "e7f7981b"),
         (0x38520A, ["bn.bf 0x385241"], "2000dd"),
         (0x385234, ["bt.addi r3, -1"], "9c7f"),
+        (0x2956CE, ["bg.bleui r3, 3, 0x2953DB"], "d063e869"),
     ]
     for pc, insns, expected_hex in cases:
         got = assemble(pc, insns, verify=True)

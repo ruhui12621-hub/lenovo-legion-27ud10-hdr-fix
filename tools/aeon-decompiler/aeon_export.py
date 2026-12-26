@@ -1224,11 +1224,51 @@ def main():
                         f_named.write(f"/* ==================== {name} @ 0x{addr:08X} ==================== */\n\n")
                         f_named.write(text.rstrip() + "\n\n")
 
+    # Step 4: Build Call-Graph & Data/String Cross-Reference Index (xrefs.json)
+    xrefs_path = os.path.join(args.out, "xrefs.json")
+    callers: Dict[str, List[str]] = {}
+    callees: Dict[str, List[str]] = {}
+    data_refs: Dict[str, List[str]] = {}
+    string_refs: Dict[str, List[str]] = {}
+    known_names = set(all_funcs.values())
+    rx_call = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+    rx_ram = re.compile(r"\b(?:[a-z]+Ram([0-9a-fA-F]{8})|(0x[0-9a-fA-F]{6,8}))\b")
+    rx_str = re.compile(r'"((?:[^"\\]|\\.){4,120})"')
+    for addr in target_addrs:
+        ok, text = results_by_addr[addr]
+        if not ok:
+            continue
+        fname = all_funcs[addr]
+        f_callees = sorted({m for m in rx_call.findall(text) if m in known_names and m != fname})
+        if f_callees:
+            callees[fname] = f_callees
+            for c in f_callees:
+                callers.setdefault(c, []).append(fname)
+        for m in rx_ram.finditer(text):
+            raw_a = m.group(1) or m.group(2)
+            a_hex = f"0x{int(raw_a, 16):08X}" if not raw_a.startswith("0x") else f"0x{int(raw_a, 16):08X}"
+            if 0x200000 <= int(a_hex, 16) <= 0x600000:
+                lst = data_refs.setdefault(a_hex, [])
+                if not lst or lst[-1] != fname:
+                    lst.append(fname)
+        for s in sorted(set(rx_str.findall(text))):
+            lst = string_refs.setdefault(s, [])
+            if not lst or lst[-1] != fname:
+                lst.append(fname)
+    with open(xrefs_path, "w", encoding="utf-8") as f_xr:
+        json.dump(
+            {"callers": callers, "callees": callees, "data_refs": data_refs, "string_refs": string_refs},
+            f_xr,
+            indent=2,
+            sort_keys=True,
+        )
+
     total_dt = time.time() - t_start
     all_mb = os.path.getsize(all_c_path) / (1024 * 1024)
     print(f"[AEON-NoJDK] Done in {total_dt:.2f}s!")
     print(f"  - {idx_path}")
     print(f"  - {all_c_path} ({all_mb:.2f} MB)")
+    print(f"  - {xrefs_path} ({len(callers):,} called funcs, {len(data_refs):,} addr xrefs, {len(string_refs):,} strings)")
     if seed_funcs:
         print(f"  - {named_c_path}")
     if args.strict and ok_count != len(target_addrs):
