@@ -9,7 +9,7 @@
         "factory_default_table": true
       },
       {
-        "calibration": "bad_checksum",
+        "calibration": "badsum",
         "factory_default_table": true
       },
       {
@@ -20,7 +20,7 @@
     "factory_valid_control": "uses calibration"
   },
   "forced_fallback_factory_gamma": "PASS",
-  "dolby_and_hdr_auto_dispatch": "PASS",
+  "dolby_and_mode_c_dispatch": "PASS",
   "dolby_vision_mode_open": "PASS",
   "hdr_colour_paths": {
     "calibration_valid": {

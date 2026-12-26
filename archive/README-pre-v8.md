@@ -234,11 +234,11 @@ The V6 release keeps both dual-v1.0.1 changes and adds a fix for the yellow cast
 | --- | --- | --- |
 | White point of HDR Auto | Warm. With valid factory calibration data, HDR Auto builds its colour tables from the panel calibration, and its colour-space table holds white point x, y = 0.315, 0.335 | Matches HDR Game: x, y = 0.3265, 0.331, and HDR Auto takes the same colour path as HDR Game |
 | White point of HDR Photo, HDR Movie, and HDR Game | x, y = 0.3265, 0.331 | Unchanged |
-| Gamma in Dolby Vision and HDR Auto | Factory calibration record when it is valid | A highlight curve with the same maximum output. Input codes up to 768 keep the factory response, and codes 768 to 1023 use a smooth shoulder |
+| Gamma in the shared DV / mode `0xC` loader | Factory calibration record when it is valid | The curve follows the default linear fallback through code 768, then rises to 16380 at code 1023 |
 | Gamma in HDR Photo, HDR Movie, HDR Game, and TB400 | Fixed preset tables | Unchanged |
 | HDR brightness drop at 40:01 and HDR Auto panel profile | Drops to 578 at 41:51 | Unchanged from dual-v1.0.1: brightness holds at 1023 |
 
-The highlight curve does not raise peak brightness. It gives input codes 768 to about 944 more separate levels and codes above about 944 fewer, which moves visible detail from the very top of the range into the upper highlights. [Curve values and level distribution](../docs/hdr-auto-fix.md#the-highlight-gamma-curve)
+Ordinary V6 HDR10 Auto uses the three static tables selected at `0x2952B4`. The following highlight curve applies to the shared fallback loader. It gives input codes 768 to about 944 more separate levels and codes above about 944 fewer, which moves visible detail from the very top of the range into the upper highlights. [Curve values and level distribution](../docs/hdr-auto-fix.md#the-highlight-gamma-curve)
 
 ### Install V6
 
@@ -248,7 +248,7 @@ The updater accepts the factory firmware, dual-v1.0.1, and the earlier test buil
 
 ### Verification status
 
-- **Emulator checks pass for the released build.** HDR Auto and HDR Game produce identical colour output, the firmware's own boot-time inflater unpacks the image, and the highlight curve is written for every tested entry point and calibration state.
+- **Emulator checks pass for the released build.** HDR Auto and HDR Game produce identical colour output, the firmware's own boot-time inflater unpacks the image, and the shared loader writes the highlight curve for the tested calibration states with writing enabled.
 - **The HDR Auto white-point fix was confirmed on one physical monitor** with the build that preceded V6. V6 differs from it only in two colour-temperature instructions that are back at their factory bytes.
 - **V6 itself has not yet been flashed to a monitor.** The monitor's factory calibration data could not be read, so the difference between the highlight curve and the factory calibration curve is not measured.
 

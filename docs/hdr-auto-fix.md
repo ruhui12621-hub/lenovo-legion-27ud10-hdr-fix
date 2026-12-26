@@ -21,13 +21,13 @@ Two colour-temperature instructions, at `0x3ABB60` and `0x293174`, were patched 
 
 ## Root cause of the HDR Auto yellow cast
 
-The HDR colour configuration routine at `0x295284` has two paths, selected at `0x2956D2` by the value returned from `0x389D58`.
+During panel initialization at `0x29532C`, `0x2953CF` first calls `0x293211` to read the per-unit gamut and luminance record. Failure leads directly to `0x2953DB`. On success, factory code calls `0x389D58` at `0x2956CE` and branches at `0x2956D2`. V5 through V10 redirect the call to `0x29D4BC`, which always returns 1. They still request the record but use the static path.
 
-- **Picture modes 1 to 3** (HDR Photo, HDR Movie, HDR Game) take the `0x2953DB` static path: they read the static gamut descriptor `0x25D15E` (`W = 0.3265, 0.3310`), call `0x2952B4` to load the three static compressed 1D LUTs (`0x20B5F0` / `0x20B730` / `0x20B870`, full-scale `15728 / 15964 / 16304`, R -3.5%, G -2.1%, B 99.6%), and skip factory per-unit RGB Gain. Because `0x25D15E` declares a warm native white point `(0.3265, 0.3310)` to the 3×3 gamut matrix (`0x3A8C11`), the matrix cuts Red by ~13.9% (`R: 0.861, G: 0.977, B: 1.000`), producing a cooler look.
-- **Picture mode 0** (HDR Auto, and mode 4 TB400) underflows in that subtraction, so the test returns 0 and HDR Auto takes the per-unit factory calibration path (`0x2956D6` → `0x295D85`). This path loads three per-unit calibration records: (1) measured gamut/luminance via `0x293211` → `0x3A98D4`, (2) measured 3-channel 1D LUT via `0x2935E3` → `0x3A88A6`, and (3) **per-unit 3-byte RGB Gain** via `0x2931E4` → `0x3A8851` (applied later by `0x3A8B04` → `0x3AD384` to `0x29D69A`, which HDR Game never calls).
+- **Picture modes 1 to 3** (HDR Photo, Movie and Game) use the static path at `0x2953DB`. They read the gamut descriptor `0x25D15E` (`W = 0.3265, 0.3310`), load the three compressed panel LUTs via `0x2952B4` and skip per-unit RGB gain. The original tables at `0x20B5F0 / 0x20B730 / 0x20B870` decode to `15727 / 15963 / 16304` at x = 1023, or 96.08%, 97.53% and 99.61% of `16368`. V9 and V10 replace the contents of those three tables. The panel LUTs and the fixed picture presets are separate.
+- **Picture modes 0 and 4** (HDR Auto and TB400) fall outside the factory preset range of 1 to 3. With a valid record the factory test returns 0. The calibration path (`0x2956D6` → `0x295D85`) processes the gamut and luminance record already requested at `0x293211`, loads the panel LUT via `0x2935E3` → `0x3A88A6` and sets per-unit RGB gain via `0x2931E4` → `0x3A8851`. The gain is applied later by `0x3A8B04` → `0x3AD384` → `0x29D69A`.
 - **Static fallback white point**: if any of the 10 measured gamut/luminance fields is out of range, mode 0 falls back to `0x25D138` (`W = 0.3150, 0.3350`), whose 3×3 matrix weights (`R: 0.965, G: 0.950, B: 1.000`) also cut far less Red than HDR Game's `0x25D15E`. The primaries in both tables are identical.
 
-The panel-table path only runs when the calibration record passes its checksum, which is the case on the monitor that was tested. Correcting the table alone therefore left the cast unchanged. The release corrects both: the table entry and the branch.
+The reported monitor behaviour was consistent with a valid record. Changing the static descriptor alone left the cast unchanged. V6 also redirects the branch.
 
 Running the routine in the emulator for all four modes and comparing each with HDR Game gives:
 
@@ -39,9 +39,11 @@ Running the routine in the emulator for all four modes and comparing each with H
 
 The 12 remaining bytes in the second row are the white point in the panel gamut table at `0x26D290`: 0.315, 0.335 for HDR Auto against 0.3265, 0.331 for HDR Game. The table correction removes them.
 
-## Gamma replacement, tested end to end
+## Shared gamma loader tests
 
-The earlier gamma tests called the calibration reader and the LUT builder separately. The test in `verify_gamma_e2e.py` instead starts at the firmware's own gamma entry points, runs everything natively, and replaces only hardware I/O. It then reads back the 1024 values per channel written to the panel LUT RAM at `0xC23840`.
+[The loader tests](../archive/hdr-auto/verify_gamma_e2e.py) use synthetic calibration data and simulated I/O. They run the firmware CRC, selection, decoder and interpolation code and collect masked 14-bit writes. The table below covers the primary destination `0xC23840`. The alternate mode `0xC` test forces `0x294C75` to return 1 and verifies all 3,072 values at `0xC25040` while the primary region receives none.
+
+**Ordinary HDR10 Auto needs a separate test.** The mode `0xC` block starts after the dispatcher has compared the input mode with `0xC` at `0x37EE17`. The [V8 detector test](../src/v8/verify_gamma_v8.py) instead starts at `0x297497`. In that fixture, Auto is picture setting 0 and `0x37F0B9` calls `0x37E825(win, 1)`. V7 and V8 both write the same static LUTs. See the [trace and red-channel control](v8-handoff.md#区分模式和写表路径).
 
 | Entry point | Used by | Calibration record | Factory firmware writes | Released firmware writes |
 | --- | --- | --- | --- | --- |
@@ -50,9 +52,9 @@ The earlier gamma tests called the calibration reader and the LUT builder separa
 | `0x37EE40`, calling `0x293655` at `0x37EE5B` | Dolby Vision / mode `0xC` (previously mislabelled as ordinary HDR Auto; ordinary HDR10 enters `0x37E825(win, 1)` and does not call `0x37EE40`) | Valid, bad checksum, or absent | As above | New curve |
 | `0x2936A5` | Third loader | Valid, bad checksum, or absent | As above | New curve |
 
-- **The new curve is written in every tested combination**, and all three channels are identical.
-- **Panel configuration does not matter.** With panel configuration 3 or 4 the factory firmware uses two other fallback tables; the released firmware writes the new curve in those cases as well.
-- **The fixed preset tables of HDR Photo, HDR Movie, HDR Game, and TB400 are byte-identical to the factory firmware.** These modes never read the calibration record.
+- **The new curve is written in the tested V6 shared-loader cases with mask 1**, and all three channels are identical.
+- **Panel selection matters on factory fallback.** Configurations 3 and 4 select separate RGB table sets. V6 replaces all seven tables with the same curve.
+- **The fixed preset tables of HDR Photo, HDR Movie, HDR Game, and TB400 are byte-identical to the factory firmware.** The fixed tables are separate from the panel LUT configured at `0x29532C`.
 - **The content of the factory calibration record could not be read**, so the difference between the new curve and what the tested monitor showed with the factory firmware is unknown.
 
 ### How the calibration reader is used
@@ -63,9 +65,9 @@ A byte-by-byte scan finds three call sites for the calibration reader at `0x2935
 | --- | --- | --- |
 | `0x293665` | Gamma loader `0x293655` | Loads the new curve. This is the intended effect. |
 | `0x29361C` | Dolby Vision / mode `0xC` alternate branch (`0x29360F`, reached from `msDrvHDRAutoDetect` / `0x37EE40`) | Uses the second LUT RAM region at `0xC25040` when its write mask is nonzero |
-| `0x2935F1` | Factory-calibration 1D LUT path of `0x29532C` (`0x295D89`) | Not reached in V6/V7/V8 because `0x2956CE` redirects HDR Auto to `0x2953DB`. Note: `0x2953DB` instead calls `0x2952B4`, which loads the unmodified static compressed 1D LUTs (`0x20B5F0` / `0x20B730` / `0x20B870`, midtone dip ~2.5–3.0%, full-scale `15728 / 15964 / 16304`), and `HDR_MainProcess` → `0x3A959C` writes those tables to `0xC23840` in ordinary HDR10. |
+| `0x2935F1` | Factory-calibration 1D LUT path of `0x29532C` (`0x295D89`) | Not reached in V6/V7/V8 because `0x2956CE` redirects HDR Auto to `0x2953DB`. In these versions `0x2953DB` calls `0x2952B4`, which loads the unmodified static compressed 1D LUTs (`0x20B5F0` / `0x20B730` / `0x20B870`, RGB at x = 512 is `7436 / 7524 / 7756`, at x = 1023 it is `15727 / 15963 / 16304`), and `HDR_MainProcess` → `0x3A959C` writes those tables to `0xC23840` in ordinary HDR10. |
 
-The third row matters for builds that contain the gamma change without the branch change: in those builds, forcing the fallback also replaces the calibration data that HDR Auto uses for its panel tables.
+In Gamma V2, a valid gamut record can take HDR Auto through `0x295D89`. The forced fallback then affects the panel LUT via `0x2935E3`. This path is separate from the mode `0xC` block.
 
 ## The highlight gamma curve
 
@@ -94,7 +96,7 @@ Because the segment keeps the factory slope at its start and reaches the same en
 
 ## Limits of these results
 
-- **The LUT enable bit was set by hand.** The LUT builder at `0x29CE18` writes values only when bit 0 of the per-window flag at `0x564C4C + 0xAC × window + 0x2A` is set. Otherwise the whole flow clears the LUT RAM and writes no values, in the factory firmware and in the release alike. The gamma entry points do not set this bit. The code that does, at `0x2F60CA`, is reached through a branch table and could not be executed in the emulator. If the bit is clear on a real monitor, neither the factory gamma tables nor the new curve takes effect.
+- **The tests set the write mask explicitly.** At `0x29CE5C` the firmware reads a 16-bit mask at `0x564C4C + 0xAC × window + 0x2A`. It scans the bits by shifting at `0x29CF33`. Both `0x1` and `0x2` produced LUT writes in the shared-loader test. A zero mask produced no 14-bit values. Clearing the primary region and programming LUT values are separate operations. The active hardware path and mask on a physical display remain unverified.
 - **The released EXE has not been run on a monitor.** The white-point and branch changes were confirmed on one physical monitor in the build that preceded the release. The release differs from that build only by the two colour-temperature instructions at factory bytes.
 - **The calibration record on the tested monitor was modelled with test data.** Its validity follows from the branch that the monitor was observed to take. Its contents are unknown.
 - **Two functions were not executed.** The multi-table loader at `0x2938C0` depends on boot-time state that the emulator does not reproduce, so it was only read. The colour configuration routine stops in the emulator at `0x348627` with a memory access error for every firmware and mode, so code after that point was not compared.
@@ -141,8 +143,8 @@ Key paths are V6 → V7 in four sectors, V7 → dual in five, dual → V7 in fiv
 
 ### V7 verification record
 
-- `verify_v7.py` passes structural checks, the native boot inflater, anti-dimming and mode switching, forced fallback with valid/bad/absent calibration, Dolby Vision and HDR Auto dispatch, calibration-independent HDR Auto colour output, and factory colour-temperature gain behaviour.
-- `verify_gamma_v7_e2e.py` starts at the real firmware entry points and checks every one of the 1,024 entries in all three channels. V7 writes the default linear table for every calibration state. Panel configurations 3 and 4 select the same tables and final LUT output as the factory fallback path. V6 is retained as a highlight-shoulder control.
+- `verify_v7.py` passes structural checks, the native boot inflater, anti-dimming and mode switching, forced fallback with valid/bad/absent calibration, Dolby Vision and mode `0xC` dispatch, calibration-independent HDR Auto colour output, and factory colour-temperature gain behaviour.
+- `verify_gamma_v7_e2e.py` starts at the real firmware entry points and checks every one of the 1,024 entries in all three channels. With the default selector and mask 1 the tested V7 fallback loaders write the default linear table for all three simulated calibration states. Panel configurations 3 and 4 select the same tables and final LUT output as the factory fallback path. V6 is retained as a highlight-shoulder control.
 - `verify_flash_select.py` passes all 36 source × target × check/apply simulations using the production `run_session` audit, erase, program, and readback implementation. It also passes V6 → V7 → dual → V7 → dual → V7 and rejects an unknown source without a write.
 - The Python 3.12 packaged EXE passes both target self-tests and all 18 source/target `--verify-reference` combinations. Version and bundled license resource checks pass.
 

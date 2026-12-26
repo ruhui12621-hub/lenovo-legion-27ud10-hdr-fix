@@ -146,7 +146,7 @@
         ]
       }
     },
-    "hdr_auto": {
+    "dv_mode_c": {
       "factory/valid": {
         "tables": [
           "other",
@@ -707,17 +707,20 @@
     "v6/calibration_valid": [],
     "v6/no_calibration": []
   },
-  "hdr_auto_alternate_branch": {
+  "dv_mode_c_alternate_branch": {
     "factory": {
-      "gamma_values_written": 0,
+      "values_at_0xC23840": 0,
+      "values_at_0xC25040": 3072,
       "calibration_reader_runs": 1
     },
     "gamma-v2": {
-      "gamma_values_written": 0,
+      "values_at_0xC23840": 0,
+      "values_at_0xC25040": 3072,
       "calibration_reader_runs": 1
     },
     "v6": {
-      "gamma_values_written": 0,
+      "values_at_0xC23840": 0,
+      "values_at_0xC25040": 3072,
       "calibration_reader_runs": 1
     }
   },

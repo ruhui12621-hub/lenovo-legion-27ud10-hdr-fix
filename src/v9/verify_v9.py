@@ -1,17 +1,17 @@
-"""End-to-end AEON emulator verification for V9.
+"""AEON panel initialization and LUT write checks for V9.
 
 Checks:
   1. Reproducibility of firmware-v9.bin and exact byte-level diff vs dual-v1.0.1.
   2. Native AEON execution of HDR_InitPanelColorConfig (0x29532C) in HDR Auto (mode 0)
      with valid factory calibration:
-       - skips factory gamut, factory 1D LUT, and factory RGB Gain (0x48DF08 == 0);
+       - requests the gamut record but uses static gamut and LUT data without per-unit RGB Gain (0x48DF08 == 0);
        - loads factory 0x25D138 white point (0.3150, 0.3350) into 0x26D290;
        - loads 0x20B5F0/0x20B730/0x20B870 via 0x2952B4 into 0x48DB47 (ValidFlag == 1);
   3. Native AEON execution of HDR_ApplyPanel1DLUTToHW (0x3A959C) -> Gamma_WriteLUTRam_0xC23840
      (0x29D2B3) -> Gamma_BuildAndWrite1024LUT (0x29CE18):
        - writes all 1,024 entries x 3 channels to 0xC23840;
        - every entry satisfies R[x] == G[x] == B[x] == 16 * x (strictly linear);
-       - control run on V8 confirms V8 writes non-linear cool-tinted 0x20B5F0.. instead.
+       - control run on V8 confirms V8 writes non-linear 0x20B5F0.. instead.
   4. Native boot inflater check via verify_boot.
 """
 from collections import Counter
@@ -85,8 +85,9 @@ def run_hdr10_1dlut_pipeline(image):
 
     # Extract 3x1024 LUT values written to 0xC23840 (2 bytes per entry, 0x800 stride per channel)
     ram = {}
-    for addr, val, _ in lut:
-        ram[addr] = val & 0xFFFF
+    for addr, val, mask in lut:
+        if mask == 0x3FFF:  # Exclude byte-wise zero fill, including at code 0.
+            ram[addr] = val & mask
     channels = {}
     for ch in (0, 1, 2):
         base = gamma_e2e.LUT + ch * 0x800
@@ -118,7 +119,8 @@ def main():
 
     res_v8 = run_hdr10_1dlut_pipeline(v8)
     assert abs(res_v8["wx"] - 0.3127) < 1e-6 and abs(res_v8["wy"] - 0.3290) < 1e-6, res_v8
-    assert res_v8["lut"][0] != linear and res_v8["lut"][0][1023] < res_v8["lut"][2][1023]
+    assert [res_v8["lut"][ch][512] for ch in range(3)] == [7436, 7524, 7756]
+    assert [res_v8["lut"][ch][1023] for ch in range(3)] == [15727, 15963, 16304]
     print(f"PASS V8 control: W=(0.3127, 0.3290), HDR10 1D LUT non-linear "
           f"(code 1023 = {res_v8['lut'][0][1023]}/{res_v8['lut'][1][1023]}/{res_v8['lut'][2][1023]})")
 

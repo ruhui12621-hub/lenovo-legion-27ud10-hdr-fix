@@ -1,6 +1,6 @@
-"""End-to-end gamma verification for V7 using the firmware's own entry points.
+"""Check selected V7 fallback loaders, including DV / mode 0xC.
 
-Reads the final 1024-point RGB LUT writes. V7 must use the factory default linear
+Reads the final 1024-point RGB LUT writes. With the default selector V7 must use the factory default linear
 LUT (y=16x) for every calibration state, while retaining the original per-panel
 configuration tables and V6's forced fallback branch.
 """
@@ -80,7 +80,7 @@ def main():
 
     # The forced gamma fallback must not reintroduce the calibration colour path.
     rv = lambda value: (lambda c: (c.r.__setitem__(3, value), c.__setattr__("pc", c.r[9])))
-    watch = {0x295D89: "panel_table_path_copy", 0x37F121: "hdr_auto_alt_load"}
+    watch = {0x295D89: "panel_table_path_copy", 0x37F121: "dv_mode_c_alt_load"}
     consumers = {}
     for label, extra in (("calibration_valid", {0x293211: rv(1)}), ("no_calibration", {})):
         hits = []

@@ -33,7 +33,7 @@ def func_start(rt, inner):
             prev_jr = p + x['len']
         p += x['len']
     return prev_jr
-for name, inner in (('DV caller fn', 0x37E9A4), ('HDR Auto fn', 0x37EE5B), ('0x2936A5 caller fn', 0x2944F6)):
+for name, inner in (('DV caller fn', 0x37E9A4), ('DV mode 0xC block', 0x37EE5B), ('0x2936A5 caller fn', 0x2944F6)):
     s = func_start(stk, inner)
     print(f'{name}: inner {inner:#x} start~{s:#x}' if s else f'{name}: ?')
     if s:

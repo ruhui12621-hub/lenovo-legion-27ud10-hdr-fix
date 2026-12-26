@@ -4,7 +4,7 @@
   "anti_dimming_and_mode_switching": "PASS",
   "forced_fallback_new_gamma": "PASS",
   "gamma_luts_full": "PASS",
-  "dolby_and_hdr_auto_dispatch": "PASS",
+  "dolby_and_mode_c_dispatch": "PASS",
   "dolby_vision_mode_open": "PASS",
   "ct_patches": {
     "path_a": "0x3ABB60 d0 e0 3b d6 -> d0 e0 37 96 (warm 0x3AC2DA -> unit 0x3AC252)",

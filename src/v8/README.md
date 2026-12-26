@@ -10,7 +10,9 @@ The release launcher packages two immutable firmware targets. The generated plan
 | `launch_select.py` | Checkbox menu, audit, and `APPLY` confirmation |
 | `build_exe_select.py` | Bundles the Dual and V8 target images |
 | `verify_flash_select.py` | Exercises the production read/write flow against simulated Flash |
-| `verify_gamma_v8.py` | Checks the native Gamma decoding and both HDR Auto LUT RAM regions |
+| `verify_gamma_v8.py` | Checks DV / mode 0xC fallback at both LUT regions and runs ordinary HDR10 Auto from detection with V7 and red-only controls |
+
+V8 redirects the cfg3 and cfg4 fallback descriptors. In the simulated ordinary HDR10 Auto path, V7 and V8 write identical non-linear static LUTs. The older menu label in the published EXE overstated the scope of this change.
 
 ### Build and verify
 

@@ -1,4 +1,5 @@
-"""Check the RGB LUT written by the native gamma loaders in V8."""
+"""Distinguish V8 fallback loaders from ordinary HDR10 Auto detection."""
+import json
 import sys
 from pathlib import Path
 
@@ -8,6 +9,7 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "archive/hdr-auto")]
 
 import build_v8
 import verify_gamma_e2e as gamma
+import aeondis
 
 
 def select_alternate(cpu):
@@ -15,14 +17,141 @@ def select_alternate(cpu):
     cpu.pc = cpu.r[9]
 
 
+def hdr10_auto(image, red_override=None):
+    """Inject HDR10 metadata, a valid panel record and window 0 with LUT mask 1.
+
+    Simulate hardware, system services and unrelated brightness/tone processing.
+    Execute detection, mode selection, panel LUT selection and writes natively.
+    The optional override affects only the emulator's copy of the red source.
+    """
+    g = gamma.g
+    cpu, writes, _, _ = g.make_cpu(image, "valid")
+    static = 0x20B5F0 - cpu.base
+    if red_override is not None:
+        assert len(red_override) == 0x140
+        cpu.mem[static:static + 0x140] = red_override
+
+    # Map the high RAM used by the upstream detector into the emulator buffer.
+    original_offset = cpu._off
+    cpu.mem.extend(bytes(0x3000000))
+
+    def offset(address, length):
+        if 0x80000000 <= address and address + length <= 0x83000000:
+            return 0x800000 + address - 0x80000000
+        return original_offset(address, length)
+
+    def fill(c):
+        dst, value, size = c.r[3:6]
+        start = offset(dst, size)
+        c.mem[start:start + size] = bytes([value & 255]) * size
+        c.pc = c.r[9]
+
+    def metadata(c):
+        dst = c.r[3]
+        start = offset(dst, 32)
+        c.mem[start:start + 32] = bytes(32)
+        c.sb(dst + 1, 0x1A)
+        c.sb(dst + 3, 2)
+        c.sh(dst + 0x16, 1000)
+        c.sh(dst + 0x1A, 400)
+        c.pc = c.r[9]
+
+    def gamut(c):
+        # Same in-range sample as the V9 panel configuration test.
+        fields = (1000, 10000000, 6800, 3100, 2500, 7120, 1450, 620, 3250, 3450)
+        for i, value in enumerate(fields):
+            c.sw(c.r[3] + 4 * i, value)
+        c.r[3] = 1
+        c.pc = c.r[9]
+
+    def zero(c):
+        c.r[3] = 0
+        c.pc = c.r[9]
+
+    cpu._off = offset
+    services = (
+        0x241708, 0x20E375, 0x23F9EE, 0x34F340, 0x2F6496, 0x2F8013, 0x3D254E,
+        0x3AAECA, 0x3DA99B, 0x3DA889, 0x350ECA, 0x380CF6, 0x33FE2E, 0x3A1BA9,
+        0x397471, 0x3AA72C, 0x3A8FCB, 0x341E71,
+    )
+    cpu.stubs.update(dict.fromkeys(services, zero))
+    cpu.stubs.update({0x3A94DA: metadata, 0x293211: gamut, 0x3E2B99: fill})
+    cpu.sb(g.SETTINGS + 0x9D, 0)  # Auto picture setting, distinct from input mode 1
+    cpu.sb(g.SETTINGS + 0x144, 1)
+    cpu.sb(g.SETTINGS + 0x3D, 1)
+    cpu.sb(g.SETTINGS + 0x52, 1)
+    cpu.sb(g.SETTINGS + 0xA7, 0)
+    cpu.sb(g.SETTINGS + 0xAB, 3)  # cfg3 distinguishes V7 and V8 on fallback
+    cpu.sh(g.LUT_FLAG, 1)
+    cpu.sb(0x22720C, 2)
+    cpu.sb(0x227210, 0)
+    cpu.sb(0x561027, 0)
+
+    checkpoints = [
+        0x297497, 0x37EBB1, 0x37F0B9, 0x37E825, 0x29532C, 0x293211, 0x2956CE,
+        0x29D4BC, 0x2953DB, 0x2952B4, 0x3A88A6, 0x3A959C, 0x29D2B3,
+    ]
+    watch = set(checkpoints) | {0x37EE40, 0x293576, 0x290184, 0x2931E4, 0x3A8851}
+    trace = []
+    writes.clear()
+    cpu.r[1], cpu.r[3], cpu.r[9] = g.STACK, 0, g.RET_MAGIC
+    cpu.pc = 0x297497
+    for _ in range(1_100_000):
+        if cpu.pc == g.RET_MAGIC:
+            break
+        if cpu.pc in watch:
+            trace.append(cpu.pc)
+        if cpu.pc == 0x37E825:
+            assert tuple(cpu.r[3:5]) == (0, 1)
+        if cpu.pc == 0x3A88A6:
+            src = offset(cpu.r[4], 960)
+            assert cpu.mem[src:src + 960] == cpu.mem[static:static + 960]
+        cpu.step()
+    else:
+        raise AssertionError(f"HDR10 detector stalled at {cpu.pc:#x}")
+    assert trace == checkpoints, [hex(pc) for pc in trace]
+    assert cpu.lw(0x48DF10) == 1 and cpu.lb(g.SETTINGS + 0x9D) == 0
+    assert sum(mask == 0x3FFF for _, _, mask in writes) == 3072
+    lut = gamma.lut_of(writes)
+    assert all(None not in channel for channel in lut.values())
+    return lut
+
+
+def check_hdr10(v7, v8, linear):
+    # Guard the original misidentification against the actual mode dispatch.
+    preset = ROOT / "tools/aeon-decompiler/presets/symbols_27ud10.json"
+    labels = json.loads(preset.read_text(encoding="utf-8"))["functions"]
+    mode_c = gamma.ENTRIES["dv_mode_c"][0]
+    assert labels[f"0x{mode_c:X}"] == "DV_ModeC_LoadGammaEntry"
+    runtime = gamma.runtime(v8)
+    for pc, mode in ((0x37EE1D, 0xC), (0x37F0B7, 1)):
+        arg = aeondis.decode(runtime, pc - 0x200000, pc)
+        call = aeondis.decode(runtime, pc + 2 - 0x200000, pc + 2)
+        assert arg["mnem"] == "b.movi" and arg["ops"] == f"r4,{mode:#x}", arg
+        assert call["mnem"] == "b.jal" and call["target"] == 0x37E825, call
+
+    lut = hdr10_auto(v8)
+    assert lut == hdr10_auto(v7)
+    assert [lut[c][512] for c in range(3)] == [7436, 7524, 7756]
+    assert [lut[c][1023] for c in range(3)] == [15727, 15963, 16304]
+    errors = [sum(x != y for x, y in zip(lut[c], linear)) for c in range(3)]
+    assert errors == [1023, 1023, 1016], errors
+    # Changing only 0x20B5F0 must linearize red and preserve green and blue.
+    start = 0x203177 - 0x200000
+    table = gamma.runtime(gamma.STOCK)[start:start + 0x140]
+    assert hdr10_auto(v8, table) == {0: linear, 1: lut[1], 2: lut[2]}
+    print("PASS HDR10 Auto: V7 == V8, 3062/3072 non-linear entries, red-only control passed.")
+
+
 def main():
     v7 = (HERE / "firmware-v7.bin").read_bytes()
     v8 = (HERE / "firmware-v8.bin").read_bytes()
     assert v8 == build_v8.build_v8(v7)
     linear = [16 * code for code in range(1024)]
+    check_hdr10(v7, v8, linear)
     cases = 0
     loaders = [(entry, {}, gamma.g.LUT) for entry in gamma.ENTRIES]
-    loaders.append(("hdr_auto", {0x294C75: select_alternate}, 0xC25040))
+    loaders.append(("dv_mode_c", {0x294C75: select_alternate}, 0xC25040))
     for entry, overrides, lut_base in loaders:
         for selector in ((0, 0), (0, 3), (0, 4)):
             for state in gamma.STATES:
@@ -35,19 +164,19 @@ def main():
                 print(f"PASS {entry} {selector} {state} RAM {lut_base:#x}", flush=True)
 
     for config in (3, 4):
-        control = gamma.run(v7, "hdr_auto", "valid", selector=(0, config))
+        control = gamma.run(v7, "dv_mode_c", "valid", selector=(0, config))
         assert control["err"] is None
         assert control["tables"] == [f"cfg{config}-{channel}" for channel in "RGB"]
         assert any(channel != linear for channel in control["lut"].values())
         print(f"PASS V7 cfg{config} control", flush=True)
 
     for entry, overrides, lut_base in loaders:
-        if entry == "hdr_auto":
+        if entry == "dv_mode_c":
             disabled = gamma.run(v8, entry, "valid", selector=(0, 3),
                                  enable=0, extra=overrides, lut_base=lut_base)
             assert disabled["err"] is None
             assert all(value is None for channel in disabled["lut"].values() for value in channel)
-    print(f"All {cases} V8 gamma cases passed, plus two V7 controls and both disabled HDR Auto paths.")
+    print(f"All {cases} V8 fallback cases passed, plus two V7 controls and both disabled mode 0xC paths.")
 
 
 if __name__ == "__main__":

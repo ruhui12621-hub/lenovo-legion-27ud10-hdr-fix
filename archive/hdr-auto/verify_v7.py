@@ -99,11 +99,11 @@ def structure(original, base, v6, candidate):
 def forced_fallback(original, base, v6, candidate):
     factory_default = at(runtime_of(original), 0x203177, 0x140)
     scenarios = []
-    for checksum, label in ((0x1234, "valid"), (0x9999, "bad_checksum"), (0, "absent")):
-        rv, buffer = va.cal_read(candidate, checksum)
+    for label in ("valid", "badsum", "absent"):
+        rv, buffer = va.cal_read(candidate, label)
         assert rv == 1 and buffer == factory_default, (label, rv)
         scenarios.append({"calibration": label, "factory_default_table": True})
-    rv, buffer = va.cal_read(original, 0x1234)
+    rv, buffer = va.cal_read(original, "valid")
     assert rv == 0 and buffer != factory_default, "factory valid calibration control failed"
     RESULTS["forced_fallback"] = {"candidate": scenarios, "factory_valid_control": "uses calibration"}
 
@@ -147,7 +147,7 @@ def main():
     check("native_decompressor_boot", lambda: va.native_boot(original, base, candidate))
     check("anti_dimming_and_mode_switching", lambda: va.anti_dimming_and_modes(original, base, candidate))
     check("forced_fallback_factory_gamma", lambda: forced_fallback(original, base, v6, candidate))
-    check("dolby_and_hdr_auto_dispatch", lambda: va.dispatch_paths(original, base, candidate))
+    check("dolby_and_mode_c_dispatch", lambda: va.dispatch_paths(original, base, candidate))
     check("dolby_vision_mode_open", lambda: va.dolby_vision_mode(original, base, candidate))
     check("hdr_auto_calibration_independent", lambda: hdr_colour_paths(original, base, v6, candidate))
     check("ct_gain_factory_behaviour", lambda: v6check.ct_gain_factory_behaviour(original, base, candidate))

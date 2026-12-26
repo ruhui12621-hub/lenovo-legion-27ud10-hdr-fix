@@ -31,4 +31,6 @@ python "$dec/aeon_export.py" -i work/before.bin -o work/single --symbols "$dec/p
 
 ## 如何理解结果
 
-预设中的 49 个函数地址也是递归分析的起点。在本项目的原厂样本上，无预设发现 4,668 个入口，使用预设发现 4,683 个。无预设时漏掉了已知的 `0x397165` 计时器入口。所有已发现函数均可导出，不代表覆盖全部代码或解析了间接调用。核对行为时结合反汇编和 [AEON 模拟器](../../research/README.md)。
+以 27UD-10 为例，分析 HDR 自动检测可用 `--only HDR_ProcessInputDetection,HDR_DetectAndDispatchMode,HDR_ApplyModeAndColor,HDR_LoadStaticPreset1DLUT`。`DV_ModeC_LoadGammaEntry`（`0x37EE40`）只标记模式 `0xC` 内的加载代码块，单独导出会漏掉上游模式判断。请对照 [V8 的两条执行路径](../../docs/v8-handoff.md#区分模式和写表路径)。
+
+预设中的 53 个代码地址也是递归分析的起点，包含函数内部的代码块。在本项目的原厂样本上，无预设发现 4,668 个入口，使用预设发现 4,683 个。无预设时漏掉了已知的 `0x397165` 计时器入口。所有已发现函数均可导出，不代表覆盖全部代码或解析了间接调用。核对行为时结合反汇编和 [AEON 模拟器](../../research/README.md)。

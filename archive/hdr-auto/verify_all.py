@@ -5,7 +5,7 @@ Covers every item requested for the new patch:
   2. mode switching has no errors
   3. Dolby Vision opens normally (gamma swapped, saturation, inherits brightness
      config: TB400 dim, HDR Auto bright via the retained profile-0 patch)
-  4. HDR Auto applies the NEW gamma curve (forced fallback even when the
+  4. The shared loader applies the NEW gamma curve (forced fallback even when the
      factory calibration record is valid)
   5. extra: native decompressor boot, full-curve decode, CRC, 3-channel LUT,
      inversion path, monotonic/full-scale, calibration-failure paths, and
@@ -18,7 +18,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).parent
 sys.path[:0] = [str(REPO / "src"), str(REPO / "research"),
-                str(REPO / "research/vendor/aeon"), str(HERE)]
+                str(REPO / "research/vendor/aeon"), str(HERE),
+                str(REPO / "archive/legacy-patches")]
 import mst9u6_hdr_repair as repair
 import mst9u6_hdr_dimming_auto as dual
 import mst9u6_flash as flash
@@ -125,48 +126,33 @@ def anti_dimming_and_modes(original, base, candidate):
                                      "bright_hdr_auto_retained": True}
 
 
-# -------------------------------------- 4. HDR Auto / DV forced fallback path
-def cal_read(image, stored_checksum, data_byte=0x40):
-    """Execute cal-read 0x293576 in the emulator with a controlled calibration
-    record. Returns (return_value, buffer@0x55351C)."""
-    d = runtime_of(image)
-    cpu = CPU(d, base=0x200000, size=0x800000)
-    b = 0x553514
-    for i in range(0x3CA):
-        cpu.sb(b + i, data_byte)
-    cpu.sb(b + 0x3C8, stored_checksum & 0xFF)
-    cpu.sb(b + 0x3C9, (stored_checksum >> 8) & 0xFF)
-    cpu.stubs[0x29300D] = lambda c: setattr(c, "pc", c.r[9])  # record already present
-    def csum(c):
-        c.r[3] = stored_checksum
-        c.pc = c.r[9]
-    cpu.stubs[0x2900F4] = csum
-    cpu.sw(0x228848, 0x570000)
-    cpu.sb(0x570000 + 0xA7, 0)
-    cpu.sb(0x570000 + 0xAB, 0)        # panel selector -> default descriptor
-    cpu.call(0x293576, 0, sp=0x57F000, limit=200000)
-    buf = bytes(cpu.mem[0x55351C - 0x200000:0x55351C - 0x200000 + 0x140])
-    return cpu.r[3], buf
+# -------------------------------------- 4. Shared gamma forced fallback path
+def cal_read(image, state):
+    """Use the firmware CRC routine for both record generation and verification."""
+    import gamma_e2e as g
+    cpu, _, _, _ = g.make_cpu(image, state)
+    cpu.sb(g.SETTINGS + 0xA7, 0)
+    cpu.sb(g.SETTINGS + 0xAB, 0)
+    cpu.call(0x293576, 0, sp=g.STACK, limit=600000)
+    start = g.BUF + 8 - cpu.base
+    return cpu.r[3], bytes(cpu.mem[start:start + 0x140])
 
 
 def forced_fallback(original, base, candidate):
     blob = (HERE / "new_table.bin").read_bytes()
     scenarios = []
     for label, image in (("reference", original), ("dual-base", base), ("candidate", candidate)):
-        for csum, desc in ((0x1234, "valid checksum"), (0x9999, "wrong checksum"),
-                           (0x0000, "zero checksum")):
-            rv, buf = cal_read(image, csum)
-            scenarios.append({"image": label, "case": desc, "return": rv,
-                              "uses_fallback_table": buf == blob})
-            if label == "candidate":
-                assert rv == 1 and buf == blob, (label, desc, rv, buf[:8].hex())
-            else:
-                # baseline: valid checksum keeps calibration data (no fallback)
-                if desc == "valid checksum":
-                    assert rv == 0 and buf != blob, (label, desc, rv)
-    RESULTS["forced_fallback"] = {"note": "candidate forces the new gamma table even "
-                                           "when the factory calibration record is VALID",
-                                   "scenarios": scenarios}
+        runtime = runtime_of(image)
+        default = runtime[0x3177:0x3177 + 0x140]
+        for state in ("valid", "badsum", "absent"):
+            rv, buf = cal_read(image, state)
+            expect_fallback = label == "candidate" or state != "valid"
+            assert rv == int(expect_fallback), (label, state, rv)
+            assert (buf == default) == expect_fallback, (label, state)
+            assert (buf == blob) == (label == "candidate"), (label, state)
+            scenarios.append({"image": label, "case": state, "return": rv,
+                              "uses_fallback_table": buf == default, "uses_new_curve": buf == blob})
+    RESULTS["forced_fallback"] = {"scenarios": scenarios}
 
 
 # ------------------------------------- 5. full gamma LUT via real firmware fn
@@ -181,14 +167,14 @@ def gamma_luts(original, base, candidate):
     ctrl = [cpu.lw(DEST + 4 * i) for i in range(257)]
     assert ctrl == quantize_controls(shoulder_lut())
 
-    target_slope_nodes = {0: 0, 768: 12288, 1023: 16380}
-    for panel_cfg in (0, 3, 4):       # all three descriptors
+    for panel_cfg, descriptor in ((0, 0x2032B8), (3, 0x203E04), (4, 0x203E1C)):
         for ch in range(3):
             cpu2 = CPU(d, base=0x200000, size=0x800000)
-            cpu2.mem[SRC - cpu2.base:SRC - cpu2.base + 320] = blob
+            table = cpu2.lw(descriptor + 4 * ch)
+            start = table - cpu2.base
+            assert d[start:start + 320] == blob, (panel_cfg, ch, hex(table))
             cpu2.sh(0x564C4C + 0x2A, 1)      # non-inverted
             cpu2.sw(0x486190, 0)
-            cpu2.sw(0x571000 + 4 * ch, SRC)
             writes = []
             def wr(c):
                 writes.append((c.r[3], c.r[4]))
@@ -197,7 +183,7 @@ def gamma_luts(original, base, candidate):
                 c.pc = c.r[9]
             cpu2.stubs[0x347B47] = wr
             cpu2.stubs[0x3488A1] = ret
-            cpu2.call(0x29CE18, 0, ch, 0x571000, sp=0x57F000, limit=200000)
+            cpu2.call(0x29CE18, 0, ch, descriptor, sp=0x57F000, limit=200000)
             expected = 0xC23840 + ch * 0x800
             assert len(writes) == 1024
             vals = [v for a, v in writes]
@@ -212,10 +198,10 @@ def gamma_luts(original, base, candidate):
     seen = []
     cpu3.stubs[0x347B47] = lambda c: (seen.append(c.r[4]), setattr(c, "pc", c.r[9]))
     cpu3.stubs[0x3488A1] = lambda c: setattr(c, "pc", c.r[9])
+    cpu3.sh(0x564C4C + 0x2A, 1)
     cpu3.sw(0x486190, 1)
     cpu3.call(0x29CE18, 0, 0, 0x571000, sp=0x57F000, limit=200000)
-    if seen:
-        assert seen[0] == 0x3FFF or seen[0] == 0, seen[0]
+    assert seen == [0x3FFF - v for v in vals], "inverted LUT mismatch"
     RESULTS["gamma_luts"] = {"channels": 3, "panel_configs": [0, 3, 4],
                              "lut_points": 1024, "full_scale": 16380,
                              "endpoint_exact": "0x3FFC (16380, max encodable)",
@@ -224,7 +210,7 @@ def gamma_luts(original, base, candidate):
                              "decoder_roundtrip": "PASS", "inversion_path_exercised": True}
 
 
-# ------------------------------------- 6. DV / HDR Auto dispatch reaches loader
+# ------------------------------------- 6. DV / mode 0xC dispatch reaches loader
 def dispatch_paths(original, base, candidate):
     d = runtime_of(candidate)
     import aeondis
@@ -233,15 +219,15 @@ def dispatch_paths(original, base, candidate):
     for x, b, i in aeondis.disasm(d, 0x37D218, 0x37D248, 0x200000):
         if i["target"] == 0x293655:
             hits_dv.append(hex(x))
-    # HDR Auto (mode 0) handler calls the same loader
-    hits_auto = []
+    # Mode 0xC block, after 0x37EE1D sets r4 = 0xC. HDR10 uses r4 = 1 at 0x37F0B7.
+    hits_mode_c = []
     for x, b, i in aeondis.disasm(d, 0x37EE40, 0x37EE70, 0x200000):
         if i["target"] == 0x293655:
-            hits_auto.append(hex(x))
+            hits_mode_c.append(hex(x))
     assert hits_dv == ["0x37d236"], hits_dv
-    assert hits_auto == ["0x37ee5b"], hits_auto
+    assert hits_mode_c == ["0x37ee5b"], hits_mode_c
     RESULTS["dispatch_paths"] = {"dolby_vision_loader_call": hits_dv,
-                                 "hdr_auto_loader_call": hits_auto,
+                                 "dv_mode_c_loader_call": hits_mode_c,
                                  "both_share_forced_fallback": True}
 
 
@@ -249,15 +235,15 @@ def dispatch_paths(original, base, candidate):
 def dolby_vision_mode(original, base, candidate):
     from verify_neutral_hdr import capture
     cases = []
-    for preset, name in ((1, "HDR Auto/Photo"), (4, "TB400")):
+    for preset, name in ((0, "HDR Auto"), (1, "HDR Photo"), (4, "TB400")):
         for dolby in (False, True):
             b_in, b_panel = capture(base, preset, dolby)
             c_in, c_panel = capture(candidate, preset, dolby)
             # New gamma patch must not disturb DV saturation or panel brightness.
             assert c_in == b_in and c_panel == b_panel, (name, dolby)
             profile = c_panel[4]           # luminance profile byte
-            if preset == 1:
-                assert profile == 0, "HDR Auto must stay on bright profile 0"
+            if preset in (0, 1):
+                assert profile == 0, "Auto/Photo must stay on bright profile 0"
             if preset == 4:
                 assert profile == 1, "TB400 must stay on dimmer profile 1"
             if dolby:
@@ -307,7 +293,7 @@ def main():
     check("anti_dimming_and_mode_switching", lambda: anti_dimming_and_modes(original, base, candidate))
     check("forced_fallback_new_gamma", lambda: forced_fallback(original, base, candidate))
     check("gamma_luts_full", lambda: gamma_luts(original, base, candidate))
-    check("dolby_and_hdr_auto_dispatch", lambda: dispatch_paths(original, base, candidate))
+    check("dolby_and_mode_c_dispatch", lambda: dispatch_paths(original, base, candidate))
     check("dolby_vision_mode_open", lambda: dolby_vision_mode(original, base, candidate))
     check("flash_fault_model", lambda: flash_faults(original, base, candidate))
     out = HERE / "verification-report.json"

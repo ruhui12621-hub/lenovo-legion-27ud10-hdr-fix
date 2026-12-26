@@ -15,7 +15,7 @@ from diff_mode import CPU2
 SETTINGS, STACK = 0x570000, 0x57FE00
 BUF = 0x553514            # calibration record (0x3CA bytes) / fallback tables (3 x 0x140 at +8)
 LUT = 0xC23840
-LUT_FLAG = 0x564C4C + 0x2A      # per-window LUT-kind mask, bit 0 = gamma LUT (read at 0x29CE5C)
+LUT_FLAG = 0x564C4C + 0x2A      # per-window write mask, scanned one bit at a time (0x29CE5C)
 HW_IO = {0x23D9E7, 0x23DC0F, 0x23D972, 0x23DBB3}
 WATCH = {0x293576: 'cal_read', 0x2935BD: 'fallback', 0x2935D2: 'checksum_ok', 0x2935DE: 'data_ok',
          0x290184: 'copy_fallback_table', 0x293655: 'loader', 0x34186D: 'build', 0x29CE18: 'lut',
@@ -77,8 +77,11 @@ def make_cpu(img, cal, extra=None):
     return cpu, lut, hits, snaps
 
 
-def run(img, entry, regs, cal, extra=None, limit=4_000_000, stop_at=()):
+def run(img, entry, regs, cal, extra=None, limit=4_000_000, stop_at=(), write_mask=None):
     cpu, lut, hits, snaps = make_cpu(img, cal, extra)
+    if write_mask is not None:
+        for window in range(4):
+            cpu.sh(LUT_FLAG + 0xAC * window, write_mask)
     for r, v in regs.items():
         cpu.r[r] = v
     cpu.r[9] = RET_MAGIC

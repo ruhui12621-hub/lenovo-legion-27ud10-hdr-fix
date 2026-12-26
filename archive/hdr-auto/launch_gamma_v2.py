@@ -121,7 +121,7 @@ def main(argv=None):
 
     repair.require(sys.platform == 'win32', 'Monitor access requires Windows with AMD ADL.')
     print(f'Lenovo 27UD-10 gamma-v2 firmware flasher {plan.VERSION}')
-    print('Dolby Vision / HDR Auto highlight shoulder Gamma, forced fallback table,')
+    print('Highlight shoulder Gamma in the shared fallback loader (including DV),')
     print('plus the existing no-dimming and bright HDR Auto profile patches.')
     print('Supported sources: factory firmware, or the installed dual-v1.0.1 update.')
     print('Use direct HDMI from the supported AMD GPU. Close HDRReset and other monitor tools.')

@@ -37,7 +37,7 @@ if __name__ == '__main__':
     for name, t in (('cal read 0x293576', 0x293576), ('gamma loader 0x293655', 0x293655),
                     ('LUT build 0x29CE18', 0x29CE18), ('0x34186D', 0x34186D), ('0x29D2B3', 0x29D2B3),
                     ('0x290184 fallback copy', 0x290184), ('0x297788 table decoder', 0x297788),
-                    ('DV 0x37D200', 0x37D200), ('0x37EE?? auto handler', 0x37EE5B)):
+                    ('DV 0x37D200', 0x37D200), ('DV mode 0xC call', 0x37EE5B)):
         c = callers(stk, t)
         print(f'{name}: {len(c)} callers -> {[hex(x) for x in c]}')
     print()

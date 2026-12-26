@@ -130,7 +130,7 @@ def main():
           lambda: va.anti_dimming_and_modes(original, base, candidate))
     check("forced_fallback_new_gamma", lambda: va.forced_fallback(original, base, candidate))
     check("gamma_luts_full", lambda: va.gamma_luts(original, base, candidate))
-    check("dolby_and_hdr_auto_dispatch", lambda: va.dispatch_paths(original, base, candidate))
+    check("dolby_and_mode_c_dispatch", lambda: va.dispatch_paths(original, base, candidate))
     check("dolby_vision_mode_open", lambda: va.dolby_vision_mode(original, base, candidate))
 
     # colour-temperature checks (new in v3)

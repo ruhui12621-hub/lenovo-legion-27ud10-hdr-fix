@@ -140,9 +140,9 @@ def select_target(value=None):
         ("Use brighter profile (0) in HDR Auto", "[x]", "[x]"),
         ("Set HDR Auto white point to D65", "", "[x]"),
         ("Use HDR Game colour path in HDR Auto", "", "[x]"),
-        ("Force fallback gamma in HDR Auto / DV", "", "[x]"),
-        ("Use default linear gamma for cfg3", "", "[x]"),
-        ("Use default linear gamma for cfg4", "", "[x]"),
+        ("Force fallback in shared DV / mode C loader", "", "[x]"),
+        ("Use linear fallback table for cfg3", "", "[x]"),
+        ("Use linear fallback table for cfg4", "", "[x]"),
     )
     widths = tuple(max(map(len, column)) for column in zip(*rows))
     lines = [" | ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip()
@@ -151,7 +151,7 @@ def select_target(value=None):
 
     print("\nSelect firmware. [x] = included change. Blank = factory setting.")
     print("\n".join((lines[0], divider, *lines[1:])))
-    print("\nV7 is supported as a source for either option.\n")
+    print("\nV8 retains the non-linear static LUTs for ordinary HDR10 Auto.\nV7 is supported as a source for either option.\n")
     try:
         answer = input("Enter the firmware number, or press Enter to exit: ").strip()
     except EOFError:

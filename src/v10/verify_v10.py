@@ -1,11 +1,11 @@
-"""End-to-end AEON emulator verification for V10.
+"""AEON panel initialization and LUT write checks for V10.
 
 Checks:
   1. Reproducibility of firmware-v10.bin and exact 3-sector diff vs V9.
   2. Native AEON execution of HDR_InitPanelColorConfig (0x29532C) + HDR_ApplyPanel1DLUTToHW
      (0x3A959C) -> Gamma_WriteLUTRam_0xC23840 (0x29D2B3) in HDR Auto (mode 0) with valid
      factory calibration:
-       - skips factory gamut, factory 1D LUT, and factory RGB Gain (0x48DF08 == 0);
+       - requests the gamut record but uses static gamut and LUT data without per-unit RGB Gain (0x48DF08 == 0);
        - loads D65 white point (0.3127, 0.3290) into 0x26D290;
        - writes all 1,024 entries x 3 channels to 0xC23840 strictly equal to 16 * x.
   3. Boot inflater check (quick mode; compressed code is byte-identical to V9).

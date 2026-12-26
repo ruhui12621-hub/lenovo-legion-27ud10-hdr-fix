@@ -55,7 +55,7 @@ print('  table[0] head:', flash(offs[0], 16).hex(' '))
 forced = cal.startswith('d4 67 00 22') and same
 print()
 if forced:
-    verdict = 'gamma-v2 IS FLASHED (HDR Auto hard-reads the new 3-ch balanced table)'
+    verdict = 'gamma-v2 IS FLASHED (shared gamma loader forces the new fallback table)'
 elif cal.startswith('d4 67 00 ca') and not same:
     verdict = 'dual-v1.0.1 IS FLASHED (HDR Auto still reads shared calibration)'
 else:

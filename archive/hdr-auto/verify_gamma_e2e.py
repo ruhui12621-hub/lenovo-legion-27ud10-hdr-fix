@@ -1,17 +1,9 @@
-"""End-to-end verification of the gamma patch (gamma-v2, as carried by firmware-v6).
+"""Check shared gamma loaders in factory, gamma-v2 and V6.
 
-Method (same as the HDR Auto white-point test): start at the firmware's own gamma entry
-points, let everything except hardware I/O run natively, and read back what is finally
-written to the panel's gamma LUT RAM (0xC23840.., one 16-bit value per input code, three
-channels).  Nothing on the path is replaced by a hand-written model: the calibration
-record CRC is computed by the firmware's own CRC16 routine, the table selection, the
-compressed-table decoder and the interpolation all execute the original code.
-
-Compared: factory firmware vs firmware-gamma-v2 vs firmware-v6, for
-  * every calibration state (record valid / checksum wrong / record absent),
-  * every entry point that reaches the shared gamma loader,
-  * every panel-selector combination (three firmware table descriptors),
-  * the per-window "gamma LUT enabled" bit set and clear.
+Start at selected loader entries with simulated calibration records and I/O.
+The 0x37EE40 block is downstream of mode 0xC selection. Stub 0x294C75 to
+exercise both LUT destinations. Ordinary HDR10 detection is tested separately
+in src/v8/verify_gamma_v8.py. CRC, selection and decoding run natively.
 """
 import json
 import re
@@ -26,7 +18,7 @@ import mst9u6_hdr_repair as m
 import gamma_e2e as g
 
 HERE = Path(__file__).parent
-WIN_ENABLE = g.LUT_FLAG            # 0x564C4C + 0xAC * window + 0x2A, bit 0 = gamma LUT
+WIN_ENABLE = g.LUT_FLAG            # 0x564C4C + 0xAC * window + 0x2A, per-window write mask
 NEW_TABLE = (HERE / 'new_table.bin').read_bytes()
 FACTORY_TABLES = {0x203177: 'default', 0x2032C4: 'cfg3-R', 0x203404: 'cfg3-G', 0x203544: 'cfg3-B',
                   0x203684: 'cfg4-R', 0x2037C4: 'cfg4-G', 0x203904: 'cfg4-B'}
@@ -70,11 +62,11 @@ def table_name(blob):
 
 ENTRIES = {
     'dolby_vision': (0x37D200, {3: 0, 4: 0xA}, {}),
-    'hdr_auto': (0x37EE40, {11: 0}, {0x294C75: (lambda c: (c.r.__setitem__(3, 0), c.__setattr__('pc', c.r[9])))}),
+    'dv_mode_c': (0x37EE40, {11: 0}, {0x294C75: (lambda c: (c.r.__setitem__(3, 0), c.__setattr__('pc', c.r[9])))}),
     'third_0x2936A5': (0x2936A5, {3: 0, 4: 0}, {}),
 }
 STATES = ('valid', 'badsum', 'absent')
-STOP_AFTER = {'dolby_vision': None, 'third_0x2936A5': None, 'hdr_auto': 0x37ED07}   # Auto: stop after its gamma call
+STOP_AFTER = {'dolby_vision': None, 'third_0x2936A5': None, 'dv_mode_c': 0x37ED07}   # Stop at the mode 0xC join.
 
 
 def run(img, entry, state, enable=1, selector=(0, 0), extra=None, lut_base=g.LUT):
@@ -117,6 +109,7 @@ def main():
               'v6': (HERE / 'firmware-v6.bin').read_bytes()}
     report = {'entries': {}, 'notes': {}}
     new_curve = linear = None
+    primary_luts = {}
     for entry in ENTRIES:
         rows = {}
         for fw, img in IMAGES.items():
@@ -125,6 +118,8 @@ def main():
                 assert r['err'] is None, (entry, fw, state, r['err'], r['last'])
                 lut = r['lut']
                 rows[f'{fw}/{state}'] = r
+                if entry == 'dv_mode_c' and state == 'valid':
+                    primary_luts[fw] = lut
                 print(f'{entry:15s} {fw:9s} {state:7s} tables={r["tables"]} writes={r["raw"]} key={key(lut)}', flush=True)
                 ch_equal = lut[0] == lut[1] == lut[2]
                 if fw == 'factory' and state in ('badsum', 'absent'):
@@ -157,7 +152,7 @@ def main():
         print('selector', selector, 'factory', a['tables'], key(a['lut']), '| v6', b['tables'], key(b['lut']), flush=True)
     report['panel_selector'] = sel
 
-    # ---- per-window enable bit clear: both firmwares skip the LUT write ----------------
+    # ---- per-window mask zero: both firmwares skip the LUT write ----------------
     off = {}
     for fw, img in IMAGES.items():
         r = run(img, 'dolby_vision', 'valid', enable=0)
@@ -168,7 +163,7 @@ def main():
     assert all(x['lut_values_written'] == 0 and x['raw_writes'] == 6144 for x in off.values())
     report['enable_bit_clear'] = off
 
-    # ---- other bits of the per-window mask (inversion / other LUT kinds) --------------
+    # ---- other nonzero per-window masks --------------
     masks = {}
     for mask in (1, 2, 3, 0x8001):
         a = run(STOCK, 'dolby_vision', 'valid', enable=mask)
@@ -198,7 +193,7 @@ def main():
     assert static['fallback_copy_0x290184_callers'] == ['0x2935bd', '0x293b3b']
     # ---- the two other consumers of the calibration reader ----------------------------
     rv = lambda v: (lambda c: (c.r.__setitem__(3, v), c.__setattr__('pc', c.r[9])))
-    watch = {0x295D89: 'panel_table_path_copy', 0x37F121: 'hdr_auto_alt_load'}
+    watch = {0x295D89: 'panel_table_path_copy', 0x37F121: 'dv_mode_c_alt_load'}
     other = {}
     for fw, img in IMAGES.items():
         for label, extra in (('calibration_valid', {0x293211: rv(1)}), ('no_calibration', {})):
@@ -209,12 +204,11 @@ def main():
             other[f'{fw}/{label}'] = hit
     print('other consumers reached in the HDR configuration routine:', json.dumps(other))
     # The panel-table path (HDR Auto, valid record) copies the calibration record for its own use.
-    # factory and gamma-v2 take it; firmware-v6 never does (the v5 patch routes HDR Auto to the
-    # white-point path), so in v6 the forced fallback cannot leak into anything but gamma.
+    # Factory and gamma-v2 reach that copy. The V5 retarget sends V6 to static tables.
     for k, v in other.items():
         assert v == (['mode0:panel_table_path_copy'] if k.endswith('calibration_valid') and not k.startswith('v6') else []), (k, v)
     report['calibration_reader_other_consumers'] = other
-    # HDR Auto alternate branch (taken when 0x294C75 answers 1) writes no gamma LUT values
+    # With 0x294C75 = 1, mode 0xC writes the second LUT region.
     alt = {}
     for fw, img in IMAGES.items():
         cpu, lut, hits, _ = g.make_cpu(img, 'valid', {0x294C75: rv(1)})
@@ -224,13 +218,19 @@ def main():
         while cpu.pc not in (g.RET_MAGIC, 0x37ED07) and n < 2_000_000:
             if cpu.pc in (0x37F121, 0x29360F, 0x293576):
                 seen.add(cpu.pc)
+                visits += int(cpu.pc == 0x293576)
             cpu.step(); n += 1
         assert n < 2_000_000 and seen == {0x37F121, 0x29360F, 0x293576}, (fw, [hex(x) for x in seen])
-        alt[fw] = {'gamma_values_written': sum(v is not None for c in range(3) for v in lut_of(lut)[c]),
-                   'calibration_reader_runs': 1}
-    assert all(x['gamma_values_written'] == 0 for x in alt.values())
-    print('hdr_auto alternate branch:', json.dumps(alt))
-    report['hdr_auto_alternate_branch'] = alt
+        primary = lut_of(lut)
+        alternate = lut_of(lut, 0xC25040)
+        assert visits == 1
+        assert all(v is None for ch in primary.values() for v in ch)
+        assert all(v is not None for ch in alternate.values() for v in ch)
+        assert same(alternate, primary_luts[fw])
+        alt[fw] = {'values_at_0xC23840': 0, 'values_at_0xC25040': 3072,
+                   'calibration_reader_runs': visits}
+    print('dv_mode_c alternate branch:', json.dumps(alt))
+    report['dv_mode_c_alternate_branch'] = alt
     report['static'] = static
     # preset tables (Photo / Movie / Game / TB400) are byte-identical to factory in v6
     v6rt = runtime(IMAGES['v6'])

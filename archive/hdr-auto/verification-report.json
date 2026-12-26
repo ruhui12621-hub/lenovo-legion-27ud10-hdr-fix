@@ -44,61 +44,69 @@
   },
   "anti_dimming_and_mode_switching": "PASS",
   "forced_fallback": {
-    "note": "candidate forces the new gamma table even when the factory calibration record is VALID",
     "scenarios": [
       {
         "image": "reference",
-        "case": "valid checksum",
+        "case": "valid",
         "return": 0,
-        "uses_fallback_table": false
+        "uses_fallback_table": false,
+        "uses_new_curve": false
       },
       {
         "image": "reference",
-        "case": "wrong checksum",
-        "return": 0,
-        "uses_fallback_table": false
+        "case": "badsum",
+        "return": 1,
+        "uses_fallback_table": true,
+        "uses_new_curve": false
       },
       {
         "image": "reference",
-        "case": "zero checksum",
-        "return": 0,
-        "uses_fallback_table": false
+        "case": "absent",
+        "return": 1,
+        "uses_fallback_table": true,
+        "uses_new_curve": false
       },
       {
         "image": "dual-base",
-        "case": "valid checksum",
+        "case": "valid",
         "return": 0,
-        "uses_fallback_table": false
+        "uses_fallback_table": false,
+        "uses_new_curve": false
       },
       {
         "image": "dual-base",
-        "case": "wrong checksum",
-        "return": 0,
-        "uses_fallback_table": false
+        "case": "badsum",
+        "return": 1,
+        "uses_fallback_table": true,
+        "uses_new_curve": false
       },
       {
         "image": "dual-base",
-        "case": "zero checksum",
-        "return": 0,
-        "uses_fallback_table": false
+        "case": "absent",
+        "return": 1,
+        "uses_fallback_table": true,
+        "uses_new_curve": false
       },
       {
         "image": "candidate",
-        "case": "valid checksum",
+        "case": "valid",
         "return": 1,
-        "uses_fallback_table": true
+        "uses_fallback_table": true,
+        "uses_new_curve": true
       },
       {
         "image": "candidate",
-        "case": "wrong checksum",
+        "case": "badsum",
         "return": 1,
-        "uses_fallback_table": true
+        "uses_fallback_table": true,
+        "uses_new_curve": true
       },
       {
         "image": "candidate",
-        "case": "zero checksum",
+        "case": "absent",
         "return": 1,
-        "uses_fallback_table": true
+        "uses_fallback_table": true,
+        "uses_new_curve": true
       }
     ]
   },
@@ -125,17 +133,67 @@
     "dolby_vision_loader_call": [
       "0x37d236"
     ],
-    "hdr_auto_loader_call": [
+    "dv_mode_c_loader_call": [
       "0x37ee5b"
     ],
     "both_share_forced_fallback": true
   },
-  "dolby_and_hdr_auto_dispatch": "PASS",
+  "dolby_and_mode_c_dispatch": "PASS",
   "dolby_vision_mode": {
     "note": "DV opens normally: swaps gamma (via forced fallback), forces saturation to 50, inherits the unchanged brightness config; HDR Auto bright (profile 0) and TB400 dim (profile 1) retained.",
     "cases": [
       {
-        "preset": "HDR Auto/Photo",
+        "preset": "HDR Auto",
+        "dolby": false,
+        "saturation_inputs": [
+          60,
+          61,
+          62,
+          63,
+          64,
+          65
+        ],
+        "luminance_profile": 0,
+        "panel_bytes": [
+          "0x60",
+          "0x0",
+          "0x1e",
+          "0x0",
+          "0x0",
+          "0x60",
+          "0x0",
+          "0x5e",
+          "0x3",
+          "0xff"
+        ]
+      },
+      {
+        "preset": "HDR Auto",
+        "dolby": true,
+        "saturation_inputs": [
+          50,
+          50,
+          50,
+          50,
+          50,
+          50
+        ],
+        "luminance_profile": 0,
+        "panel_bytes": [
+          "0x60",
+          "0x0",
+          "0x1e",
+          "0x0",
+          "0x0",
+          "0x60",
+          "0x0",
+          "0x5e",
+          "0x3",
+          "0xff"
+        ]
+      },
+      {
+        "preset": "HDR Photo",
         "dolby": false,
         "saturation_inputs": [
           78,
@@ -160,7 +218,7 @@
         ]
       },
       {
-        "preset": "HDR Auto/Photo",
+        "preset": "HDR Photo",
         "dolby": true,
         "saturation_inputs": [
           50,

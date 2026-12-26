@@ -146,7 +146,7 @@
         ]
       }
     },
-    "hdr_auto": {
+    "dv_mode_c": {
       "factory/valid": {
         "tables": [
           "other",
@@ -535,7 +535,7 @@
     ],
     "entries": [
       "dolby_vision",
-      "hdr_auto",
+      "dv_mode_c",
       "third_0x2936A5"
     ],
     "v6_control": "highlight table and key values unchanged"

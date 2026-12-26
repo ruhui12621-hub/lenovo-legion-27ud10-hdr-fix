@@ -258,9 +258,9 @@ The V10 updater offers `1` for the original Dual v1.0.1 firmware and `2` for V10
 | Area | V10 behaviour |
 | --- | --- |
 | HDR brightness | Keeps the Dual v1.0.1 changes. It skips the timed dimming at 40:01 (`0x38190F`) and uses the brighter profile `0` in HDR Auto (`0x380D3F`). |
-| Colour path and white point | Keeps the `0x2956CE` retarget so HDR Auto takes the `0x2953DB` branch (bypassing per-unit factory gamut, factory 1D LUT, and factory RGB Gain at `0x2931E4`). Sets `0x25D138` to standard **D65 `(0.3127, 0.3290)`**, as the matrix white-point input. |
-| HDR10 1D LUT (strictly linear) | Keeps V9's replacement of `0x20B5F0` / `0x20B730` / `0x20B870` (Flash `0x4B670–0x4BA30`) with the factory strictly-linear table `0x203177`. In the simulated HDR10 Auto path, `0x2952B4` → `0x3A959C` → `0x29D2B3` writes `output code = 16 × input code` across all 1,024 entries in all three channels to `0xC23840`. |
-| Dolby Vision / `0x293576` fallback | Kept at factory bytes (`0x2935B9`, `0x203E04`, `0x203E1C`, sectors `0x43000` and `0xD0000` untouched). TB400 keeps its factory preset Gamma tables. |
+| Colour path and white point | HDR Auto still requests the panel record at `0x293211`. The `0x2956CE` retarget selects `0x2953DB`, which uses static gamut and LUT data and skips per-unit RGB gain. Sets `0x25D138` to standard **D65 `(0.3127, 0.3290)`**, as the matrix white-point input. |
+| HDR10 1D LUT (strictly linear) | Like V9, stores three 320-byte copies of the factory linear table `0x203177` at `0x20B5F0` / `0x20B730` / `0x20B870` (Flash `0x4B670–0x4BA2F` inclusive). `0x2952B4` still reads those three addresses. In the simulated HDR10 Auto path, `0x2952B4` → `0x3A959C` → `0x29D2B3` writes `output code = 16 × input code` across all 1,024 entries in all three channels to `0xC23840`. |
+| Dolby Vision / `0x293576` fallback | Kept at factory bytes (`0x2935B9`, `0x203E04`, `0x203E1C`, sectors `0x43000` and `0xD0000` untouched). TB400 keeps its factory preset Gamma tables. See [why the V8 fallback change missed HDR10 Auto](docs/v8-handoff.md#区分模式和写表路径). |
 
 Relative to V9, V10 modifies only three 4 KiB sectors (`0x10000`, `0x9D000`, `0x1D0000`). Relative to Dual v1.0.1, V10 modifies five sectors.
 
