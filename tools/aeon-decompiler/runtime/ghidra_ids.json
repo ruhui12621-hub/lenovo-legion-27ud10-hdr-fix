@@ -1,0 +1,1770 @@
+{
+  "attributes": {
+    "ATTRIB_A": [
+      "a",
+      80
+    ],
+    "ATTRIB_ADDRESS": [
+      "address",
+      148
+    ],
+    "ATTRIB_ADDRTIED": [
+      "addrtied",
+      30
+    ],
+    "ATTRIB_ADJUSTVMA": [
+      "adjustvma",
+      103
+    ],
+    "ATTRIB_AFTER_BYTES": [
+      "afterbytes",
+      156
+    ],
+    "ATTRIB_AFTER_STORAGE": [
+      "afterstorage",
+      157
+    ],
+    "ATTRIB_ALIGN": [
+      "align",
+      2
+    ],
+    "ATTRIB_ALIGNMENT": [
+      "alignment",
+      47
+    ],
+    "ATTRIB_ALTINDEX": [
+      "altindex",
+      75
+    ],
+    "ATTRIB_ARCH": [
+      "arch",
+      135
+    ],
+    "ATTRIB_ARRAYSIZE": [
+      "arraysize",
+      48
+    ],
+    "ATTRIB_B": [
+      "b",
+      81
+    ],
+    "ATTRIB_BADDATA": [
+      "baddata",
+      145
+    ],
+    "ATTRIB_BASE": [
+      "base",
+      89
+    ],
+    "ATTRIB_BIGENDIAN": [
+      "bigendian",
+      3
+    ],
+    "ATTRIB_BLOCKREF": [
+      "blockref",
+      35
+    ],
+    "ATTRIB_CAT": [
+      "cat",
+      61
+    ],
+    "ATTRIB_CHAR": [
+      "char",
+      49
+    ],
+    "ATTRIB_CLASS": [
+      "class",
+      66
+    ],
+    "ATTRIB_CLOSE": [
+      "close",
+      36
+    ],
+    "ATTRIB_CODE": [
+      "code",
+      43
+    ],
+    "ATTRIB_COLOR": [
+      "color",
+      37
+    ],
+    "ATTRIB_CONSTRUCTOR": [
+      "constructor",
+      4
+    ],
+    "ATTRIB_CONTAIN": [
+      "contain",
+      44
+    ],
+    "ATTRIB_CONTENT": [
+      "XMLcontent",
+      1
+    ],
+    "ATTRIB_CORE": [
+      "core",
+      50
+    ],
+    "ATTRIB_CUSTOM": [
+      "custom",
+      114
+    ],
+    "ATTRIB_DEADCODEDELAY": [
+      "deadcodedelay",
+      90
+    ],
+    "ATTRIB_DEFAULTSPACE": [
+      "defaultspace",
+      45
+    ],
+    "ATTRIB_DELAY": [
+      "delay",
+      91
+    ],
+    "ATTRIB_DEPRECATED": [
+      "deprecated",
+      136
+    ],
+    "ATTRIB_DEPTH": [
+      "depth",
+      76
+    ],
+    "ATTRIB_DESTRUCTOR": [
+      "destructor",
+      5
+    ],
+    "ATTRIB_DOTDOTDOT": [
+      "dotdotdot",
+      115
+    ],
+    "ATTRIB_DYNAMIC": [
+      "dynamic",
+      70
+    ],
+    "ATTRIB_ENABLE": [
+      "enable",
+      104
+    ],
+    "ATTRIB_END": [
+      "end",
+      77
+    ],
+    "ATTRIB_ENDIAN": [
+      "endian",
+      137
+    ],
+    "ATTRIB_ENUM": [
+      "enum",
+      51
+    ],
+    "ATTRIB_ENUMSIZE": [
+      "enumsize",
+      53
+    ],
+    "ATTRIB_EXTENSION": [
+      "extension",
+      116
+    ],
+    "ATTRIB_EXTRAPOP": [
+      "extrapop",
+      6
+    ],
+    "ATTRIB_FARPOINTER": [
+      "farpointer",
+      85
+    ],
+    "ATTRIB_FIELD": [
+      "field",
+      62
+    ],
+    "ATTRIB_FILL_ALTERNATE": [
+      "fillalternate",
+      158
+    ],
+    "ATTRIB_FIRST": [
+      "first",
+      27
+    ],
+    "ATTRIB_FORMAT": [
+      "format",
+      7
+    ],
+    "ATTRIB_GROUP": [
+      "group",
+      105
+    ],
+    "ATTRIB_GROWTH": [
+      "growth",
+      106
+    ],
+    "ATTRIB_GRP": [
+      "grp",
+      31
+    ],
+    "ATTRIB_HASH": [
+      "hash",
+      146
+    ],
+    "ATTRIB_HASTHIS": [
+      "hasthis",
+      117
+    ],
+    "ATTRIB_HIDDENRETPARM": [
+      "hiddenretparm",
+      8
+    ],
+    "ATTRIB_ID": [
+      "id",
+      9
+    ],
+    "ATTRIB_INCIDENTALCOPY": [
+      "incidentalcopy",
+      71
+    ],
+    "ATTRIB_INCOMPLETE": [
+      "incomplete",
+      52
+    ],
+    "ATTRIB_INDENT": [
+      "indent",
+      38
+    ],
+    "ATTRIB_INDEX": [
+      "index",
+      10
+    ],
+    "ATTRIB_INDIRECTSTORAGE": [
+      "indirectstorage",
+      11
+    ],
+    "ATTRIB_INJECT": [
+      "inject",
+      72
+    ],
+    "ATTRIB_INLINE": [
+      "inline",
+      118
+    ],
+    "ATTRIB_INPUT": [
+      "input",
+      32
+    ],
+    "ATTRIB_INPUTOP": [
+      "inputop",
+      86
+    ],
+    "ATTRIB_INTSIZE": [
+      "intsize",
+      54
+    ],
+    "ATTRIB_KEY": [
+      "key",
+      107
+    ],
+    "ATTRIB_KILLEDBYCALL": [
+      "killedbycall",
+      119
+    ],
+    "ATTRIB_LABEL": [
+      "label",
+      131
+    ],
+    "ATTRIB_LAST": [
+      "last",
+      28
+    ],
+    "ATTRIB_LENGTH": [
+      "length",
+      82
+    ],
+    "ATTRIB_LOADERSYMBOLS": [
+      "loadersymbols",
+      108
+    ],
+    "ATTRIB_LOCK": [
+      "lock",
+      133
+    ],
+    "ATTRIB_LOGICALSIZE": [
+      "logicalsize",
+      92
+    ],
+    "ATTRIB_LONGSIZE": [
+      "longsize",
+      55
+    ],
+    "ATTRIB_MAIN": [
+      "main",
+      134
+    ],
+    "ATTRIB_MATCHSIZE": [
+      "matchsize",
+      155
+    ],
+    "ATTRIB_MAXSIZE": [
+      "maxsize",
+      120
+    ],
+    "ATTRIB_MAX_PRIMITIVES": [
+      "maxprimitives",
+      153
+    ],
+    "ATTRIB_MERGE": [
+      "merge",
+      63
+    ],
+    "ATTRIB_METATYPE": [
+      "metatype",
+      12
+    ],
+    "ATTRIB_MINSIZE": [
+      "minsize",
+      121
+    ],
+    "ATTRIB_MODEL": [
+      "model",
+      13
+    ],
+    "ATTRIB_MODELLOCK": [
+      "modellock",
+      122
+    ],
+    "ATTRIB_NAME": [
+      "name",
+      14
+    ],
+    "ATTRIB_NAMELOCK": [
+      "namelock",
+      15
+    ],
+    "ATTRIB_NOCODE": [
+      "nocode",
+      84
+    ],
+    "ATTRIB_NORETURN": [
+      "noreturn",
+      123
+    ],
+    "ATTRIB_NUM": [
+      "num",
+      132
+    ],
+    "ATTRIB_OFF": [
+      "off",
+      39
+    ],
+    "ATTRIB_OFFSET": [
+      "offset",
+      16
+    ],
+    "ATTRIB_OPAQUESTRING": [
+      "opaquestring",
+      56
+    ],
+    "ATTRIB_OPCODE": [
+      "opcode",
+      78
+    ],
+    "ATTRIB_OPEN": [
+      "open",
+      40
+    ],
+    "ATTRIB_OPREF": [
+      "opref",
+      41
+    ],
+    "ATTRIB_OUTPUTOP": [
+      "outputop",
+      87
+    ],
+    "ATTRIB_PARAMSHIFT": [
+      "paramshift",
+      73
+    ],
+    "ATTRIB_PARENT": [
+      "parent",
+      109
+    ],
+    "ATTRIB_PERSISTS": [
+      "persists",
+      33
+    ],
+    "ATTRIB_PHYSICAL": [
+      "physical",
+      93
+    ],
+    "ATTRIB_PIECE": [
+      "piece",
+      94
+    ],
+    "ATTRIB_POINTERMAX": [
+      "pointermax",
+      124
+    ],
+    "ATTRIB_PROCESSOR": [
+      "processor",
+      138
+    ],
+    "ATTRIB_PROCESSORSPEC": [
+      "processorspec",
+      139
+    ],
+    "ATTRIB_READONLY": [
+      "readonly",
+      17
+    ],
+    "ATTRIB_REF": [
+      "ref",
+      18
+    ],
+    "ATTRIB_REGISTER": [
+      "register",
+      110
+    ],
+    "ATTRIB_REPREF": [
+      "repref",
+      67
+    ],
+    "ATTRIB_REV": [
+      "rev",
+      79
+    ],
+    "ATTRIB_REVERSEJUSTIFY": [
+      "reversejustify",
+      111
+    ],
+    "ATTRIB_REVERSESIGNIF": [
+      "reversesignif",
+      154
+    ],
+    "ATTRIB_SCOPEIDBYNAME": [
+      "scopeidbyname",
+      64
+    ],
+    "ATTRIB_SEPARATEFLOAT": [
+      "separatefloat",
+      125
+    ],
+    "ATTRIB_SIGNED": [
+      "signed",
+      57
+    ],
+    "ATTRIB_SIGNEXT": [
+      "signext",
+      112
+    ],
+    "ATTRIB_SIZE": [
+      "size",
+      19
+    ],
+    "ATTRIB_SIZES": [
+      "sizes",
+      151
+    ],
+    "ATTRIB_SLAFILE": [
+      "slafile",
+      140
+    ],
+    "ATTRIB_SPACE": [
+      "space",
+      20
+    ],
+    "ATTRIB_SPEC": [
+      "spec",
+      141
+    ],
+    "ATTRIB_STACKSHIFT": [
+      "stackshift",
+      126
+    ],
+    "ATTRIB_STACKSPILL": [
+      "stackspill",
+      150
+    ],
+    "ATTRIB_STORAGE": [
+      "storage",
+      149
+    ],
+    "ATTRIB_STRATEGY": [
+      "strategy",
+      127
+    ],
+    "ATTRIB_STRUCTALIGN": [
+      "structalign",
+      58
+    ],
+    "ATTRIB_STYLE": [
+      "style",
+      113
+    ],
+    "ATTRIB_SYMREF": [
+      "symref",
+      68
+    ],
+    "ATTRIB_TAG": [
+      "tag",
+      83
+    ],
+    "ATTRIB_TARGET": [
+      "target",
+      142
+    ],
+    "ATTRIB_TARGETOP": [
+      "targetop",
+      74
+    ],
+    "ATTRIB_THISBEFORERETPOINTER": [
+      "thisbeforeretpointer",
+      128
+    ],
+    "ATTRIB_THISPTR": [
+      "thisptr",
+      21
+    ],
+    "ATTRIB_TRUNC": [
+      "trunc",
+      69
+    ],
+    "ATTRIB_TYPE": [
+      "type",
+      22
+    ],
+    "ATTRIB_TYPELOCK": [
+      "typelock",
+      23
+    ],
+    "ATTRIB_UNAFF": [
+      "unaff",
+      34
+    ],
+    "ATTRIB_UNIMPL": [
+      "unimpl",
+      147
+    ],
+    "ATTRIB_UNIQ": [
+      "uniq",
+      29
+    ],
+    "ATTRIB_UNIQBASE": [
+      "uniqbase",
+      46
+    ],
+    "ATTRIB_UNKNOWN": [
+      "XMLunknown",
+      159
+    ],
+    "ATTRIB_USEROP": [
+      "userop",
+      88
+    ],
+    "ATTRIB_UTF": [
+      "utf",
+      59
+    ],
+    "ATTRIB_VAL": [
+      "val",
+      24
+    ],
+    "ATTRIB_VALUE": [
+      "value",
+      25
+    ],
+    "ATTRIB_VARIANT": [
+      "variant",
+      143
+    ],
+    "ATTRIB_VARLENGTH": [
+      "varlength",
+      60
+    ],
+    "ATTRIB_VARREF": [
+      "varref",
+      42
+    ],
+    "ATTRIB_VECTOR_LANE_SIZES": [
+      "vector_lane_sizes",
+      130
+    ],
+    "ATTRIB_VERSION": [
+      "version",
+      144
+    ],
+    "ATTRIB_VOIDLOCK": [
+      "voidlock",
+      129
+    ],
+    "ATTRIB_VOLATILE": [
+      "volatile",
+      65
+    ],
+    "ATTRIB_WORDSIZE": [
+      "wordsize",
+      26
+    ]
+  },
+  "elements": {
+    "ELEM_ABSOLUTE_MAX_ALIGNMENT": [
+      "absolute_max_alignment",
+      37
+    ],
+    "ELEM_ADDR": [
+      "addr",
+      11
+    ],
+    "ELEM_ADDRESS_SHIFT_AMOUNT": [
+      "address_shift_amount",
+      130
+    ],
+    "ELEM_ADDR_PCODE": [
+      "addr_pcode",
+      89
+    ],
+    "ELEM_AGGRESSIVETRIM": [
+      "aggressivetrim",
+      131
+    ],
+    "ELEM_ALIASBLOCK": [
+      "aliasblock",
+      174
+    ],
+    "ELEM_ALLOWCONTEXTSET": [
+      "allowcontextset",
+      175
+    ],
+    "ELEM_ANALYZEFORLOOPS": [
+      "analyzeforloops",
+      176
+    ],
+    "ELEM_AST": [
+      "ast",
+      115
+    ],
+    "ELEM_BADDATACOUNT": [
+      "baddatacount",
+      290
+    ],
+    "ELEM_BASICOVERRIDE": [
+      "basicoverride",
+      211
+    ],
+    "ELEM_BFD_SAVEFILE": [
+      "bfd_savefile",
+      238
+    ],
+    "ELEM_BHEAD": [
+      "bhead",
+      102
+    ],
+    "ELEM_BINARYIMAGE": [
+      "binaryimage",
+      230
+    ],
+    "ELEM_BITFIELD": [
+      "bitfield",
+      289
+    ],
+    "ELEM_BITFIELD_PACKING": [
+      "bitfield_packing",
+      38
+    ],
+    "ELEM_BLOCK": [
+      "block",
+      103
+    ],
+    "ELEM_BLOCKEDGE": [
+      "blockedge",
+      104
+    ],
+    "ELEM_BLOCKSIG": [
+      "blocksig",
+      258
+    ],
+    "ELEM_BODY": [
+      "body",
+      90
+    ],
+    "ELEM_BRACEFORMAT": [
+      "braceformat",
+      284
+    ],
+    "ELEM_BREAK": [
+      "break",
+      17
+    ],
+    "ELEM_BYTECHUNK": [
+      "bytechunk",
+      231
+    ],
+    "ELEM_BYTES": [
+      "bytes",
+      83
+    ],
+    "ELEM_CALL": [
+      "call",
+      259
+    ],
+    "ELEM_CALLDEST": [
+      "calldest",
+      221
+    ],
+    "ELEM_CALLFIXUP": [
+      "callfixup",
+      91
+    ],
+    "ELEM_CALLGRAPH": [
+      "callgraph",
+      226
+    ],
+    "ELEM_CALLOTHERFIXUP": [
+      "callotherfixup",
+      92
+    ],
+    "ELEM_CASE_PCODE": [
+      "case_pcode",
+      93
+    ],
+    "ELEM_CHAR_SIZE": [
+      "char_size",
+      39
+    ],
+    "ELEM_CHAR_TYPE": [
+      "char_type",
+      40
+    ],
+    "ELEM_CLANG_DOCUMENT": [
+      "clang_document",
+      18
+    ],
+    "ELEM_COLLISION": [
+      "collision",
+      67
+    ],
+    "ELEM_COMMAND_GETBYTES": [
+      "command_getbytes",
+      240
+    ],
+    "ELEM_COMMAND_GETCALLFIXUP": [
+      "command_getcallfixup",
+      241
+    ],
+    "ELEM_COMMAND_GETCALLMECH": [
+      "command_getcallmech",
+      242
+    ],
+    "ELEM_COMMAND_GETCALLOTHERFIXUP": [
+      "command_getcallotherfixup",
+      243
+    ],
+    "ELEM_COMMAND_GETCODELABEL": [
+      "command_getcodelabel",
+      244
+    ],
+    "ELEM_COMMAND_GETCOMMENTS": [
+      "command_getcomments",
+      245
+    ],
+    "ELEM_COMMAND_GETCPOOLREF": [
+      "command_getcpoolref",
+      246
+    ],
+    "ELEM_COMMAND_GETDATATYPE": [
+      "command_getdatatype",
+      247
+    ],
+    "ELEM_COMMAND_GETEXTERNALREF": [
+      "command_getexternalref",
+      248
+    ],
+    "ELEM_COMMAND_GETMAPPEDSYMBOLS": [
+      "command_getmappedsymbols",
+      249
+    ],
+    "ELEM_COMMAND_GETNAMESPACEPATH": [
+      "command_getnamespacepath",
+      250
+    ],
+    "ELEM_COMMAND_GETPCODE": [
+      "command_getpcode",
+      251
+    ],
+    "ELEM_COMMAND_GETPCODEEXECUTABLE": [
+      "command_getpcodeexecutable",
+      252
+    ],
+    "ELEM_COMMAND_GETREGISTER": [
+      "command_getregister",
+      253
+    ],
+    "ELEM_COMMAND_GETREGISTERNAME": [
+      "command_getregistername",
+      254
+    ],
+    "ELEM_COMMAND_GETSTRINGDATA": [
+      "command_getstringdata",
+      255
+    ],
+    "ELEM_COMMAND_GETTRACKEDREGISTERS": [
+      "command_gettrackedregisters",
+      256
+    ],
+    "ELEM_COMMAND_GETUSEROPNAME": [
+      "command_getuseropname",
+      257
+    ],
+    "ELEM_COMMAND_ISNAMEUSED": [
+      "command_isnameused",
+      239
+    ],
+    "ELEM_COMMENT": [
+      "comment",
+      86
+    ],
+    "ELEM_COMMENTDB": [
+      "commentdb",
+      87
+    ],
+    "ELEM_COMMENTHEADER": [
+      "commentheader",
+      177
+    ],
+    "ELEM_COMMENTINDENT": [
+      "commentindent",
+      178
+    ],
+    "ELEM_COMMENTINSTRUCTION": [
+      "commentinstruction",
+      179
+    ],
+    "ELEM_COMMENTSTYLE": [
+      "commentstyle",
+      180
+    ],
+    "ELEM_COMPILER": [
+      "compiler",
+      232
+    ],
+    "ELEM_COMPILER_SPEC": [
+      "compiler_spec",
+      132
+    ],
+    "ELEM_CONSTANTPOOL": [
+      "constantpool",
+      109
+    ],
+    "ELEM_CONSTRESOLVE": [
+      "constresolve",
+      127
+    ],
+    "ELEM_CONSUME": [
+      "consume",
+      274
+    ],
+    "ELEM_CONSUME_EXTRA": [
+      "consume_extra",
+      275
+    ],
+    "ELEM_CONSUME_REMAINING": [
+      "consume_remaining",
+      288
+    ],
+    "ELEM_CONTEXT": [
+      "context",
+      94
+    ],
+    "ELEM_CONTEXT_DATA": [
+      "context_data",
+      120
+    ],
+    "ELEM_CONTEXT_POINTS": [
+      "context_points",
+      121
+    ],
+    "ELEM_CONTEXT_POINTSET": [
+      "context_pointset",
+      122
+    ],
+    "ELEM_CONTEXT_SET": [
+      "context_set",
+      123
+    ],
+    "ELEM_CONVENTIONPRINTING": [
+      "conventionprinting",
+      181
+    ],
+    "ELEM_CONVERT_TO_PTR": [
+      "convert_to_ptr",
+      276
+    ],
+    "ELEM_COPYSIG": [
+      "copysig",
+      263
+    ],
+    "ELEM_CORETYPES": [
+      "coretypes",
+      41
+    ],
+    "ELEM_CPOOLREC": [
+      "cpoolrec",
+      110
+    ],
+    "ELEM_CURRENTACTION": [
+      "currentaction",
+      182
+    ],
+    "ELEM_DATA": [
+      "data",
+      1
+    ],
+    "ELEM_DATATYPE": [
+      "datatype",
+      273
+    ],
+    "ELEM_DATATYPE_AT": [
+      "datatype_at",
+      279
+    ],
+    "ELEM_DATA_ORGANIZATION": [
+      "data_organization",
+      42
+    ],
+    "ELEM_DATA_SPACE": [
+      "data_space",
+      133
+    ],
+    "ELEM_DB": [
+      "db",
+      68
+    ],
+    "ELEM_DEADCODEDELAY": [
+      "deadcodedelay",
+      218
+    ],
+    "ELEM_DEF": [
+      "def",
+      43
+    ],
+    "ELEM_DEFAULTPROTOTYPE": [
+      "defaultprototype",
+      183
+    ],
+    "ELEM_DEFAULT_ALIGNMENT": [
+      "default_alignment",
+      44
+    ],
+    "ELEM_DEFAULT_MEMORY_BLOCKS": [
+      "default_memory_blocks",
+      134
+    ],
+    "ELEM_DEFAULT_PCODE": [
+      "default_pcode",
+      95
+    ],
+    "ELEM_DEFAULT_POINTER_ALIGNMENT": [
+      "default_pointer_alignment",
+      45
+    ],
+    "ELEM_DEFAULT_PROTO": [
+      "default_proto",
+      135
+    ],
+    "ELEM_DEFAULT_SYMBOLS": [
+      "default_symbols",
+      136
+    ],
+    "ELEM_DESCRIPTION": [
+      "description",
+      233
+    ],
+    "ELEM_DEST": [
+      "dest",
+      212
+    ],
+    "ELEM_DOC": [
+      "doc",
+      229
+    ],
+    "ELEM_DOUBLE_SIZE": [
+      "double_size",
+      46
+    ],
+    "ELEM_EDGE": [
+      "edge",
+      105
+    ],
+    "ELEM_ENTRY": [
+      "entry",
+      47
+    ],
+    "ELEM_ENUM": [
+      "enum",
+      48
+    ],
+    "ELEM_EQUATESYMBOL": [
+      "equatesymbol",
+      69
+    ],
+    "ELEM_ERRORREINTERPRETED": [
+      "errorreinterpreted",
+      184
+    ],
+    "ELEM_ERRORTOOMANYINSTRUCTIONS": [
+      "errortoomanyinstructions",
+      185
+    ],
+    "ELEM_ERRORUNIMPLEMENTED": [
+      "errorunimplemented",
+      186
+    ],
+    "ELEM_EVAL_CALLED_PROTOTYPE": [
+      "eval_called_prototype",
+      137
+    ],
+    "ELEM_EVAL_CURRENT_PROTOTYPE": [
+      "eval_current_prototype",
+      138
+    ],
+    "ELEM_EXPERIMENTAL_RULES": [
+      "experimental_rules",
+      139
+    ],
+    "ELEM_EXTERNREFSYMBOL": [
+      "externrefsymbol",
+      70
+    ],
+    "ELEM_EXTRAPOP": [
+      "extrapop",
+      187
+    ],
+    "ELEM_EXTRA_STACK": [
+      "extra_stack",
+      287
+    ],
+    "ELEM_FACETSYMBOL": [
+      "facetsymbol",
+      71
+    ],
+    "ELEM_FIELD": [
+      "field",
+      49
+    ],
+    "ELEM_FLOAT_SIZE": [
+      "float_size",
+      50
+    ],
+    "ELEM_FLOW": [
+      "flow",
+      219
+    ],
+    "ELEM_FLOWOVERRIDELIST": [
+      "flowoverridelist",
+      140
+    ],
+    "ELEM_FORCEGOTO": [
+      "forcegoto",
+      220
+    ],
+    "ELEM_FUNCNAME": [
+      "funcname",
+      19
+    ],
+    "ELEM_FUNCPROTO": [
+      "funcproto",
+      20
+    ],
+    "ELEM_FUNCPTR": [
+      "funcptr",
+      141
+    ],
+    "ELEM_FUNCTION": [
+      "function",
+      116
+    ],
+    "ELEM_FUNCTIONSHELL": [
+      "functionshell",
+      72
+    ],
+    "ELEM_GENSIG": [
+      "gensig",
+      260
+    ],
+    "ELEM_GLOBAL": [
+      "global",
+      142
+    ],
+    "ELEM_GOTO_STACK": [
+      "goto_stack",
+      277
+    ],
+    "ELEM_GROUP": [
+      "group",
+      160
+    ],
+    "ELEM_HASH": [
+      "hash",
+      73
+    ],
+    "ELEM_HIDDEN_RETURN": [
+      "hidden_return",
+      282
+    ],
+    "ELEM_HIGH": [
+      "high",
+      82
+    ],
+    "ELEM_HIGHLIST": [
+      "highlist",
+      117
+    ],
+    "ELEM_HOLE": [
+      "hole",
+      74
+    ],
+    "ELEM_IGNOREUNIMPLEMENTED": [
+      "ignoreunimplemented",
+      188
+    ],
+    "ELEM_INCIDENTALCOPY": [
+      "incidentalcopy",
+      143
+    ],
+    "ELEM_INDENTINCREMENT": [
+      "indentincrement",
+      189
+    ],
+    "ELEM_INFERCONSTPTR": [
+      "inferconstptr",
+      190
+    ],
+    "ELEM_INFERPTRBOUNDS": [
+      "inferptrbounds",
+      144
+    ],
+    "ELEM_INJECT": [
+      "inject",
+      96
+    ],
+    "ELEM_INJECTDEBUG": [
+      "injectdebug",
+      97
+    ],
+    "ELEM_INLINE": [
+      "inline",
+      191
+    ],
+    "ELEM_INPLACEOPS": [
+      "inplaceops",
+      192
+    ],
+    "ELEM_INPUT": [
+      "input",
+      2
+    ],
+    "ELEM_INST": [
+      "inst",
+      98
+    ],
+    "ELEM_INTEGERFORMAT": [
+      "integerformat",
+      193
+    ],
+    "ELEM_INTEGER_SIZE": [
+      "integer_size",
+      51
+    ],
+    "ELEM_INTERNALLIST": [
+      "internallist",
+      161
+    ],
+    "ELEM_INTERNAL_STORAGE": [
+      "internal_storage",
+      286
+    ],
+    "ELEM_IOP": [
+      "iop",
+      113
+    ],
+    "ELEM_JOIN": [
+      "join",
+      278
+    ],
+    "ELEM_JOIN_DUAL_CLASS": [
+      "join_dual_class",
+      285
+    ],
+    "ELEM_JOIN_PER_PRIMITIVE": [
+      "join_per_primitive",
+      283
+    ],
+    "ELEM_JUMPASSIST": [
+      "jumpassist",
+      128
+    ],
+    "ELEM_JUMPLOAD": [
+      "jumpload",
+      194
+    ],
+    "ELEM_JUMPTABLE": [
+      "jumptable",
+      213
+    ],
+    "ELEM_JUMPTABLELIST": [
+      "jumptablelist",
+      118
+    ],
+    "ELEM_JUMPTABLEMAX": [
+      "jumptablemax",
+      271
+    ],
+    "ELEM_KILLEDBYCALL": [
+      "killedbycall",
+      162
+    ],
+    "ELEM_LABEL": [
+      "label",
+      21
+    ],
+    "ELEM_LABELSYM": [
+      "labelsym",
+      75
+    ],
+    "ELEM_LANGUAGE": [
+      "language",
+      234
+    ],
+    "ELEM_LANGUAGE_DEFINITIONS": [
+      "language_definitions",
+      235
+    ],
+    "ELEM_LIKELYTRASH": [
+      "likelytrash",
+      163
+    ],
+    "ELEM_LOADTABLE": [
+      "loadtable",
+      214
+    ],
+    "ELEM_LOCALDB": [
+      "localdb",
+      228
+    ],
+    "ELEM_LOCALRANGE": [
+      "localrange",
+      164
+    ],
+    "ELEM_LONG_DOUBLE_SIZE": [
+      "long_double_size",
+      52
+    ],
+    "ELEM_LONG_LONG_SIZE": [
+      "long_long_size",
+      53
+    ],
+    "ELEM_LONG_SIZE": [
+      "long_size",
+      54
+    ],
+    "ELEM_MACHINE_ALIGNMENT": [
+      "machine_alignment",
+      55
+    ],
+    "ELEM_MAJOR": [
+      "major",
+      261
+    ],
+    "ELEM_MAPSYM": [
+      "mapsym",
+      76
+    ],
+    "ELEM_MAXINSTRUCTION": [
+      "maxinstruction",
+      195
+    ],
+    "ELEM_MAXLINEWIDTH": [
+      "maxlinewidth",
+      196
+    ],
+    "ELEM_MINOR": [
+      "minor",
+      262
+    ],
+    "ELEM_MODEL": [
+      "model",
+      165
+    ],
+    "ELEM_MODELALIAS": [
+      "modelalias",
+      145
+    ],
+    "ELEM_MULTISTAGEJUMP": [
+      "multistagejump",
+      222
+    ],
+    "ELEM_NAMESPACESTRATEGY": [
+      "namespacestrategy",
+      197
+    ],
+    "ELEM_NANIGNORE": [
+      "nanignore",
+      272
+    ],
+    "ELEM_NOCASTPRINTING": [
+      "nocastprinting",
+      198
+    ],
+    "ELEM_NODE": [
+      "node",
+      227
+    ],
+    "ELEM_NOHIGHPTR": [
+      "nohighptr",
+      146
+    ],
+    "ELEM_NORETURN": [
+      "noreturn",
+      199
+    ],
+    "ELEM_NORMADDR": [
+      "normaddr",
+      215
+    ],
+    "ELEM_NORMHASH": [
+      "normhash",
+      216
+    ],
+    "ELEM_NULLPRINTING": [
+      "nullprinting",
+      200
+    ],
+    "ELEM_OFF": [
+      "off",
+      3
+    ],
+    "ELEM_OP": [
+      "op",
+      27
+    ],
+    "ELEM_OPTIONSLIST": [
+      "optionslist",
+      201
+    ],
+    "ELEM_OUTPUT": [
+      "output",
+      4
+    ],
+    "ELEM_OVERRIDE": [
+      "override",
+      223
+    ],
+    "ELEM_PARAM": [
+      "param",
+      166
+    ],
+    "ELEM_PARAM1": [
+      "param1",
+      202
+    ],
+    "ELEM_PARAM2": [
+      "param2",
+      203
+    ],
+    "ELEM_PARAM3": [
+      "param3",
+      204
+    ],
+    "ELEM_PARAMMEASURES": [
+      "parammeasures",
+      106
+    ],
+    "ELEM_PARAMRANGE": [
+      "paramrange",
+      167
+    ],
+    "ELEM_PARENT": [
+      "parent",
+      77
+    ],
+    "ELEM_PAYLOAD": [
+      "payload",
+      99
+    ],
+    "ELEM_PCODE": [
+      "pcode",
+      100
+    ],
+    "ELEM_PENTRY": [
+      "pentry",
+      168
+    ],
+    "ELEM_POINTER_SHIFT": [
+      "pointer_shift",
+      56
+    ],
+    "ELEM_POINTER_SIZE": [
+      "pointer_size",
+      57
+    ],
+    "ELEM_POSITION": [
+      "position",
+      280
+    ],
+    "ELEM_PREFERSPLIT": [
+      "prefersplit",
+      225
+    ],
+    "ELEM_PROCESSOR_SPEC": [
+      "processor_spec",
+      147
+    ],
+    "ELEM_PROGRAMCOUNTER": [
+      "programcounter",
+      148
+    ],
+    "ELEM_PROPERTIES": [
+      "properties",
+      149
+    ],
+    "ELEM_PROPERTY": [
+      "property",
+      150
+    ],
+    "ELEM_PROPERTY_CHANGEPOINT": [
+      "property_changepoint",
+      78
+    ],
+    "ELEM_PROTO": [
+      "proto",
+      107
+    ],
+    "ELEM_PROTOEVAL": [
+      "protoeval",
+      205
+    ],
+    "ELEM_PROTOOVERRIDE": [
+      "protooverride",
+      224
+    ],
+    "ELEM_PROTOTYPE": [
+      "prototype",
+      169
+    ],
+    "ELEM_RANGE": [
+      "range",
+      12
+    ],
+    "ELEM_RANGEEQUALSSYMBOLS": [
+      "rangeequalssymbols",
+      79
+    ],
+    "ELEM_RANGELIST": [
+      "rangelist",
+      13
+    ],
+    "ELEM_RANK": [
+      "rank",
+      108
+    ],
+    "ELEM_RAW_SAVEFILE": [
+      "raw_savefile",
+      237
+    ],
+    "ELEM_READONLY": [
+      "readonly",
+      151
+    ],
+    "ELEM_REF": [
+      "ref",
+      111
+    ],
+    "ELEM_REGISTER": [
+      "register",
+      14
+    ],
+    "ELEM_REGISTER_DATA": [
+      "register_data",
+      152
+    ],
+    "ELEM_RESOLVEPROTOTYPE": [
+      "resolveprototype",
+      170
+    ],
+    "ELEM_RETPARAM": [
+      "retparam",
+      171
+    ],
+    "ELEM_RETURNADDRESS": [
+      "returnaddress",
+      5
+    ],
+    "ELEM_RETURNSYM": [
+      "returnsym",
+      172
+    ],
+    "ELEM_RETURN_TYPE": [
+      "return_type",
+      22
+    ],
+    "ELEM_RULE": [
+      "rule",
+      153
+    ],
+    "ELEM_SAVE_STATE": [
+      "save_state",
+      154
+    ],
+    "ELEM_SCOPE": [
+      "scope",
+      80
+    ],
+    "ELEM_SEGMENTED_ADDRESS": [
+      "segmented_address",
+      155
+    ],
+    "ELEM_SEGMENTOP": [
+      "segmentop",
+      129
+    ],
+    "ELEM_SEQNUM": [
+      "seqnum",
+      15
+    ],
+    "ELEM_SET": [
+      "set",
+      124
+    ],
+    "ELEM_SETACTION": [
+      "setaction",
+      206
+    ],
+    "ELEM_SETLANGUAGE": [
+      "setlanguage",
+      207
+    ],
+    "ELEM_SETTINGS": [
+      "settings",
+      264
+    ],
+    "ELEM_SHORT_SIZE": [
+      "short_size",
+      58
+    ],
+    "ELEM_SIG": [
+      "sig",
+      265
+    ],
+    "ELEM_SIGNATUREDESC": [
+      "signaturedesc",
+      266
+    ],
+    "ELEM_SIGNATURES": [
+      "signatures",
+      267
+    ],
+    "ELEM_SIGSETTINGS": [
+      "sigsettings",
+      268
+    ],
+    "ELEM_SIZE_ALIGNMENT_MAP": [
+      "size_alignment_map",
+      59
+    ],
+    "ELEM_SIZE_PCODE": [
+      "size_pcode",
+      101
+    ],
+    "ELEM_SLEIGH": [
+      "sleigh",
+      28
+    ],
+    "ELEM_SPACE": [
+      "space",
+      29
+    ],
+    "ELEM_SPACEBASE": [
+      "spacebase",
+      156
+    ],
+    "ELEM_SPACEID": [
+      "spaceid",
+      30
+    ],
+    "ELEM_SPACES": [
+      "spaces",
+      31
+    ],
+    "ELEM_SPACE_BASE": [
+      "space_base",
+      32
+    ],
+    "ELEM_SPACE_OTHER": [
+      "space_other",
+      33
+    ],
+    "ELEM_SPACE_OVERLAY": [
+      "space_overlay",
+      34
+    ],
+    "ELEM_SPACE_UNIQUE": [
+      "space_unique",
+      35
+    ],
+    "ELEM_SPECEXTENSIONS": [
+      "specextensions",
+      157
+    ],
+    "ELEM_SPLITDATATYPE": [
+      "splitdatatype",
+      270
+    ],
+    "ELEM_STACKPOINTER": [
+      "stackpointer",
+      158
+    ],
+    "ELEM_STARTVAL": [
+      "startval",
+      217
+    ],
+    "ELEM_STATEMENT": [
+      "statement",
+      23
+    ],
+    "ELEM_STRING": [
+      "string",
+      84
+    ],
+    "ELEM_STRINGMANAGE": [
+      "stringmanage",
+      85
+    ],
+    "ELEM_STRUCTALIGN": [
+      "structalign",
+      208
+    ],
+    "ELEM_SYMBOL": [
+      "symbol",
+      6
+    ],
+    "ELEM_SYMBOLLIST": [
+      "symbollist",
+      81
+    ],
+    "ELEM_SYNTAX": [
+      "syntax",
+      24
+    ],
+    "ELEM_TARGET": [
+      "target",
+      7
+    ],
+    "ELEM_TEXT": [
+      "text",
+      88
+    ],
+    "ELEM_TOGGLERULE": [
+      "togglerule",
+      209
+    ],
+    "ELEM_TOKEN": [
+      "token",
+      112
+    ],
+    "ELEM_TRACKED_POINTSET": [
+      "tracked_pointset",
+      125
+    ],
+    "ELEM_TRACKED_SET": [
+      "tracked_set",
+      126
+    ],
+    "ELEM_TRUNCATE_SPACE": [
+      "truncate_space",
+      36
+    ],
+    "ELEM_TYPE": [
+      "type",
+      60
+    ],
+    "ELEM_TYPEGRP": [
+      "typegrp",
+      62
+    ],
+    "ELEM_TYPEREF": [
+      "typeref",
+      63
+    ],
+    "ELEM_TYPE_ALIGNMENT_ENABLED": [
+      "type_alignment_enabled",
+      61
+    ],
+    "ELEM_UNAFFECTED": [
+      "unaffected",
+      173
+    ],
+    "ELEM_UNIMPL": [
+      "unimpl",
+      114
+    ],
+    "ELEM_UNKNOWN": [
+      "XMLunknown",
+      291
+    ],
+    "ELEM_USE_MS_CONVENTION": [
+      "use_MS_convention",
+      64
+    ],
+    "ELEM_VAL": [
+      "val",
+      8
+    ],
+    "ELEM_VALUE": [
+      "value",
+      9
+    ],
+    "ELEM_VARARGS": [
+      "varargs",
+      281
+    ],
+    "ELEM_VARDECL": [
+      "vardecl",
+      25
+    ],
+    "ELEM_VARIABLE": [
+      "variable",
+      26
+    ],
+    "ELEM_VARNODE": [
+      "varnode",
+      16
+    ],
+    "ELEM_VARNODES": [
+      "varnodes",
+      119
+    ],
+    "ELEM_VARSIG": [
+      "varsig",
+      269
+    ],
+    "ELEM_VOID": [
+      "void",
+      10
+    ],
+    "ELEM_VOLATILE": [
+      "volatile",
+      159
+    ],
+    "ELEM_WARNING": [
+      "warning",
+      210
+    ],
+    "ELEM_WCHAR_SIZE": [
+      "wchar_size",
+      65
+    ],
+    "ELEM_XML_SAVEFILE": [
+      "xml_savefile",
+      236
+    ],
+    "ELEM_ZERO_LENGTH_BOUNDARY": [
+      "zero_length_boundary",
+      66
+    ]
+  }
+}

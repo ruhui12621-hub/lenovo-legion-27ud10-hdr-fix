@@ -35,7 +35,7 @@ flowchart LR
 2. 用原始 DEFLATE（`zlib.decompressobj(-15)`）解压压缩段，核对解压长度与尾部 6 字节 Footer（本机 `B0 59 1F 00 DB 6B`）一致，拼接明文前缀得到加载在 `0x200000` 的完整运行时镜像（参考 `research/extract_regions.py`）。
 
 ### 阶段二：静态全固件反编译（双路线可选）
-- **路线 A（推荐，零 JDK，~70 秒全固件导出）**：使用纯 C++ `pypcode`（SLEIGH）+ Ghidra 12.2 原生 `decompile.exe` 导出带明文字符串的完整 `all_functions.c`，无需安装 Java。
+- **路线 A（推荐，零 JDK，~70 秒全固件导出）**：使用本仓库内置的零 JDK 反编译工具 [`tools/aeon-decompiler/aeon_export.py`](../tools/aeon-decompiler/README.md)（纯 C++ `pypcode` + Ghidra 12.2 原生 `decompile.exe`），导出带 3,600+ 明文字符串的完整 `all_functions.c`，无需安装 Java。
 - **路线 B（交互式分析）**：使用 Ghidra 12.2 + `ghidra-aeon`（注意 `aeon.slaspec` 中 `i16_uimm4_2` / `i24_uimm4_2` 需修正为 `(4, 5)`），显式配置 `endian="little"` + `instructionEndian="big"`。
 
 > [!IMPORTANT]

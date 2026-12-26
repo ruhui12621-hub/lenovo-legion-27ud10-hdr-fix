@@ -1,0 +1,1220 @@
+#!/usr/bin/env python3
+"""
+AEON R2 Zero-JDK Full-Firmware Decompiler & Exporter
+====================================================
+Standalone tool that decompiles AEON R2 firmware binaries (e.g. Lenovo Legion Pro
+27UD-10 / MStar MST9U6) into Ghidra-identical pseudo-C with ZERO Java / ZERO JDK.
+
+Uses:
+  - Bundled pure-C++ `pypcode` (SLEIGH) for AEON R2 disassembly, P-code lifting,
+    and automatic function discovery (recursive descent + pointer/prologue scan).
+  - Bundled native C++ `decompile.exe` (Ghidra 12.2 decompiler engine) via its
+    binary IPC protocol with exact AEON R2 mixed-endianness (`endian=little`,
+    `instructionEndian=big`) and `aeon.cspec` calling convention.
+"""
+
+import argparse
+import concurrent.futures
+import json
+import os
+import re
+import struct
+import subprocess
+import sys
+import threading
+import time
+from typing import Dict, List, Optional, Set, Tuple
+
+ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
+RUNTIME_DIR = os.path.join(ROOT_DIR, "runtime")
+PYLIBS_DIR = os.path.join(RUNTIME_DIR, "pylibs")
+AEON_DIR = os.path.join(RUNTIME_DIR, "aeon")
+DECOMPILE_EXE = os.path.join(RUNTIME_DIR, "decompile.exe")
+IDS_JSON = os.path.join(RUNTIME_DIR, "ghidra_ids.json")
+
+if PYLIBS_DIR not in sys.path:
+    sys.path.insert(0, PYLIBS_DIR)
+
+import pypcode
+
+with open(IDS_JSON, "r", encoding="utf-8") as _f:
+    _IDS = json.load(_f)
+ELEM: Dict[str, int] = {k: v[1] for k, v in _IDS["elements"].items()}
+ELEM_BY_ID: Dict[int, Tuple[str, str]] = {v[1]: (k, v[0]) for k, v in _IDS["elements"].items()}
+ATTR: Dict[str, int] = {k: v[1] for k, v in _IDS["attributes"].items()}
+
+# Ghidra AddrSpaceManager space indices (0=const, 1=OTHER is hardcoded!)
+SPC_CONST = 0
+SPC_OTHER = 1
+SPC_RAM = 2
+SPC_REGISTER = 3
+SPC_UNIQUE = 4
+
+SPACE_NAME_TO_IDX = {
+    "const": SPC_CONST,
+    "ram": SPC_RAM,
+    "register": SPC_REGISTER,
+    "unique": SPC_UNIQUE,
+}
+
+# PackedFormat constants (from Ghidra marshal.hh)
+HEADER_MASK = 0xC0
+ELEMENT_START = 0x40
+ELEMENT_END = 0x80
+ATTRIBUTE = 0xC0
+HEADEREXTEND_MASK = 0x20
+ELEMENTID_MASK = 0x1F
+RAWDATA_MASK = 0x7F
+RAWDATA_MARKER = 0x80
+TYPECODE_SHIFT = 4
+LENGTHCODE_MASK = 0x0F
+
+TYPECODE_BOOLEAN = 1
+TYPECODE_SIGNEDINT_POSITIVE = 2
+TYPECODE_SIGNEDINT_NEGATIVE = 3
+TYPECODE_UNSIGNEDINT = 4
+TYPECODE_ADDRESSSPACE = 5
+TYPECODE_SPECIALSPACE = 6
+TYPECODE_STRING = 7
+
+
+# ==================== PackedEncode / PackedDecode ====================
+
+class PackedEncoder:
+    __slots__ = ("buf",)
+
+    def __init__(self):
+        self.buf = bytearray()
+
+    def _write_header(self, header_type: int, elem_id: int):
+        if elem_id > 0x1F:
+            self.buf.append(header_type | HEADEREXTEND_MASK | (elem_id >> 7))
+            self.buf.append((elem_id & RAWDATA_MASK) | RAWDATA_MARKER)
+        else:
+            self.buf.append(header_type | elem_id)
+
+    def _write_integer(self, type_byte: int, val: int):
+        if val == 0:
+            self.buf.append(type_byte)
+            return
+        chunks = []
+        v = val
+        while v > 0:
+            chunks.append((v & RAWDATA_MASK) | RAWDATA_MARKER)
+            v >>= 7
+        chunks.reverse()
+        self.buf.append(type_byte | len(chunks))
+        self.buf.extend(chunks)
+
+    def open_element(self, elem_id: int):
+        self._write_header(ELEMENT_START, elem_id)
+
+    def close_element(self, elem_id: int):
+        self._write_header(ELEMENT_END, elem_id)
+
+    def write_bool(self, attr_id: int, val: bool):
+        self._write_header(ATTRIBUTE, attr_id)
+        self.buf.append((TYPECODE_BOOLEAN << TYPECODE_SHIFT) | (1 if val else 0))
+
+    def write_signed(self, attr_id: int, val: int):
+        self._write_header(ATTRIBUTE, attr_id)
+        if val < 0:
+            self._write_integer(TYPECODE_SIGNEDINT_NEGATIVE << TYPECODE_SHIFT, -val)
+        else:
+            self._write_integer(TYPECODE_SIGNEDINT_POSITIVE << TYPECODE_SHIFT, val)
+
+    def write_unsigned(self, attr_id: int, val: int):
+        self._write_header(ATTRIBUTE, attr_id)
+        self._write_integer(TYPECODE_UNSIGNEDINT << TYPECODE_SHIFT, val & 0xFFFFFFFFFFFFFFFF)
+
+    def write_string(self, attr_id: int, val: str):
+        raw = val.encode("utf-8")
+        self._write_header(ATTRIBUTE, attr_id)
+        self._write_integer(TYPECODE_STRING << TYPECODE_SHIFT, len(raw))
+        self.buf.extend(raw)
+
+    def write_space(self, attr_id: int, space_idx: int):
+        self._write_header(ATTRIBUTE, attr_id)
+        self._write_integer(TYPECODE_ADDRESSSPACE << TYPECODE_SHIFT, space_idx)
+
+    def write_opcode(self, attr_id: int, opcode: int):
+        self._write_header(ATTRIBUTE, attr_id)
+        self._write_integer(TYPECODE_SIGNEDINT_POSITIVE << TYPECODE_SHIFT, opcode)
+
+    def write_addr(self, space_idx: int, offset: int, size: Optional[int] = None):
+        self.open_element(ELEM["ELEM_ADDR"])
+        self.write_space(ATTR["ATTRIB_SPACE"], space_idx)
+        self.write_unsigned(ATTR["ATTRIB_OFFSET"], offset)
+        if size is not None:
+            self.write_signed(ATTR["ATTRIB_SIZE"], size)
+        self.close_element(ELEM["ELEM_ADDR"])
+
+    def get_bytes(self) -> bytes:
+        return bytes(self.buf)
+
+
+class PackedNode:
+    __slots__ = ("elem_id", "attrs", "children")
+
+    def __init__(self, elem_id: int):
+        self.elem_id = elem_id
+        self.attrs = {}
+        self.children = []
+
+
+def decode_packed_tree(data: bytes) -> PackedNode:
+    pos = 0
+    n = len(data)
+
+    def read_id(b1: int) -> int:
+        nonlocal pos
+        eid = b1 & ELEMENTID_MASK
+        if b1 & HEADEREXTEND_MASK:
+            eid = (eid << 7) | (data[pos] & RAWDATA_MASK)
+            pos += 1
+        return eid
+
+    def read_int(length: int) -> int:
+        nonlocal pos
+        res = 0
+        for _ in range(length):
+            res = (res << 7) | (data[pos] & RAWDATA_MASK)
+            pos += 1
+        return res
+
+    def parse_elem() -> PackedNode:
+        nonlocal pos
+        b1 = data[pos]
+        pos += 1
+        if (b1 & HEADER_MASK) != ELEMENT_START:
+            raise ValueError(f"Expected ELEMENT_START, got 0x{b1:02x} at {pos - 1}")
+        eid = read_id(b1)
+        node = PackedNode(eid)
+        while pos < n and (data[pos] & HEADER_MASK) == ATTRIBUTE:
+            ab1 = data[pos]
+            pos += 1
+            aid = read_id(ab1)
+            tb = data[pos]
+            pos += 1
+            tc = tb >> TYPECODE_SHIFT
+            lc = tb & LENGTHCODE_MASK
+            if tc == TYPECODE_BOOLEAN:
+                val = bool(lc)
+            elif tc == TYPECODE_SIGNEDINT_POSITIVE:
+                val = read_int(lc)
+            elif tc == TYPECODE_SIGNEDINT_NEGATIVE:
+                val = -read_int(lc)
+            elif tc == TYPECODE_UNSIGNEDINT:
+                val = read_int(lc)
+            elif tc == TYPECODE_ADDRESSSPACE:
+                val = ("space", read_int(lc))
+            elif tc == TYPECODE_SPECIALSPACE:
+                val = ("specialspace", lc)
+            elif tc == TYPECODE_STRING:
+                slen = read_int(lc)
+                val = data[pos:pos + slen].decode("utf-8", errors="replace")
+                pos += slen
+            else:
+                raise ValueError(f"Unknown typecode {tc}")
+            node.attrs[aid] = val
+        while pos < n and (data[pos] & HEADER_MASK) == ELEMENT_START:
+            node.children.append(parse_elem())
+        eb1 = data[pos]
+        pos += 1
+        if (eb1 & HEADER_MASK) != ELEMENT_END:
+            raise ValueError(f"Expected ELEMENT_END, got 0x{eb1:02x}")
+        close_id = read_id(eb1)
+        if close_id != eid:
+            raise ValueError(f"Mismatched close {close_id} != {eid}")
+        return node
+
+    return parse_elem()
+
+
+def render_clang_document(root: PackedNode) -> str:
+    E_CLANG = ELEM["ELEM_CLANG_DOCUMENT"]
+    E_FUNC = ELEM["ELEM_FUNCTION"]
+    E_BREAK = ELEM["ELEM_BREAK"]
+    A_CONTENT = ATTR["ATTRIB_CONTENT"]
+    A_INDENT = ATTR["ATTRIB_INDENT"]
+    A_NAME = ATTR["ATTRIB_NAME"]
+
+    clang_node = None
+    if root.elem_id == E_CLANG:
+        clang_node = root
+    else:
+        for ch in root.children:
+            if ch.elem_id == E_CLANG:
+                clang_node = ch
+                break
+            if ch.elem_id == E_FUNC and A_NAME not in ch.attrs:
+                clang_node = ch
+    if clang_node is None:
+        return ""
+
+    out: List[str] = []
+
+    def walk(node: PackedNode):
+        if node.elem_id == E_BREAK:
+            indent = node.attrs.get(A_INDENT, 0)
+            out.append("\n" + (" " * indent))
+            return
+        if A_CONTENT in node.attrs:
+            out.append(str(node.attrs[A_CONTENT]))
+        for ch in node.children:
+            walk(ch)
+
+    walk(clang_node)
+    return "".join(out).lstrip("\n")
+
+
+# ==================== Zero-JDK Function Discovery ====================
+
+def _looks_like_prologue(ctx: pypcode.Context, fw: bytes, base_addr: int, addr: int) -> bool:
+    """Strict AEON R2 function prologue check (filters out data-table false positives)."""
+    off = addr - base_addr
+    if off < 0 or off + 24 > len(fw):
+        return False
+    try:
+        dis = ctx.disassemble(fw[off:off + 24], addr, max_instructions=4)
+    except Exception:
+        return False
+    if len(dis.instructions) < 2:
+        return False
+    i0 = dis.instructions[0]
+    m0 = i0.mnem
+    b0 = i0.body
+    # Strict stack-frame prologue: `bn.addi r1, r1, -N` / `bt.addi r1, -N` / `bg.addi r1, r1, -N`
+    if m0 in ("bn.addi", "bt.addi", "bg.addi") and b0.startswith("r1,") and "-" in b0:
+        # Must be followed by valid store/mov/branch/call instruction (not junk/zeroes)
+        i1 = dis.instructions[1]
+        if i1.mnem.startswith(("bn.", "bt.", "bg.")) and i1.mnem != "bt.nop":
+            return True
+    if m0 in ("bn.sw", "bt.sw") and "r1" in b0 and "r9" in b0:
+        return True
+    return False
+
+
+def discover_all_functions(
+    fw: bytes,
+    base_addr: int,
+    seed_functions: Dict[int, str],
+    enable_deep_scan: bool = True,
+) -> Dict[int, str]:
+    """
+    Zero-JDK AEON R2 function discovery:
+      1. Recursive descent from reset/exception vectors + seed functions.
+      2. Function-pointer table scan (4-byte LE pointers to valid prologues).
+      3. Post-return gap scan (valid prologues right after `jr r9` returns).
+    """
+    ctx = pypcode.Context("aeon:LE:32:default")
+    fw_end = base_addr + len(fw)
+    discovered: Dict[int, str] = dict(seed_functions)
+
+    # Always include AEON R2 reset vector if in range
+    if base_addr + 0x100 < fw_end and (base_addr + 0x100) not in discovered:
+        discovered[base_addr + 0x100] = "App_ResetEntry"
+
+    visited_code: Set[int] = set()
+    return_ends: List[int] = []
+
+    def run_recursive_descent(initial_worklist: List[int]):
+        worklist = list(initial_worklist)
+        explored_funcs: Set[int] = set()
+        while worklist:
+            start = worklist.pop()
+            if start in explored_funcs:
+                continue
+            explored_funcs.add(start)
+            bb_queue = [start]
+            local_seen: Set[int] = set()
+            while bb_queue:
+                pc = bb_queue.pop()
+                while pc not in local_seen and base_addr <= pc < fw_end:
+                    local_seen.add(pc)
+                    visited_code.add(pc)
+                    off = pc - base_addr
+                    chunk = fw[off:off + 16]
+                    if len(chunk) < 2:
+                        break
+                    try:
+                        tx = ctx.translate(chunk, pc, max_instructions=1)
+                    except Exception:
+                        break
+                    inst_len = sum(
+                        op.inputs[0].size for op in tx.ops if op.opcode == pypcode.OpCode.IMARK
+                    )
+                    if inst_len == 0:
+                        break
+                    term = False
+                    for op in tx.ops:
+                        if op.opcode == pypcode.OpCode.CALL:
+                            tgt = op.inputs[0]
+                            if tgt.space.name == "ram" and base_addr <= tgt.offset < fw_end:
+                                if tgt.offset not in discovered:
+                                    discovered[tgt.offset] = f"FUN_{tgt.offset:08x}"
+                                    worklist.append(tgt.offset)
+                        elif op.opcode == pypcode.OpCode.BRANCH:
+                            tgt = op.inputs[0]
+                            if tgt.space.name == "ram" and base_addr <= tgt.offset < fw_end:
+                                if abs(tgt.offset - start) > 0x2000:
+                                    if tgt.offset not in discovered:
+                                        discovered[tgt.offset] = f"FUN_{tgt.offset:08x}"
+                                        worklist.append(tgt.offset)
+                                else:
+                                    bb_queue.append(tgt.offset)
+                            term = True
+                        elif op.opcode == pypcode.OpCode.CBRANCH:
+                            tgt = op.inputs[0]
+                            if tgt.space.name == "ram" and base_addr <= tgt.offset < fw_end:
+                                bb_queue.append(tgt.offset)
+                        elif op.opcode == pypcode.OpCode.RETURN:
+                            return_ends.append(pc + inst_len)
+                            term = True
+                        elif op.opcode == pypcode.OpCode.BRANCHIND:
+                            term = True
+                    if term:
+                        break
+                    pc += inst_len
+
+    # Stage 1: Recursive descent from seeds
+    run_recursive_descent(list(discovered.keys()))
+
+    if enable_deep_scan and visited_code:
+        # Restrict deep scan to the actual code span reached by Stage 1 (excludes OSD/font/LUT data tails)
+        code_lo = min(visited_code)
+        code_hi = min(fw_end - 8, max(visited_code) + 0x1000)
+
+        # Stage 2: Scan unique 4-byte aligned LE pointers into [code_lo, code_hi)
+        ptr_cands: Set[int] = set()
+        n = len(fw)
+        for off in range(0, n - 4, 4):
+            val = struct.unpack_from("<I", fw, off)[0]
+            if code_lo <= val < code_hi and val not in discovered and val not in visited_code:
+                ptr_cands.add(val)
+
+        new_seeds: List[int] = []
+        for val in sorted(ptr_cands):
+            if _looks_like_prologue(ctx, fw, base_addr, val):
+                discovered[val] = f"FUN_{val:08x}"
+                new_seeds.append(val)
+        if new_seeds:
+            run_recursive_descent(new_seeds)
+
+        # Stage 3: Post-return gap scan (callback/static functions right after `jr r9`)
+        for _pass in range(2):
+            gap_seeds: List[int] = []
+            seen_gaps: Set[int] = set()
+            for end_pc in return_ends:
+                cand = end_pc
+                while cand < code_hi and (cand - end_pc) <= 3:
+                    b = fw[cand - base_addr]
+                    if b in (0x00, 0xFF):
+                        cand += 1
+                    else:
+                        break
+                if cand >= code_hi or cand in seen_gaps or cand in discovered or cand in visited_code:
+                    continue
+                seen_gaps.add(cand)
+                if _looks_like_prologue(ctx, fw, base_addr, cand):
+                    discovered[cand] = f"FUN_{cand:08x}"
+                    gap_seeds.append(cand)
+            return_ends.clear()
+            if not gap_seeds:
+                break
+            run_recursive_descent(gap_seeds)
+
+    return discovered
+
+
+def scan_ascii_strings(fw: bytes, base_addr: int, func_addrs: Set[int], min_len: int = 4, max_len: int = 256) -> Dict[int, Tuple[str, bytes]]:
+    """
+    Fast pre-scan of null-terminated printable ASCII strings in the firmware.
+    Returns {addr: (ghidra_style_sym_name, raw_bytes_with_nul)}.
+    """
+    strings: Dict[int, Tuple[str, bytes]] = {}
+    # Match sequences of printable ASCII (plus \t \r \n) terminated by NUL
+    rx = re.compile(rb"[\x20-\x7e\t\r\n]{%d,%d}\x00" % (min_len, max_len))
+    for m in rx.finditer(fw):
+        addr = base_addr + m.start()
+        if addr in func_addrs:
+            continue
+        raw = m.group(0)
+        text = raw[:-1].decode("ascii", errors="ignore")
+        # Require at least 2 alphanumeric chars so random punctuation runs aren't misclassified
+        alnum = sum(1 for c in text if c.isalnum())
+        if alnum < 2:
+            continue
+        sanitized = re.sub(r"[^A-Za-z0-9]+", "_", text).strip("_")[:32]
+        if not sanitized:
+            continue
+        sym_name = f"s_{sanitized}_{addr:08x}"
+        strings[addr] = (sym_name, raw)
+    return strings
+
+
+# ==================== Single-Worker Decompiler Process ====================
+
+class ZeroJDKDecompilerWorker:
+    def __init__(
+        self,
+        fw: bytes,
+        base_addr: int,
+        ram_regions: List[Tuple[int, int]],
+        functions: Dict[int, str],
+        data_labels: Dict[int, str],
+        strings: Optional[Dict[int, Tuple[str, bytes]]] = None,
+    ):
+        self.fw = fw
+        self.base_addr = base_addr
+        self.fw_end = base_addr + len(fw)
+        self.ram_regions = ram_regions
+        self.functions = functions
+        self.data_labels = data_labels
+        self.strings = strings or {}
+
+        self.ctx = pypcode.Context("aeon:LE:32:default")
+        self.reg_by_name: Dict[str, Tuple[int, int]] = {}
+        self.reg_by_off_size: Dict[Tuple[int, int], str] = {}
+        for name, vn in self.ctx.registers.items():
+            self.reg_by_name[name] = (vn.offset, vn.size)
+            self.reg_by_off_size[(vn.offset, vn.size)] = name
+
+        self._sym_id_counter = 100
+        self.proc: Optional[subprocess.Popen] = None
+        self.arch_id: Optional[int] = None
+        self._start_process()
+
+    def _start_process(self):
+        self._kill_process()
+        env = os.environ.copy()
+        env.pop("JAVA_HOME", None)
+        env["PATH"] = ";".join(
+            p for p in env.get("PATH", "").split(";")
+            if "java" not in p.lower() and "jdk" not in p.lower()
+        )
+        self.proc = subprocess.Popen(
+            [DECOMPILE_EXE],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
+            bufsize=0,
+        )
+        self._register_aeon()
+
+    def _kill_process(self):
+        if self.proc is not None:
+            try:
+                self.proc.kill()
+                self.proc.wait(timeout=3)
+            except Exception:
+                pass
+            self.proc = None
+
+    def _write(self, data: bytes):
+        self.proc.stdin.write(data)
+
+    def _flush(self):
+        self.proc.stdin.flush()
+
+    def _write_str(self, s):
+        raw = s.encode("utf-8") if isinstance(s, str) else s
+        self._write(b"\x00\x00\x01\x0e" + raw + b"\x00\x00\x01\x0f")
+
+    def _write_bytes_stream(self, raw: bytes):
+        enc = bytearray(len(raw) * 2)
+        for i, b in enumerate(raw):
+            enc[i * 2] = 0x41 + (b >> 4)
+            enc[i * 2 + 1] = 0x41 + (b & 0x0F)
+        self._write(b"\x00\x00\x01\x0c" + bytes(enc) + b"\x00\x00\x01\x0d")
+
+    def _read_byte(self) -> int:
+        b = self.proc.stdout.read(1)
+        if not b:
+            raise EOFError("decompile.exe closed stdout unexpectedly")
+        return b[0]
+
+    def _read_to_any_burst(self) -> int:
+        while True:
+            c = self._read_byte()
+            if c == 0:
+                while c == 0:
+                    c = self._read_byte()
+                if c == 1:
+                    return self._read_byte()
+
+    def _read_string_payload(self, allow_interleaved: bool = False) -> bytes:
+        out = bytearray()
+        while True:
+            b = self._read_byte()
+            if b == 0:
+                while b == 0:
+                    b = self._read_byte()
+                if b == 1:
+                    code = self._read_byte()
+                    if code == 0x0F:
+                        return bytes(out)
+                    if code == 0x04 and allow_interleaved:
+                        qdata = self._read_string_stream()
+                        qend = self._read_to_any_burst()
+                        if qend != 0x05:
+                            raise RuntimeError(f"Expected query end 0x05, got 0x{qend:02x}")
+                        self._handle_query(qdata)
+                        continue
+                    if code == 0x12 and allow_interleaved:
+                        while True:
+                            wb = self._read_byte()
+                            if wb == 0:
+                                while wb == 0:
+                                    wb = self._read_byte()
+                                if wb == 1:
+                                    wc = self._read_byte()
+                                    if wc == 0x13:
+                                        break
+                        continue
+                    raise RuntimeError(f"Expected string end 0x0f, got 0x{code:02x}")
+                raise RuntimeError(f"Unexpected 0x00 followed by 0x{b:02x}")
+            out.append(b)
+
+    def _read_string_stream(self) -> bytes:
+        t = self._read_to_any_burst()
+        if t != 0x0E:
+            raise RuntimeError(f"Expected string start 0x0e, got 0x{t:02x}")
+        return self._read_string_payload()
+
+    def _register_aeon(self):
+        with open(os.path.join(AEON_DIR, "aeon.pspec"), "r", encoding="utf-8") as f:
+            pspec = f.read()
+        with open(os.path.join(AEON_DIR, "aeon.cspec"), "r", encoding="utf-8") as f:
+            cspec = f.read()
+
+        tspec = (
+            '<sleigh bigendian="false" uniqbase="0x10000000">\n'
+            '  <spaces defaultspace="ram">\n'
+            '    <space_other name="OTHER" index="1" bigendian="false" delay="0" size="4" physical="true"/>\n'
+            '    <space name="ram" index="2" bigendian="false" delay="1" size="4" physical="true"/>\n'
+            '    <space name="register" index="3" bigendian="false" delay="0" size="4" physical="true"/>\n'
+            '    <space_unique name="unique" index="4" bigendian="false" delay="0" size="4" physical="true"/>\n'
+            '  </spaces>\n'
+            '</sleigh>\n'
+        )
+        corespec = (
+            '<coretypes>\n'
+            '  <void/>\n'
+            '  <type name="bool" size="1" metatype="bool" id="-9187343239835811839"/>\n'
+            '  <type name="byte" size="1" metatype="uint" id="-9187343239835811838"/>\n'
+            '  <type name="ushort" size="2" metatype="uint" id="-9187343239835811837"/>\n'
+            '  <type name="uint" size="4" metatype="uint" id="-9187343239835811836"/>\n'
+            '  <type name="ulonglong" size="8" metatype="uint" id="-9187343239835811835"/>\n'
+            '  <type name="char" size="1" metatype="int" char="true" id="-9187343239835811834"/>\n'
+            '  <type name="sbyte" size="1" metatype="int" id="-9187343239835811833"/>\n'
+            '  <type name="short" size="2" metatype="int" id="-9187343239835811832"/>\n'
+            '  <type name="int" size="4" metatype="int" id="-9187343239835811831"/>\n'
+            '  <type name="longlong" size="8" metatype="int" id="-9187343239835811830"/>\n'
+            '  <type name="float" size="4" metatype="float" id="-9187343239835811829"/>\n'
+            '  <type name="double" size="8" metatype="float" id="-9187343239835811828"/>\n'
+            '  <type name="undefined1" size="1" metatype="unknown" id="-9187343239835811827"/>\n'
+            '  <type name="undefined2" size="2" metatype="unknown" id="-9187343239835811826"/>\n'
+            '  <type name="undefined4" size="4" metatype="unknown" id="-9187343239835811825"/>\n'
+            '  <type name="undefined8" size="8" metatype="unknown" id="-9187343239835811824"/>\n'
+            '  <type name="code" size="1" metatype="code" id="-9187343239835811823"/>\n'
+            '</coretypes>\n'
+        )
+
+        self._write(b"\x00\x00\x01\x02")
+        self._write_str("registerProgram")
+        self._write_str(pspec)
+        self._write_str(cspec)
+        self._write_str(tspec)
+        self._write_str(corespec)
+        self._write(b"\x00\x00\x01\x03")
+        self._flush()
+        res_strings, _ = self._process_command_response()
+        self.arch_id = int(res_strings[0].decode("utf-8"))
+
+        # Only send C code markup (not full syntax tree)
+        self._write(b"\x00\x00\x01\x02")
+        self._write_str("setAction")
+        self._write_str(str(self.arch_id))
+        self._write_str("decompile")
+        self._write_str("notree")
+        self._write(b"\x00\x00\x01\x03")
+        self._flush()
+        self._process_command_response()
+
+    def _process_command_response(self) -> Tuple[List[bytes], str]:
+        t = self._read_to_any_burst()
+        if t != 0x06:
+            raise RuntimeError(f"Expected command response start 0x06, got 0x{t:02x}")
+        results: List[bytes] = []
+        err_msg = ""
+        while True:
+            t = self._read_to_any_burst()
+            if t == 0x07:
+                return results, err_msg
+            if t == 0x04:
+                qdata = self._read_string_stream()
+                qend = self._read_to_any_burst()
+                if qend != 0x05:
+                    raise RuntimeError(f"Expected query end 0x05, got 0x{qend:02x}")
+                self._handle_query(qdata)
+            elif t == 0x0E:
+                results.append(self._read_string_payload(allow_interleaved=True))
+            elif t == 0x10:
+                ebuf = bytearray()
+                while True:
+                    b = self._read_byte()
+                    if b == 0:
+                        while b == 0:
+                            b = self._read_byte()
+                        if b == 1:
+                            c = self._read_byte()
+                            if c == 0x11:
+                                break
+                    ebuf.append(b)
+                if ebuf:
+                    err_msg = ebuf.decode("utf-8", errors="replace")
+            elif t == 0x12:
+                while True:
+                    b = self._read_byte()
+                    if b == 0:
+                        while b == 0:
+                            b = self._read_byte()
+                        if b == 1:
+                            c = self._read_byte()
+                            if c == 0x13:
+                                break
+            elif t == 0x0A:
+                ex_type = self._read_string_stream().decode("utf-8", errors="replace")
+                ex_msg = self._read_string_stream().decode("utf-8", errors="replace")
+                self._read_to_any_burst()  # 0x0B
+                raise RuntimeError(f"decompile.exe exception [{ex_type}]: {ex_msg}")
+            else:
+                raise RuntimeError(f"Unexpected burst 0x{t:02x}")
+
+    def _send_query_resp_packed(self, enc: PackedEncoder):
+        self._write(b"\x00\x00\x01\x08")
+        self._write_str(enc.get_bytes())
+        self._write(b"\x00\x00\x01\x09")
+        self._flush()
+
+    def _send_query_resp_empty(self):
+        self._write(b"\x00\x00\x01\x08\x00\x00\x01\x09")
+        self._flush()
+
+    def _send_query_resp_str(self, s: str):
+        self._write(b"\x00\x00\x01\x08")
+        self._write_str(s)
+        self._write(b"\x00\x00\x01\x09")
+        self._flush()
+
+    def _read_mem(self, addr: int, size: int) -> Optional[bytes]:
+        if self.base_addr <= addr and addr + size <= self.fw_end:
+            off = addr - self.base_addr
+            return self.fw[off:off + size]
+        for lo, hi in self.ram_regions:
+            if lo <= addr and addr + size <= hi:
+                return bytes(size)
+        return None
+
+    def _handle_query(self, qdata: bytes):
+        node = decode_packed_tree(qdata)
+        qid = node.elem_id
+
+        if qid == ELEM["ELEM_COMMAND_GETREGISTER"]:
+            rname = node.attrs[ATTR["ATTRIB_NAME"]]
+            if rname in self.reg_by_name:
+                off, sz = self.reg_by_name[rname]
+                enc = PackedEncoder()
+                enc.write_addr(SPC_REGISTER, off, sz)
+                self._send_query_resp_packed(enc)
+            else:
+                self._send_query_resp_empty()
+
+        elif qid == ELEM["ELEM_COMMAND_GETREGISTERNAME"]:
+            addr_node = node.children[0]
+            off = addr_node.attrs.get(ATTR["ATTRIB_OFFSET"], 0)
+            sz = addr_node.attrs.get(ATTR["ATTRIB_SIZE"], 0)
+            rname = self.reg_by_off_size.get((off, sz), "")
+            if not rname:
+                for (roff, rsz), rn in self.reg_by_off_size.items():
+                    if roff <= off and off + sz <= roff + rsz:
+                        rname = rn
+                        break
+            self._send_query_resp_str(rname)
+
+        elif qid == ELEM["ELEM_COMMAND_GETUSEROPNAME"]:
+            self._send_query_resp_str("")
+
+        elif qid == ELEM["ELEM_COMMAND_GETTRACKEDREGISTERS"]:
+            addr_node = node.children[0]
+            enc = PackedEncoder()
+            enc.open_element(ELEM["ELEM_TRACKED_POINTSET"])
+            enc.write_space(ATTR["ATTRIB_SPACE"], SPC_RAM)
+            enc.write_unsigned(ATTR["ATTRIB_OFFSET"], addr_node.attrs.get(ATTR["ATTRIB_OFFSET"], 0))
+            enc.open_element(ELEM["ELEM_SET"])
+            enc.write_space(ATTR["ATTRIB_SPACE"], SPC_REGISTER)
+            enc.write_unsigned(ATTR["ATTRIB_OFFSET"], 0x1000)
+            enc.write_signed(ATTR["ATTRIB_SIZE"], 4)
+            enc.write_unsigned(ATTR["ATTRIB_VAL"], 0)
+            enc.close_element(ELEM["ELEM_SET"])
+            enc.close_element(ELEM["ELEM_TRACKED_POINTSET"])
+            self._send_query_resp_packed(enc)
+
+        elif qid == ELEM["ELEM_COMMAND_GETPCODE"]:
+            addr_node = node.children[0]
+            addr = addr_node.attrs.get(ATTR["ATTRIB_OFFSET"], 0)
+            chunk = self._read_mem(addr, 16)
+            if not chunk:
+                self._send_query_resp_empty()
+                return
+            try:
+                tx = self.ctx.translate(chunk, addr, max_instructions=1)
+            except Exception:
+                self._send_query_resp_empty()
+                return
+            inst_len = 0
+            ops = []
+            for op in tx.ops:
+                if op.opcode == pypcode.OpCode.IMARK:
+                    inst_len += op.inputs[0].size
+                else:
+                    ops.append(op)
+            if inst_len == 0:
+                self._send_query_resp_empty()
+                return
+
+            enc = PackedEncoder()
+            enc.open_element(ELEM["ELEM_INST"])
+            enc.write_signed(ATTR["ATTRIB_OFFSET"], inst_len)
+            enc.write_addr(SPC_RAM, addr)
+            for op in ops:
+                enc.open_element(ELEM["ELEM_OP"])
+                enc.write_signed(ATTR["ATTRIB_SIZE"], len(op.inputs))
+                enc.write_opcode(ATTR["ATTRIB_CODE"], int(op.opcode.value))
+                if op.output is None:
+                    enc.open_element(ELEM["ELEM_VOID"])
+                    enc.close_element(ELEM["ELEM_VOID"])
+                else:
+                    sidx = SPACE_NAME_TO_IDX[op.output.space.name]
+                    enc.write_addr(sidx, op.output.offset, op.output.size)
+                for idx, vn in enumerate(op.inputs):
+                    if idx == 0 and op.opcode in (pypcode.OpCode.LOAD, pypcode.OpCode.STORE):
+                        enc.open_element(ELEM["ELEM_SPACEID"])
+                        enc.write_space(ATTR["ATTRIB_NAME"], SPC_RAM)
+                        enc.close_element(ELEM["ELEM_SPACEID"])
+                    else:
+                        sidx = SPACE_NAME_TO_IDX[vn.space.name]
+                        enc.write_addr(sidx, vn.offset, vn.size)
+                enc.close_element(ELEM["ELEM_OP"])
+            enc.close_element(ELEM["ELEM_INST"])
+            self._send_query_resp_packed(enc)
+
+        elif qid == ELEM["ELEM_COMMAND_GETBYTES"]:
+            addr_node = node.children[0]
+            addr = addr_node.attrs.get(ATTR["ATTRIB_OFFSET"], 0)
+            sz = addr_node.attrs.get(ATTR["ATTRIB_SIZE"], 0)
+            raw = self._read_mem(addr, sz)
+            if raw is None:
+                self._send_query_resp_empty()
+            else:
+                self._write(b"\x00\x00\x01\x08")
+                self._write_bytes_stream(raw)
+                self._write(b"\x00\x00\x01\x09")
+                self._flush()
+
+        elif qid == ELEM["ELEM_COMMAND_GETMAPPEDSYMBOLS"]:
+            addr_node = node.children[0]
+            spc = addr_node.attrs.get(ATTR["ATTRIB_SPACE"], ("space", SPC_RAM))[1]
+            addr = addr_node.attrs.get(ATTR["ATTRIB_OFFSET"], 0)
+            if spc == SPC_RAM and addr in self.functions:
+                fname = self.functions[addr]
+                self._sym_id_counter += 1
+                enc = PackedEncoder()
+                enc.open_element(ELEM["ELEM_SCOPE"])
+                enc.write_unsigned(ATTR["ATTRIB_ID"], 0)
+                enc.open_element(ELEM["ELEM_MAPSYM"])
+                enc.open_element(ELEM["ELEM_FUNCTIONSHELL"])
+                enc.write_string(ATTR["ATTRIB_NAME"], fname)
+                enc.write_string(ATTR["ATTRIB_LABEL"], fname)
+                enc.write_unsigned(ATTR["ATTRIB_ID"], self._sym_id_counter)
+                enc.close_element(ELEM["ELEM_FUNCTIONSHELL"])
+                enc.write_addr(SPC_RAM, addr)
+                enc.open_element(ELEM["ELEM_RANGELIST"])
+                enc.close_element(ELEM["ELEM_RANGELIST"])
+                enc.close_element(ELEM["ELEM_MAPSYM"])
+                enc.close_element(ELEM["ELEM_SCOPE"])
+                self._send_query_resp_packed(enc)
+            elif spc == SPC_RAM and addr in self.data_labels:
+                dname = self.data_labels[addr]
+                self._sym_id_counter += 1
+                enc = PackedEncoder()
+                enc.open_element(ELEM["ELEM_SCOPE"])
+                enc.write_unsigned(ATTR["ATTRIB_ID"], 0)
+                enc.open_element(ELEM["ELEM_MAPSYM"])
+                enc.open_element(ELEM["ELEM_SYMBOL"])
+                enc.write_string(ATTR["ATTRIB_NAME"], dname)
+                enc.write_unsigned(ATTR["ATTRIB_ID"], self._sym_id_counter)
+                enc.write_bool(ATTR["ATTRIB_NAMELOCK"], True)
+                enc.write_bool(ATTR["ATTRIB_TYPELOCK"], False)
+                enc.open_element(ELEM["ELEM_TYPE"])
+                enc.write_string(ATTR["ATTRIB_NAME"], "undefined1")
+                enc.write_signed(ATTR["ATTRIB_SIZE"], 1)
+                enc.write_string(ATTR["ATTRIB_METATYPE"], "unknown")
+                enc.close_element(ELEM["ELEM_TYPE"])
+                enc.close_element(ELEM["ELEM_SYMBOL"])
+                enc.write_addr(SPC_RAM, addr)
+                enc.open_element(ELEM["ELEM_RANGELIST"])
+                enc.close_element(ELEM["ELEM_RANGELIST"])
+                enc.close_element(ELEM["ELEM_MAPSYM"])
+                enc.close_element(ELEM["ELEM_SCOPE"])
+                self._send_query_resp_packed(enc)
+            elif spc == SPC_RAM and addr in self.strings:
+                sname, raw_str = self.strings[addr]
+                slen = len(raw_str)
+                self._sym_id_counter += 1
+                enc = PackedEncoder()
+                enc.open_element(ELEM["ELEM_SCOPE"])
+                enc.write_unsigned(ATTR["ATTRIB_ID"], 0)
+                enc.open_element(ELEM["ELEM_MAPSYM"])
+                enc.open_element(ELEM["ELEM_SYMBOL"])
+                enc.write_string(ATTR["ATTRIB_NAME"], sname)
+                enc.write_unsigned(ATTR["ATTRIB_ID"], self._sym_id_counter)
+                enc.write_bool(ATTR["ATTRIB_NAMELOCK"], True)
+                enc.write_bool(ATTR["ATTRIB_TYPELOCK"], True)
+                enc.write_bool(ATTR["ATTRIB_READONLY"], True)
+                enc.open_element(ELEM["ELEM_TYPE"])
+                enc.write_string(ATTR["ATTRIB_NAME"], "")
+                enc.write_signed(ATTR["ATTRIB_SIZE"], slen)
+                enc.write_string(ATTR["ATTRIB_METATYPE"], "array")
+                enc.write_signed(ATTR["ATTRIB_ARRAYSIZE"], slen)
+                enc.open_element(ELEM["ELEM_TYPE"])
+                enc.write_string(ATTR["ATTRIB_NAME"], "char")
+                enc.write_signed(ATTR["ATTRIB_SIZE"], 1)
+                enc.write_string(ATTR["ATTRIB_METATYPE"], "int")
+                enc.write_bool(ATTR["ATTRIB_CHAR"], True)
+                enc.close_element(ELEM["ELEM_TYPE"])
+                enc.close_element(ELEM["ELEM_TYPE"])
+                enc.close_element(ELEM["ELEM_SYMBOL"])
+                enc.write_addr(SPC_RAM, addr)
+                enc.open_element(ELEM["ELEM_RANGELIST"])
+                enc.close_element(ELEM["ELEM_RANGELIST"])
+                enc.close_element(ELEM["ELEM_MAPSYM"])
+                enc.close_element(ELEM["ELEM_SCOPE"])
+                self._send_query_resp_packed(enc)
+            else:
+                enc = PackedEncoder()
+                enc.open_element(ELEM["ELEM_HOLE"])
+                enc.write_space(ATTR["ATTRIB_SPACE"], spc)
+                enc.write_unsigned(ATTR["ATTRIB_FIRST"], addr)
+                enc.write_unsigned(ATTR["ATTRIB_LAST"], addr)
+                enc.close_element(ELEM["ELEM_HOLE"])
+                self._send_query_resp_packed(enc)
+
+        elif qid == ELEM["ELEM_COMMAND_GETCOMMENTS"]:
+            enc = PackedEncoder()
+            enc.open_element(ELEM["ELEM_COMMENTDB"])
+            enc.close_element(ELEM["ELEM_COMMENTDB"])
+            self._send_query_resp_packed(enc)
+
+        elif qid == ELEM["ELEM_COMMAND_GETCODELABEL"]:
+            self._send_query_resp_str("")
+
+        elif qid == ELEM["ELEM_COMMAND_GETEXTERNALREF"]:
+            self._send_query_resp_empty()
+
+        elif qid == ELEM["ELEM_COMMAND_GETSTRINGDATA"]:
+            addr_node = node.children[0]
+            addr = addr_node.attrs.get(ATTR["ATTRIB_OFFSET"], 0)
+            max_sz = node.attrs.get(ATTR["ATTRIB_MAXSIZE"], 256)
+            if addr in self.strings:
+                _, raw_str = self.strings[addr]
+                is_trunc = len(raw_str) > max_sz
+                payload = raw_str[:max_sz]
+                sz = len(payload)
+                hdr = bytes([(sz & 0x3F) + 0x20, ((sz >> 6) & 0x3F) + 0x20, 1 if is_trunc else 0])
+                enc_nib = bytearray(sz * 2)
+                for i, b in enumerate(payload):
+                    enc_nib[i * 2] = 0x41 + (b >> 4)
+                    enc_nib[i * 2 + 1] = 0x41 + (b & 0x0F)
+                self._write(b"\x00\x00\x01\x08\x00\x00\x01\x0c" + hdr + bytes(enc_nib) + b"\x00\x00\x01\x0d\x00\x00\x01\x09")
+                self._flush()
+            else:
+                self._send_query_resp_empty()
+
+        elif qid == ELEM["ELEM_COMMAND_ISNAMEUSED"]:
+            self._send_query_resp_str("f")
+
+        elif qid == ELEM["ELEM_COMMAND_GETDATATYPE"]:
+            self._send_query_resp_empty()
+
+        elif qid == ELEM["ELEM_COMMAND_GETNAMESPACEPATH"]:
+            enc = PackedEncoder()
+            enc.open_element(ELEM["ELEM_PARENT"])
+            enc.open_element(ELEM["ELEM_VAL"])
+            enc.write_string(ATTR["ATTRIB_CONTENT"], "")
+            enc.close_element(ELEM["ELEM_VAL"])
+            enc.close_element(ELEM["ELEM_PARENT"])
+            self._send_query_resp_packed(enc)
+
+        else:
+            self._send_query_resp_empty()
+
+    def flush_cache(self):
+        self._write(b"\x00\x00\x01\x02")
+        self._write_str("flushNative")
+        self._write_str(str(self.arch_id))
+        self._write(b"\x00\x00\x01\x03")
+        self._flush()
+        self._process_command_response()
+
+    def decompile_one(self, addr: int, timeout_sec: float = 10.0) -> Tuple[bool, str]:
+        timed_out = [False]
+        proc_ref = self.proc
+
+        def _on_timeout():
+            timed_out[0] = True
+            if proc_ref is not None:
+                try:
+                    proc_ref.kill()
+                except Exception:
+                    pass
+
+        timer = threading.Timer(timeout_sec, _on_timeout)
+        timer.daemon = True
+        timer.start()
+        try:
+            enc = PackedEncoder()
+            enc.write_addr(SPC_RAM, addr)
+            self._write(b"\x00\x00\x01\x02")
+            self._write_str("decompileAt")
+            self._write_str(str(self.arch_id))
+            self._write_str(enc.get_bytes())
+            self._write(b"\x00\x00\x01\x03")
+            self._flush()
+            res, err_msg = self._process_command_response()
+            timer.cancel()
+            if not res or not res[0]:
+                return False, err_msg or "empty decompile output"
+            tree = decode_packed_tree(res[0])
+            code = render_clang_document(tree)
+            if not code.strip():
+                return False, err_msg or "empty C markup"
+            return True, code
+        except Exception as e:
+            timer.cancel()
+            reason = f"TIMEOUT (>{timeout_sec:.0f}s)" if timed_out[0] else str(e)
+            # Automatically recover by restarting decompile.exe for subsequent functions
+            try:
+                self._start_process()
+            except Exception:
+                pass
+            return False, reason
+
+    def close(self):
+        if self.proc is not None:
+            try:
+                self._write(b"\x00\x00\x01\x02")
+                self._write_str("deregisterProgram")
+                self._write_str(str(self.arch_id))
+                self._write(b"\x00\x00\x01\x03")
+                self._flush()
+                self._process_command_response()
+            except Exception:
+                pass
+            self._kill_process()
+
+
+# ==================== Parallel Worker Entrypoint ====================
+
+def _worker_batch(args):
+    fw_path, base_addr, ram_regions, all_funcs, data_labels, strings, target_addrs, timeout_sec = args
+    with open(fw_path, "rb") as f:
+        fw = f.read()
+    worker = ZeroJDKDecompilerWorker(fw, base_addr, ram_regions, all_funcs, data_labels, strings)
+    results = []
+    for idx, addr in enumerate(target_addrs):
+        if idx > 0 and idx % 200 == 0:
+            try:
+                worker.flush_cache()
+            except Exception:
+                worker._start_process()
+        ok, text = worker.decompile_one(addr, timeout_sec=timeout_sec)
+        results.append((addr, ok, text))
+    worker.close()
+    return results
+
+
+# ==================== CLI ====================
+
+def parse_ram_arg(spec: str) -> List[Tuple[int, int]]:
+    regions = []
+    if not spec:
+        return regions
+    for item in spec.split(","):
+        item = item.strip()
+        if not item:
+            continue
+        start_s, size_s = item.split(":")
+        start = int(start_s, 0)
+        size = int(size_s, 0)
+        regions.append((start, start + size))
+    return regions
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Zero-JDK AEON R2 Full-Firmware Decompiler & C Exporter"
+    )
+    parser.add_argument("--input", "-i", required=True, help="Path to AEON R2 binary (e.g. aeon-loaded-at-0x200000.bin)")
+    parser.add_argument("--out", "-o", required=True, help="Output directory for exported C files and index")
+    parser.add_argument("--base", default=None, help="Base load address (default: 0x200000 or from --symbols)")
+    parser.add_argument("--ram", default=None, help="RAM regions as start:size,... (default: 0x480000:0x20000,0x550000:0x40000)")
+    parser.add_argument("--symbols", "-s", default=None, help="Optional JSON symbol/preset file (e.g. presets/symbols_27ud10.json)")
+    parser.add_argument("--workers", "-w", type=int, default=min(6, max(1, (os.cpu_count() or 4) // 2)), help="Parallel decompile.exe workers (default: auto)")
+    parser.add_argument("--timeout", "-t", type=float, default=10.0, help="Per-function decompile timeout in seconds (default: 10)")
+    parser.add_argument("--no-deep-scan", action="store_true", help="Disable pointer-table & post-return gap function scan")
+    parser.add_argument("--only", default=None, help="Decompile only specific comma-separated addresses or symbol names")
+    args = parser.parse_args()
+
+    t_start = time.time()
+    base_addr = 0x00200000
+    ram_regions = [(0x00480000, 0x004A0000), (0x00550000, 0x00590000)]
+    seed_funcs: Dict[int, str] = {}
+    data_labels: Dict[int, str] = {}
+
+    if args.symbols:
+        with open(args.symbols, "r", encoding="utf-8") as f:
+            sym = json.load(f)
+        if "base_addr" in sym:
+            base_addr = int(sym["base_addr"], 0)
+        if "ram_regions" in sym:
+            ram_regions = [
+                (int(r["start"], 0), int(r["start"], 0) + int(r["size"], 0))
+                for r in sym["ram_regions"]
+            ]
+        for k, v in sym.get("functions", {}).items():
+            seed_funcs[int(k, 0)] = v
+        for k, v in sym.get("data_labels", {}).items():
+            data_labels[int(k, 0)] = v
+
+    if args.base is not None:
+        base_addr = int(args.base, 0)
+    if args.ram is not None:
+        ram_regions = parse_ram_arg(args.ram)
+
+    with open(args.input, "rb") as f:
+        fw = f.read()
+
+    print(f"[AEON-NoJDK] Loaded {args.input} ({len(fw):,} bytes @ 0x{base_addr:08X})")
+    print(f"[AEON-NoJDK] Runtime: {DECOMPILE_EXE} (ZERO JDK)")
+
+    # Step 1: Function discovery + ASCII string scan
+    t0 = time.time()
+    all_funcs = discover_all_functions(
+        fw, base_addr, seed_funcs, enable_deep_scan=(not args.no_deep_scan)
+    )
+    strings = scan_ascii_strings(fw, base_addr, set(all_funcs.keys()))
+    print(f"[AEON-NoJDK] Discovered {len(all_funcs):,} functions & {len(strings):,} ASCII strings in {time.time() - t0:.2f}s", flush=True)
+
+    # Filter if --only specified
+    if args.only:
+        name_to_addr = {v: k for k, v in all_funcs.items()}
+        target_addrs = []
+        for tok in args.only.split(","):
+            tok = tok.strip()
+            if not tok:
+                continue
+            if tok in name_to_addr:
+                target_addrs.append(name_to_addr[tok])
+            else:
+                a = int(tok, 0)
+                if a not in all_funcs:
+                    all_funcs[a] = f"FUN_{a:08x}"
+                target_addrs.append(a)
+        target_addrs = sorted(set(target_addrs))
+    else:
+        target_addrs = sorted(all_funcs.keys())
+
+    # Step 2: Parallel decompilation in balanced chunks of 120 functions for live progress
+    n_workers = max(1, min(args.workers, len(target_addrs)))
+    print(f"[AEON-NoJDK] Decompiling {len(target_addrs):,} functions using {n_workers} parallel worker(s) (timeout={args.timeout:.0f}s/fn)...", flush=True)
+    t1 = time.time()
+
+    chunk_size = max(1, min(120, (len(target_addrs) + n_workers - 1) // n_workers))
+    chunks = [target_addrs[i:i + chunk_size] for i in range(0, len(target_addrs), chunk_size)]
+    tasks = [
+        (args.input, base_addr, ram_regions, all_funcs, data_labels, strings, ch, args.timeout)
+        for ch in chunks
+    ]
+
+    results_by_addr: Dict[int, Tuple[bool, str]] = {}
+    if len(tasks) == 1:
+        for addr, ok, text in _worker_batch(tasks[0]):
+            results_by_addr[addr] = (ok, text)
+    else:
+        done_cnt = 0
+        with concurrent.futures.ProcessPoolExecutor(max_workers=n_workers) as pool:
+            futs = [pool.submit(_worker_batch, t) for t in tasks]
+            for fut in concurrent.futures.as_completed(futs):
+                batch = fut.result()
+                for addr, ok, text in batch:
+                    results_by_addr[addr] = (ok, text)
+                done_cnt += len(batch)
+                if done_cnt % 600 < chunk_size or done_cnt == len(target_addrs):
+                    print(f"  progress: {done_cnt:,}/{len(target_addrs):,} ({time.time()-t1:.1f}s)", flush=True)
+
+    dt_dec = time.time() - t1
+    ok_count = sum(1 for ok, _ in results_by_addr.values() if ok)
+    fail_count = len(results_by_addr) - ok_count
+    print(f"[AEON-NoJDK] Decompiled {ok_count:,}/{len(results_by_addr):,} functions OK ({fail_count} failed) in {dt_dec:.2f}s")
+
+    # Step 3: Write outputs
+    os.makedirs(args.out, exist_ok=True)
+    idx_path = os.path.join(args.out, "functions_index.txt")
+    all_c_path = os.path.join(args.out, "all_functions.c")
+    named_c_path = os.path.join(args.out, "named_functions.c")
+
+    with open(idx_path, "w", encoding="utf-8") as f_idx, open(all_c_path, "w", encoding="utf-8") as f_all:
+        f_idx.write(f"# AEON R2 Zero-JDK Export Index ({ok_count}/{len(target_addrs)} OK)\n")
+        f_idx.write("# Address    Status  Lines  Name\n")
+        f_all.write(
+            f"/* AEON R2 Full-Firmware Decompilation (Zero-JDK)\n"
+            f" * Input: {os.path.basename(args.input)} @ 0x{base_addr:08X}\n"
+            f" * Functions: {ok_count}/{len(target_addrs)} decompiled\n"
+            f" */\n\n"
+        )
+        for addr in target_addrs:
+            name = all_funcs[addr]
+            ok, text = results_by_addr[addr]
+            lines = len(text.splitlines()) if ok else 0
+            f_idx.write(f"0x{addr:08X}  {'OK  ' if ok else 'FAIL'}  {lines:5d}  {name}\n")
+            if ok:
+                f_all.write(f"/* ==================== {name} @ 0x{addr:08X} ==================== */\n\n")
+                f_all.write(text.rstrip() + "\n\n")
+            else:
+                f_all.write(f"/* ==================== {name} @ 0x{addr:08X} (FAILED: {text}) ==================== */\n\n")
+
+    if seed_funcs:
+        with open(named_c_path, "w", encoding="utf-8") as f_named:
+            f_named.write("/* Named Core Functions (Zero-JDK Export) */\n\n")
+            for addr in sorted(seed_funcs.keys()):
+                if addr in results_by_addr:
+                    name = seed_funcs[addr]
+                    ok, text = results_by_addr[addr]
+                    if ok:
+                        f_named.write(f"/* ==================== {name} @ 0x{addr:08X} ==================== */\n\n")
+                        f_named.write(text.rstrip() + "\n\n")
+
+    total_dt = time.time() - t_start
+    all_mb = os.path.getsize(all_c_path) / (1024 * 1024)
+    print(f"[AEON-NoJDK] Done in {total_dt:.2f}s!")
+    print(f"  - {idx_path}")
+    print(f"  - {all_c_path} ({all_mb:.2f} MB)")
+    if seed_funcs:
+        print(f"  - {named_c_path}")
+
+
+if __name__ == "__main__":
+    main()
