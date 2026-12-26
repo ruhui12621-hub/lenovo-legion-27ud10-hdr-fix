@@ -4,6 +4,8 @@
 
 ## Start here
 
+This record covers the original dimming-only repair. For the current firmware, see the [V10 changes](../README.md#hdr-auto-fix-v10) and [V10 verification](v10-handoff.md).
+
 This investigation concerns one 8 MiB SPI Flash image from a Lenovo Legion Pro 27UD-10. The symptom was a visible loss of HDR brightness after approximately 30–40 minutes. The original observation was timing by eye. Firmware execution in an AEON simulator established a specific dimming path that starts at 40:01 in stable HDR. A 30-byte Flash patch disables that call. It was applied to one monitor, then confirmed in a second ISP session.
 
 The [reference directory](../research/reference/README.md) contains the exact original Flash image and a read-only acquisition program. The [backup guide](backup.md), [archived acquisition notes](archive/KNOWN_STATUS.md), and [archived static analysis](archive/MST9U6_firmware_static_analysis_20261202.md) cover the acquisition and early hypotheses. The [machine-readable results](../research/results.json) record the image hashes, simulated checkpoints, both hardware audits, and the Release binary hash.
@@ -12,7 +14,7 @@ The [reference directory](../research/reference/README.md) contains the exact or
 
 | Question | Evidence and conclusion |
 | --- | --- |
-| Where did the 40-minute event come from? | The original AEON tick and display callback ran in stable HDR Photo and TB400. The first panel write was `1019` at second `2401`. The last was `578` at second `2511`, a total of 111 writes to `0x005E` in each mode. See the [timeline](../archive/README-pre-v8.md#gain-timeline) and [runtime harness](../research/verify_runtime.py). |
+| Where did the 40-minute event come from? | The original AEON tick and display callback ran in stable HDR Photo and TB400. The first panel write was `1019` at second `2401`. The last was `578` at second `2511`, a total of 111 writes to `0x005E` in each mode. See the [timeline](../README.md#gain-timeline) and [runtime harness](../research/verify_runtime.py). |
 | Did the patch change the rest of the runtime? | Whole-image decompression and comparison found a single four-byte instruction change. Both patched modes ran for 2,701 simulated seconds without timed dimming writes. Ordinary HDR/SDR gain, same-preset reset, low-power-preference, and selected maintenance paths were checked separately. |
 | Can the firmware's own loader read the candidate? | The original loader and its actual raw inflater ran in the AEON emulator with hardware models. Both original and candidate produced their full expected 2,054,576 decoded bytes before handing off. The trailer and short-size controls below explain the strength and limits of this conclusion. |
 | Did actual Flash change? | The initial audit matched the original image. Apply verified all three sectors as written. A separate read-only session read all ten audited sectors twice and matched the candidate. The three target sectors differed from the original and the seven guard sectors still matched it. The same EDID returned, and HDMI 240 Hz, 10-bit HDR and DDC/CI responded afterward. |
@@ -32,7 +34,43 @@ The [reference directory](../research/reference/README.md) contains the exact or
 
 The converter at `0x3DD694` references the strings `OLEDAdjustBrightness` and `BrightnessReg`. Its instructions at `0x3DD6AC–0x3DD6B9` multiply by `0x3FF`, add `0x7F`, and divide by `0xFF`. The panel writer uses 7-bit I²C address `0x30` (write byte `0x60`), register `0x005E`, and a two-byte big-endian gain. The [address trace](../research/trace_gain_path.py) and [results](../research/results.json) capture `60 00 5E 03 FB` at the first reduction and `60 00 5E 02 42` at the final reduction. The patched trace still reaches `0x38190F` but emits no timed I²C write. The patch removes a call and preserves the shared register writer. The ordinary gain-setting entry at `0x341E71` remains available.
 
-The same-length [DEFLATE re-encoder](../research/deflate_local.py) parses the stream's Huffman blocks and backreferences. It widens the local token window when a later match can read the edited bytes, then searches for a replacement of exactly the original bit length. It reproduces the released 22-byte compressed difference. The shipping patch builder uses the verified fixed byte ranges and recomputes the two CRC32 values. It does not rely on running this search during a flash.
+### How the offline builder works
+
+1. **Extract and decompress.** Slice the Flash dump from `0x0CEAF8` up to `0x1A0C1C` and use raw DEFLATE mode with `zlib.decompressobj(wbits=-15)`. Verify that the decoder reaches the end of the stream, consumes the full slice, and produces the length stored in the footer. Prepend the uncompressed prefix to recover the image loaded at `0x200000`. The [extraction script](../research/extract_regions.py) saves that combined image as `aeon-loaded-at-0x200000.bin`.
+2. **Edit the decoded instructions.** Within the decompressed stream, runtime address `0x38190F` is at offset `0x0F2E97` from `0x28EA78`. Replace `E4 00 71 DE` with `80 01 80 01` at that offset.
+3. **Re-encode the affected DEFLATE tokens.** The [local encoder](../research/deflate_local.py) parses the original Huffman blocks and finds the tokens that produce the edited bytes. It extends the window to include later length-distance copies that use those bytes, then searches for replacement literals and copies using the original block's Huffman tables. For this dimming-only edit, it re-encodes a 39-byte decoded window into **exactly 164 bits**, fitting the original bit span. The surrounding bits, total stream length, and Flash offsets stay fixed. A fresh whole-stream zlib compression at level 9 produced 860,901 bytes for this edit, while the original stream occupies 860,452 bytes.
+4. **Validate and rebuild the image.** Inflate the new stream again and compare the entire output with the expected patched runtime. Reuse the prefix and footer at their original offsets. Recompute the main image CRC32 first, then the package CRC32, which covers the updated main checksum field. The offline builder applies the verified compressed bytes and checks the decoded result and both CRC32 values.
+
+The released dimming-only patch uses a verified 22-byte compressed replacement window. The updater does not search for an encoding while flashing. [Dual v1.0.1](technical.md#dual-v101-flash-bytes) also changes the profile branch at `0x380D3F`. The [V9 builder](../src/v9/build_v9.py) starts from Dual, redirects the call at `0x2956CE` and replaces the three static tables in the uncompressed prefix. The [V10 builder](../src/v10/build_v10.py) updates the white point in that prefix and recomputes both CRCs.
+
+### How the firmware runs in the emulator
+
+**Emulator source.** The AEON R2 emulator came from `niklas389`'s public Dough ES07D03 firmware research project. This repository bundles the interpreter, disassembler, and instruction table from upstream commit `a809b6c`. The bundled files match the pinned upstream files. The custom code for the 27UD-10 lives in separate Python test scripts. [Upstream source and licenses](../research/vendor/aeon/README.md)
+
+**Load the firmware and set up HDR.** The runtime harness joins the uncompressed prefix and decoded main stream, loads the result at `0x200000`, and provides RAM for the settings and stack. It sets up the HDR input and picture mode, then executes the original HDR initialization branch at `0x37D2BA` to initialize the gain and timer state. The fixtures hold unrelated input activity and hardware status steady. [Runtime fixtures](../research/runtime_fixtures.py)
+
+**Advance time with the firmware's own timer.** A control runs all 1,000 millisecond ticks and confirms exactly when the one-second event is raised. The longer test moves the countdown to the final millisecond of each interval. The real tick routine at `0x397165` raises the event, and the real handler at `0x3814E7` consumes it. This runs 45:01 of simulated HDR without a wall-clock wait of 45 minutes.
+
+```python
+def run_sampled_second(cpu):
+    cpu.sh(TICK_COUNTDOWN, 1)
+    run_millisecond_tick(cpu)
+    assert cpu.lb(SECOND_PENDING) == 1 and cpu.lh(TICK_COUNTDOWN) == 1000
+    for event in range(0x48AD68, SECOND_PENDING):
+        cpu.sb(event, 0)
+    cpu.call(DISPLAY_UPDATE, sp=STACK, limit=1600)
+    assert cpu.lb(SECOND_PENDING) == 0
+```
+
+**Capture the panel writes.** Hooks record the I²C start, outgoing bytes, and stop, while the firmware still chooses the register and calculates the gain. The byte-sending hook records the low eight bits of `r3`.
+
+```python
+hook(0x34FFF8, lambda c: bytes_on_bus.append(c.r[3] & 255))
+```
+
+In both HDR Photo and TB400, the original produced 111 timed writes and the patch produced zero. The address trace captured `60 00 5E 03 FB` at the first reduction and `60 00 5E 02 42` at the final reduction. [Runtime checks](../research/verify_runtime.py) · [I²C address trace](../research/trace_gain_path.py)
+
+**Check that the loader can unpack the patch.** A separate `BootCpu` subclass models Flash, SRAM, DDR readiness, memory-mapped registers, and BDMA copies. The quick run uses Python zlib for inflation. With `--native --entry 0x257B`, the emulator executes the firmware's own inflater from the normal bank-selection checkpoint. The test checks both the handoff at `0x200100` and all 2,054,576 bytes of inflated output. A short-size control showed that the handoff can still occur with incomplete output. [Boot harness](../research/verify_boot.py) · [Recorded loader controls](#loader-controls)
 
 ## Loader controls
 
