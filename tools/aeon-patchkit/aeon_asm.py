@@ -9,12 +9,18 @@ disassembler (`research/vendor/aeon`).
 Supported instructions:
   - `bt.nop`                      (2B)
   - `bt.jr r<D>` / `ret`          (2B; `ret` is an alias for `bt.jr r9`)
+  - `bt.mov r<D>, r<A>`           (2B)
   - `bt.movi r<D>, <simm5>`       (2B; simm5 in [-16, 15])
   - `bt.addi r<D>, <simm5>`       (2B; simm5 in [-16, 15])
+  - `bn.addi r<D>, r<A>, <simm8>` (3B; simm8 in [-128, 127])
   - `bn.bf <target>`              (3B; signed 16-bit relative offset)
   - `bn.bnf <target>`             (3B; signed 16-bit relative offset)
   - `bn.jal <target>`             (3B; signed 18-bit relative offset)
   - `bn.j <target>`               (3B; signed 18-bit relative offset)
+  - `bg.movhi r<D>, <uimm16>`     (4B; loads uimm16 << 16 into rD)
+  - `bg.addi r<D>, r<A>, <simm16>`(4B; signed 16-bit immediate)
+  - `bg.lbz|bg.lhz|bg.lhs|bg.lwz r<D>, <off>(r<A>)` (4B loads)
+  - `bg.sb|bg.sh|bg.sw <off>(r<A>), r<B>`           (4B stores)
   - `bg.jal <target>`             (4B; signed 25-bit relative offset)
   - `bg.j <target>`               (4B; signed 25-bit relative offset)
   - `bg.bleui|bg.bgtui r<A>, <uimm5>, <target>` (4B; unsigned 5-bit imm + signed 13-bit rel)
@@ -45,6 +51,14 @@ def _parse_reg(tok: str) -> int:
 
 def _parse_int(tok: str) -> int:
     return int(tok.strip(), 0)
+
+
+def _parse_mem(tok: str) -> Tuple[int, int]:
+    """Parse `offset(rA)` -> (offset_int, reg_index)."""
+    m = re.fullmatch(r"([^()]+)\(\s*(r\d+)\s*\)", tok.strip(), re.IGNORECASE)
+    if not m:
+        raise ValueError(f"Invalid memory operand (expected off(rA)): {tok!r}")
+    return _parse_int(m.group(1)), _parse_reg(m.group(2))
 
 
 def _check_signed(val: int, bits: int, label: str):
@@ -79,6 +93,12 @@ def assemble_one(pc: int, text: str) -> bytes:
         rd = _parse_reg(args[0])
         return ((0x21 << 10) | (rd << 5) | 0x09).to_bytes(2, "big")
 
+    if mnem == "bt.mov":
+        if len(args) != 2:
+            raise ValueError("bt.mov requires rD, rA")
+        rd, ra = _parse_reg(args[0]), _parse_reg(args[1])
+        return ((0x22 << 10) | (rd << 5) | ra).to_bytes(2, "big")
+
     if mnem == "bt.movi":
         if len(args) != 2:
             raise ValueError("bt.movi requires rD, simm5")
@@ -94,6 +114,89 @@ def assemble_one(pc: int, text: str) -> bytes:
         imm = _parse_int(args[1])
         _check_signed(imm, 5, "simm5")
         return ((0x27 << 10) | (rd << 5) | (imm & 0x1F)).to_bytes(2, "big")
+
+    if mnem == "bn.addi":
+        if len(args) != 3:
+            raise ValueError("bn.addi requires rD, rA, simm8")
+        rd, ra, imm = _parse_reg(args[0]), _parse_reg(args[1]), _parse_int(args[2])
+        _check_signed(imm, 8, "simm8")
+        return ((0x07 << 18) | (rd << 13) | (ra << 8) | (imm & 0xFF)).to_bytes(3, "big")
+
+    if mnem == "bg.movhi":
+        if len(args) != 2:
+            raise ValueError("bg.movhi requires rD, uimm16")
+        rd, imm = _parse_reg(args[0]), _parse_int(args[1])
+        if not (0 <= imm <= 0xFFFF):
+            raise ValueError(f"bg.movhi uimm16 {imm:#x} out of [0..0xFFFF]")
+        return ((0x30 << 26) | (rd << 21) | ((imm & 0xFFFF) << 5) | 0x01).to_bytes(4, "big")
+
+    if mnem == "bg.addi":
+        if len(args) != 3:
+            raise ValueError("bg.addi requires rD, rA, simm16")
+        rd, ra, imm = _parse_reg(args[0]), _parse_reg(args[1]), _parse_int(args[2])
+        _check_signed(imm, 16, "simm16")
+        return ((0x3F << 26) | (rd << 21) | (ra << 16) | (imm & 0xFFFF)).to_bytes(4, "big")
+
+    if mnem in ("bg.lhs", "bg.lhz"):
+        if len(args) != 2:
+            raise ValueError(f"{mnem} requires rD, off(rA)")
+        rd = _parse_reg(args[0])
+        off, ra = _parse_mem(args[1])
+        if off % 2 != 0:
+            raise ValueError(f"{mnem} offset must be 2-byte aligned: {off:#x}")
+        _check_signed(off >> 1, 15, f"{mnem} off>>1")
+        bit0 = 0 if mnem == "bg.lhs" else 1
+        word = (0x3A << 26) | (rd << 21) | (ra << 16) | (((off >> 1) & 0x7FFF) << 1) | bit0
+        return word.to_bytes(4, "big")
+
+    if mnem == "bg.lwz":
+        if len(args) != 2:
+            raise ValueError("bg.lwz requires rD, off(rA)")
+        rd = _parse_reg(args[0])
+        off, ra = _parse_mem(args[1])
+        if off % 4 != 0:
+            raise ValueError(f"bg.lwz offset must be 4-byte aligned: {off:#x}")
+        _check_signed(off >> 2, 14, "bg.lwz off>>2")
+        word = (0x3B << 26) | (rd << 21) | (ra << 16) | (((off >> 2) & 0x3FFF) << 2) | 2
+        return word.to_bytes(4, "big")
+
+    if mnem == "bg.lbz":
+        if len(args) != 2:
+            raise ValueError("bg.lbz requires rD, off(rA)")
+        rd = _parse_reg(args[0])
+        off, ra = _parse_mem(args[1])
+        _check_signed(off, 16, "bg.lbz off")
+        return ((0x3C << 26) | (rd << 21) | (ra << 16) | (off & 0xFFFF)).to_bytes(4, "big")
+
+    if mnem in ("bg.sb", "bg.sbz"):
+        if len(args) != 2:
+            raise ValueError(f"{mnem} requires off(rA), rB")
+        off, ra = _parse_mem(args[0])
+        rb = _parse_reg(args[1])
+        _check_signed(off, 16, f"{mnem} off")
+        return ((0x3E << 26) | (rb << 21) | (ra << 16) | (off & 0xFFFF)).to_bytes(4, "big")
+
+    if mnem == "bg.sh":
+        if len(args) != 2:
+            raise ValueError("bg.sh requires off(rA), rB")
+        off, ra = _parse_mem(args[0])
+        rb = _parse_reg(args[1])
+        if off % 2 != 0:
+            raise ValueError(f"bg.sh offset must be 2-byte aligned: {off:#x}")
+        _check_signed(off >> 1, 15, "bg.sh off>>1")
+        word = (0x3B << 26) | (rb << 21) | (ra << 16) | (((off >> 1) & 0x7FFF) << 1) | 1
+        return word.to_bytes(4, "big")
+
+    if mnem == "bg.sw":
+        if len(args) != 2:
+            raise ValueError("bg.sw requires off(rA), rB")
+        off, ra = _parse_mem(args[0])
+        rb = _parse_reg(args[1])
+        if off % 4 != 0:
+            raise ValueError(f"bg.sw offset must be 4-byte aligned: {off:#x}")
+        _check_signed(off >> 2, 14, "bg.sw off>>2")
+        word = (0x3B << 26) | (rb << 21) | (ra << 16) | (((off >> 2) & 0x3FFF) << 2) | 0
+        return word.to_bytes(4, "big")
 
     if mnem in ("bn.bf", "bn.bnf"):
         if len(args) != 1:
@@ -226,6 +329,10 @@ def _self_test():
         (0x38520A, ["bn.bf 0x385241"], "2000dd"),
         (0x385234, ["bt.addi r3, -1"], "9c7f"),
         (0x2956CE, ["bg.bleui r3, 3, 0x2953DB"], "d063e869"),
+        (0x3851FE, ["bg.movhi r4, 0x48", "bg.lhz r3, 0x418a(r4)"], "c0800901e864418b"),
+        (0x38EE7A, ["bg.movhi r7, 0x49", "bg.lhz r7, -0x5240(r7)"], "c0e00921e8e7adc1"),
+        (0x200100, ["bt.mov r3, r4", "bn.addi r1, r1, -16", "bg.addi r3, r3, 0x1234"], "88641c21f0fc631234"),
+        (0x200100, ["bg.lbz r5, 0x9d(r3)", "bg.sb 0x10(r4), r5", "bg.lwz r6, 0x14(r1)", "bg.sw 0x18(r1), r6"], "f0a3009df8a40010ecc10016ecc10018"),
     ]
     for pc, insns, expected_hex in cases:
         got = assemble(pc, insns, verify=True)
