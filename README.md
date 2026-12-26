@@ -7,7 +7,7 @@ This firmware update skips the HDR brightness drop at **40:01** and switches **H
 >
 > **Only exact firmware builds are supported.** Even another Lenovo Legion Pro 27UD-10 can have different firmware, so compatibility may be limited to a small subset of units. Before erasing, the updater checks that the first 1.82 MiB of Flash matches a supported SHA-256 fingerprint. A mismatch stops the update before any erase.
 
-**Patching another firmware or porting a driver?** Start with the [AI task guide](AGENTS.md). Use the [zero-JDK AEON decompiler](tools/aeon-decompiler/README.md) to locate code and the [Patchkit](tools/aeon-patchkit/README.md) for runtime extraction, assembly, equal-length repacking and driver adapters. These tools work independently of the historical V10 release build.
+**Patching another firmware or porting a driver?** Start with the [AI task guide](AGENTS.md) and [firmware path index](#function-chain-and-register). Use the [zero-JDK AEON decompiler](tools/aeon-decompiler/README.md) to locate code and the [Patchkit](tools/aeon-patchkit/README.md) for runtime extraction, assembly, equal-length repacking and driver adapters. These tools work independently of the historical V10 release build.
 
 ## Downloads
 
@@ -32,6 +32,19 @@ The downloadable EXEs above predate the source changes on main. [Build the curre
 1. Disconnect other identical displays before checking the route. Close monitor-control apps. Keep the same display, HDMI port and GPU connected throughout both sessions. Double-click the EXE. With the selectable updater, enter `1` for the original dual-v1.0.1 image or `2` for V10.
 2. Review the selected target and the reported plan. The current source build will stop if the EDID, source fingerprint, target fingerprint or sector list changes. Identical displays can share an EDID. Type `APPLY` only if the plan is correct. Keep power and HDMI connected until the updater reports that the selected image was written and verified.
 
+## Function chain and register
+
+Use **AEON runtime addresses** for the code and RAM below. Results are from the 27UD-10 emulator fixtures.
+
+| Behavior | Entry and decision | What to check |
+| --- | --- | --- |
+| Timed dimming | Tick `0x397165` sets the one-second flag `0x48AD6F`. Handler `0x3814E7` reaches `0x38190F`. | Factory calls `0x3851FE`. Dual and V10 resume at `0x381913`. [Timed writes to `0x005E`](#gain-timeline) fall from 111 to 0 in the 45:01 test. |
+| Manual brightness | Setter `0x341E71` still reaches the shared panel writer `0x38142E`. | [Ordinary gain writes](docs/research-record.md#firmware-map-and-patch) to `0x005E` still work. |
+| HDR Auto brightness profile | Selector `0x380CF6` branches at `0x380D3F`. Dual and V10 take `0x380D2E`. | [Panel register `0x001E`](research/verify_dual_audit.py) changes from profile 1 to 0 for Auto. TB400 keeps profile 1. |
+| HDR10 Auto panel LUT | Start at `0x297497` with Auto selected (setting 0). Dispatcher `0x37EBB1` calls `0x37E825(win, 1)` at `0x37F0B9` for HDR10. | [Trace the RGB sources and writes](#hdr10-auto-trace). V8 misses the linear target at 3,062 of 3,072 points. V9 and V10 match every point in this test. |
+
+**Identify the input before tracing LUT writes.** [Dolby Vision mode `0xC`](docs/v8-handoff.md#区分模式和写表路径) can also write `0xC23840`. Starting at `0x37EE40` skips the mode decision and led to the V8 misidentification.
+
 ## What changes after 40 minutes
 
 In the HDR Photo and HDR TB400 simulations, the original firmware starts at **1023**, first drops to **1019 at 40:01**, and reaches **578 at 41:51**. The patched firmware holds **1023** throughout the same timed test. Ordinary HDR and SDR brightness controls passed separate simulator checks.
@@ -54,32 +67,7 @@ The table shows the original firmware's internal gain (0–255) alongside simula
 | **41:51** | **144** | **Final write 578 (`0x0242`)** | Held 1023 (`0x03FF`) |
 | 41:52–45:01 | 144 | Held 578 (`0x0242`) | Held 1023 (`0x03FF`) |
 
-### Function chain and register
-
-The timed dimming path and ordinary brightness controls use the same panel writer. The flowchart shows where the original and patched firmware diverge.
-
-```mermaid
-flowchart TD
-    accTitle: Original and patched HDR gain paths
-    accDescr: The one-second timer leads to a call that lowers panel gain in the original firmware. The patch skips that call, while ordinary brightness controls can still reach the shared OLED register writer.
-    tick["Tick · 0x397165<br/>1 s flag · RAM 0x48AD6F"]
-    callsite["Handler · 0x3814E7<br/>Timed call · 0x38190F"]
-    ramp["Timed ramp · 0x3851FE<br/>Gain RAM · 0x48418A"]
-    resume["Resume · 0x381913<br/>No timed write"]
-    scale["8-bit wrapper · 0x341E4A<br/>10-bit scaling · 0x3DD694"]
-    normal["Ordinary brightness<br/>Setter · 0x341E71"]
-    writer["Panel writer · 0x38142E<br/>I²C send · 0x3503AF"]
-    panel["OLED I²C · 0x30<br/>Gain register · 0x005E"]
-
-    tick --> callsite
-    callsite -->|Original| ramp
-    callsite -.->|Patched| resume
-    ramp --> scale --> writer
-    normal --> writer
-    writer --> panel
-```
-
-The function labels describe observed behavior in the AEON firmware. `OLEDAdjustBrightness` and `BrightnessReg` are diagnostic strings from the converter at `0x3DD694`. [Full call trace and captured I²C bytes](docs/research-record.md#firmware-map-and-patch)
+The [full gain trace](docs/research-record.md#firmware-map-and-patch) covers gain RAM `0x48418A`, wrapper `0x341E4A`, scaling at `0x3DD694`, indirect dispatch through RAM `0x55018C` and the I²C transfer at `0x3503AF` to panel address `0x30`.
 
 ### What the patch changes
 
@@ -259,10 +247,22 @@ The V10 updater offers `1` for the original Dual v1.0.1 firmware and `2` for V10
 | --- | --- |
 | HDR brightness | Keeps the Dual v1.0.1 changes. It skips the timed dimming at 40:01 (`0x38190F`) and uses the brighter profile `0` in HDR Auto (`0x380D3F`). |
 | Colour path and white point | HDR Auto still requests the panel record at `0x293211`. The `0x2956CE` retarget selects `0x2953DB`, which uses static gamut and LUT data and skips per-unit RGB gain. Sets `0x25D138` to standard **D65 `(0.3127, 0.3290)`**, as the matrix white-point input. |
-| HDR10 1D LUT (strictly linear) | Like V9, stores three 320-byte copies of the factory linear table `0x203177` at `0x20B5F0` / `0x20B730` / `0x20B870` (Flash `0x4B670–0x4BA2F` inclusive). `0x2952B4` still reads those three addresses. In the simulated HDR10 Auto path, `0x2952B4` → `0x3A959C` → `0x29D2B3` writes `output code = 16 × input code` across all 1,024 entries in all three channels to `0xC23840`. |
+| HDR10 1D LUT | The V9 and V10 builders copy the factory linear table at `0x203177` into three 320-byte slots (Flash `0x4B670–0x4BA2F` inclusive). The loader still reads the same three runtime addresses. |
 | Dolby Vision / `0x293576` fallback | Kept at factory bytes (`0x2935B9`, `0x203E04`, `0x203E1C`, sectors `0x43000` and `0xD0000` untouched). TB400 keeps its factory preset Gamma tables. See [why the V8 fallback change missed HDR10 Auto](docs/v8-handoff.md#区分模式和写表路径). |
 
 Relative to V9, V10 modifies only three 4 KiB sectors (`0x10000`, `0x9D000`, `0x1D0000`). Relative to Dual v1.0.1, V10 modifies five sectors.
+
+### HDR10 Auto trace
+
+The [detector test](src/v8/verify_gamma_v8.py) starts at `0x297497` with synthetic HDR10 metadata, Auto selected, a valid panel record, window 0, write mask 1 and inversion off.
+
+| Stage | Checkpoints in execution order |
+| --- | --- |
+| Select | `0x29532C` requests the record via `0x293211`. On success, `0x2956CE` calls `0x29D4BC`, which returns 1. Both success and failure reach the static path at `0x2953DB`. |
+| Load | `0x2952B4` reads R `0x20B5F0`, G `0x20B730` and B `0x20B870`. `0x3A88A6` receives the 960 bytes. V8 changed fallback descriptors `0x203E04` and `0x203E1C`, leaving these inputs unchanged. |
+| Write | `0x3A959C` selects `0x29D2B3`. `0x29CE18` builds the values. Capture the `0x3FFF` masked writes at `0x347B47` to `0xC23840 + channel × 0x800 + 2 × x`. |
+
+**V10 result.** For all three channels and `x = 0…1023`, every value equals `16 × x`. Restoring only the original non-linear red table at `0x20B5F0` in emulator memory reproduces V8's red output while green and blue stay linear. [Reproduce the comparison and check its limits](docs/v10-handoff.md#hdr10-auto-replay).
 
 ### Supported sources and switching
 
@@ -270,6 +270,6 @@ Both options recognise exact images of the factory firmware, dimming-only repair
 
 ### Integrity and verification
 
-`verify_v10.py` passed native AEON end-to-end HDR10 emulation (`0x29532C` → `0x2952B4` → `0x3A959C` → `0x29D2B3`), verifying `W = (0.3127, 0.3290)`, `RGBGain = 0`, and all 3 × 1,024 entries strictly equal to `16 × x` in `0xC23840`, plus boot loader verification. `verify_flash_select.py` passed all 48 simulated Flash cases, repeated `V9 → V10 → Dual → V10` switching, and unknown-source rejection. The packaged EXE passed `--self-test` and offline reference verification.
+[`verify_v10.py`](src/v10/verify_v10.py) runs panel initialization (`0x29532C`) and LUT application (`0x3A959C`) separately. It checks the D65 input, `RGBGain = 0`, all 3,072 LUT values and boot handoff. The [detector replay](#hdr10-auto-trace) also exercises the upstream mode decision. `verify_flash_select.py` passed all 48 simulated Flash cases, repeated `V9 → V10 → Dual → V10` switching, and unknown-source rejection. The packaged EXE passed `--self-test` and offline reference verification.
 
 [V10 technical handoff and checksums](docs/v10-handoff.md) · [Build and verify V10](src/v10/README.md) · [V9 handoff](docs/v9-handoff.md) · [V8 handoff](docs/v8-handoff.md) · [Previous versions](archive/README.md)

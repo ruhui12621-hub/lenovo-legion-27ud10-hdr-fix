@@ -34,3 +34,33 @@ V10 在 V9 的基础上，仅将 HDR Auto 白点描述符 `0x25D138`（`0x25D156
 - `verify_v10.py`：AEON 分别执行 HDR Auto 面板初始化与 LUT 写入，确认白点 D65 `(0.3127, 0.3290)`、单机 RGB Gain 关闭、`0xC23840` 3×1024 点全部严格满足 `16 × x`，启动加载校验通过。
 - `verify_flash_select.py`：全部 48 组来源×目标×check/apply 模拟 Flash 刷写、`V9 → V10 → Dual → V10` 连续切换及未知来源拒写全部通过。
 - 打包 EXE 自检（`--self-test`）及 `V9 → V10`、`V10 → Dual` 离线校验通过。
+
+## HDR10 Auto replay
+
+[主页路径索引](../README.md#function-chain-and-register)中的 HDR10 Auto 结果来自同一组输入下的连续执行。按[离线构建步骤](reproduce.md#reproduce-the-published-images-offline)运行 `py -3.12 src/v10/gen_flash_select.py` 后，在仓库根目录用 PowerShell 执行以下对照。它复用[检测夹具](../src/v8/verify_gamma_v8.py)，从 `0x297497` 运行到返回，核对 `0x37E825(0, 1)` 和写表结果。最后一次只在模拟器内存中恢复原厂红表。
+
+```powershell
+@'
+from pathlib import Path
+import sys
+sys.path.insert(0, "src/v8")
+from verify_gamma_v8 import gamma, hdr10_auto
+
+images = {v: Path(f"src/v10/firmware-v{v}.bin").read_bytes() for v in (8, 9, 10)}
+lut = {v: hdr10_auto(image) for v, image in images.items()}
+linear = [16 * x for x in range(1024)]
+for v, rgb in lut.items():
+    errors = [sum(a != b for a, b in zip(rgb[c], linear)) for c in range(3)]
+    print(f"V{v} RGB mismatches: {errors}")
+    assert errors == ([1023, 1023, 1016] if v == 8 else [0, 0, 0])
+assert lut[9] == lut[10] == {c: linear for c in range(3)}
+start = 0x20B5F0 - 0x200000
+red = gamma.runtime(gamma.STOCK)[start:start + 320]
+assert hdr10_auto(images[10], red) == {0: lut[8][0], 1: linear, 2: linear}
+print("PASS red-only control")
+'@ | py -3.12 -
+```
+
+**适用范围。** 测试使用合成 HDR10 元数据、有效色域记录、cfg3、窗口 0 和写入掩码 1。`0x203177` 是构建时的复制来源。运行时读的是三个静态槽。`0x37EE40` 属于模式 `0xC`，从那里开始的测试不能验证普通 HDR10 Auto 的选表。
+
+`0x29CE18` 在 `0x486190` 为 1 或 3 时对写入值取反。V10 复位清零循环从 `0x20019B` 开始，在 `0x2001B9` 退出，覆盖这个字。人为设为 1 或 3 时测得 `16383 − 16 × x`，尚无证据表明普通 HDR10 Auto 会自行进入该状态。写入掩码为 0 时没有新的 14 位表项写入。仿真能验证固件提交的数值，面板实际 EOTF 仍需仪器测量。
