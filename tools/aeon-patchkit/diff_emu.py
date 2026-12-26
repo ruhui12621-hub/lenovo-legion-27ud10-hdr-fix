@@ -26,6 +26,7 @@ for p in (str(HERE), str(VENDOR_AEON)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
+import aeondis
 import aeonemu
 import mstar_patch_engine as engine
 
@@ -85,6 +86,7 @@ def _run_one(
     stub_calls: Dict[int, Optional[int]],
     step_limit: int = 50000,
     *, stop_at=(), memory_size=0x400000, use_riu=False,
+    setup_entry=None, trace_indirect=False,
 ) -> dict:
     if not runtime:
         raise ValueError("Empty runtime")
@@ -97,7 +99,11 @@ def _run_one(
     for r, v in init_regs.items():
         cpu.r[r] = v & 0xFFFFFFFF
     cpu.r[9] = RETURN_PC
-    cpu.pc = entry
+    preparing = setup_entry is not None
+    if preparing:
+        initial_regs = cpu.r.copy()
+    cpu.pc = setup_entry if preparing else entry
+    observed = []
     hits = []
     watched = {}
     steps = 0
@@ -106,7 +112,15 @@ def _run_one(
         for addr, blob in init_mem.items():
             for k, b in enumerate(blob):
                 cpu.sb(addr + k, b)
-        while cpu.pc != RETURN_PC and cpu.pc not in stop_at and steps < step_limit:
+        while steps < step_limit:
+            if cpu.pc == RETURN_PC and preparing:
+                # Preserve initialized memory, start the test with its own arguments.
+                cpu.r[:] = initial_regs
+                cpu.f = False
+                cpu.pc = entry
+                preparing = False
+            if cpu.pc == RETURN_PC or (not preparing and cpu.pc in stop_at):
+                break
             pc = cpu.pc
             if pc in watch_calls:
                 hits.append((f"0x{pc:06X}", *cpu.r[3:6]))
@@ -116,9 +130,17 @@ def _run_one(
                     cpu.r[3] = rv & 0xFFFFFFFF
                 cpu.pc = cpu.r[9]
             else:
-                cpu.step()
+                if trace_indirect and pc not in cpu.stubs:
+                    ins = aeondis.decode(cpu.mem, cpu._off(pc, 1), pc)
+                    cpu.step()
+                    if ins["mnem"] == "b.jalr":
+                        observed.append([f"0x{pc:08X}", f"0x{cpu.pc:08X}"])
+                else:
+                    cpu.step()
             steps += 1
-        if cpu.pc != RETURN_PC and cpu.pc not in stop_at:
+        if preparing:
+            error = "step limit during setup"
+        elif cpu.pc != RETURN_PC and cpu.pc not in stop_at:
             error = "step limit"
         elif stop_at and cpu.pc == RETURN_PC:
             error = "returned before requested stop"
@@ -135,6 +157,7 @@ def _run_one(
         "error": error,
         "mem": watched,
         "hits": hits,
+        **({"observed_calls": observed} if trace_indirect else {}),
     }
 
 
@@ -143,6 +166,10 @@ def main(argv=None):
     parser.add_argument("--base", required=True, type=Path, help="Original 8 MiB Flash or runtime .bin")
     parser.add_argument("--candidate", required=True, type=Path, help="Patched 8 MiB Flash or runtime .bin")
     parser.add_argument("--entry", required=True, type=lambda s: int(s, 0), help="Function entry address (e.g. 0x380CF6)")
+    parser.add_argument("--setup-entry", type=lambda s: int(s, 0),
+                        help="Run once per case before entry, keeping memory and resetting registers")
+    parser.add_argument("--trace-indirect", action="store_true",
+                        help="Compare and report executed jalr site/target pairs, including setup")
     parser.add_argument("--runtime-base", default=0x200000, type=lambda s: int(s, 0))
     parser.add_argument("--sweep", required=True, help="Input sweep: e.g. `r3=0..5` or `mem1:0x48009d=0..5`")
     parser.add_argument("--init-reg", action="append", default=[], help="Initial reg `rN=val` (repeatable)")
@@ -173,6 +200,9 @@ def compare(args):
         raise ValueError("Entry outside emulated memory")
     if args.entry == RETURN_PC or args.entry in args.stop_at or RETURN_PC in args.stop_at:
         raise ValueError("Entry, return sentinel and stop PCs must be distinct")
+    if args.setup_entry is not None and (args.setup_entry == RETURN_PC or
+            not args.runtime_base <= args.setup_entry < args.runtime_base + args.memory_size):
+        raise ValueError("Invalid setup entry")
     expected = None
     if args.expect_diff is not None:
         expected = set() if args.expect_diff == "none" else set(_values(args.expect_diff))
@@ -208,7 +238,10 @@ def compare(args):
     report = []
     changed, incomplete = set(), 0
     keys = ("stop_pc" if args.stop_at else "r3", "mem", "hits")
-    options = dict(stop_at=set(args.stop_at), memory_size=args.memory_size, use_riu=args.riu_27ud10)
+    if args.trace_indirect:
+        keys += ("observed_calls",)
+    options = dict(stop_at=set(args.stop_at), memory_size=args.memory_size, use_riu=args.riu_27ud10,
+                   setup_entry=args.setup_entry, trace_indirect=args.trace_indirect)
     for val in sweep_vals:
         regs = dict(base_regs)
         mem = dict(base_mem)

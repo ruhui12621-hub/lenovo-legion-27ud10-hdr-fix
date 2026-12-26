@@ -33,14 +33,17 @@ python "$dec/aeon_export.py" -i work/before.bin -o work/single --symbols "$dec/p
 
 扫描先从复位入口沿控制流解码，再处理预设和手动地址。可以指定函数内部的合法指令起点。若预设入口与已解码指令重叠，默认警告并跳过。显式请求该入口或使用 `--strict` 会报错并返回非零状态。`--strict` 也会报告导出失败。边界检查只覆盖已经解码的代码，无法证明孤立地址一定是函数入口。
 
+## 如何理解结果
+
 `xrefs.json` 中的 `scope` 标明发现、请求和成功导出的数量。
 
 - `call_sites` 按目标地址列出发现阶段遍历到的直接 CALL 指令位置。`--only` 仍会做函数发现，显式地址也会用作起点。该索引不收录间接调用或跳转。
-- `jump_tables` 以间接跳转指令地址为键，按索引顺序列出各分支地址，保留重复项。当无符号比较限定了索引上界时，扫描器跟踪接下来的短指令序列，识别从 `table + 4 × index` 读取的 32 位小端绝对地址。各分支中的直接调用会进入 `call_sites`。无明确上界的寄存器跳转、相对偏移表和间接调用仍需单独核对。`--no-deep-scan` 只关闭指针和函数间隙扫描。
+- `jump_tables` 按间接跳转地址列出目标，保留顺序和重复项。支持同一条指令或相邻两条指令完成的无符号上界检查，也能跟踪提前移位的索引副本。表项可为 1、2、4 字节，按实际加载、扩展、移位和加法还原绝对或相对目标。缺少上界或无法追踪索引时跳过。
+- `function_refs` 按入口列出拼出地址的指令和数据区对齐的指针槽。地址相同也可能只是常量巧合。深度扫描会结合栈帧识别入口，包括复位后连续向量槽中具有相同开头的异常处理代码。`--no-deep-scan` 关闭向量扩展、指针和返回后间隙扫描。
+- `callback_stores[槽位][目标]` 列出可能写入该函数地址的指令。扫描器从构造地址的位置起，沿已发现的分支和直接调用跟踪最多 96 条指令，每个位置只访问一次。遇到返回、未知跳转或地址丢失就停止。
+- `indirect_calls` 按 `jalr` 地址列出可能的读取槽位和候选目标。来源包括寄存器常量、有界表、镜像中的指针和匹配的槽位写入。空数组表示未解析。候选不反映写入顺序，也不能穷举循环或不同路径的寄存器状态。实际命中请看模拟器的 `observed_calls`。
 - `callers`、`callees`、`data_refs` 和 `string_refs` 来自成功导出的伪 C，受 `--only` 限制。数据索引识别预设符号名、运行时和 RAM 范围内的候选地址。数值常量仍可能误报，优化掉的引用也可能漏掉。
 - 原厂预设下，`data_refs["0x0048ADC0"]` 包含对 `_g_HDRInputActive` 的引用。`call_sites["0x00389D58"]` 有 `0x2956CE`、`0x37EA60` 两处。伪 C 中有三个调用者，因为 `0x37ED5D` 通过 `bg.j 0x37E825` 跳入另一个入口，两个入口共享 `0x37EA60`。修改调用点前请核对反汇编。
-
-## 如何理解结果
 
 以 27UD-10 为例，分析 HDR 自动检测可用 `--only HDR_ProcessInputDetection,HDR_DetectAndDispatchMode,HDR_ApplyModeAndColor,HDR_LoadStaticPreset1DLUT`。`DV_ModeC_LoadGammaEntry`（`0x37EE40`）只标记模式 `0xC` 内的加载代码块，单独导出会漏掉上游模式判断。请对照 [V8 的两条执行路径](../../docs/v8-handoff.md#区分模式和写表路径)。
 
@@ -48,7 +51,7 @@ python "$dec/aeon_export.py" -i work/before.bin -o work/single --symbols "$dec/p
 
 ## 无符号验证
 
-`py -3.12 tools/aeon-decompiler/test_discovery.py` 使用合成指令验证不同加载地址、两种分支方向、重复分支、无效表和指令边界。只需要 P-code 运行环境。
+`py -3.12 tools/aeon-decompiler/test_discovery.py` 使用合成指令验证不同加载地址、跳转表、索引改写、回调注册、异常向量和指令边界。只需要 P-code 运行环境。
 
 用上文生成的原厂运行时镜像验证自动发现时，省略 `--symbols` 和 `--only`。对 [V10](../../docs/reproduce.md#reproduce-the-published-images-offline) 重复同样的提取和导出步骤，使用单独的输出目录。
 
@@ -57,6 +60,19 @@ py -3.12 tools/aeon-decompiler/aeon_export.py -i work/before.bin -o work/blind -
 $refs = Get-Content -Raw work/blind/xrefs.json | ConvertFrom-Json
 $refs.jump_tables.'0x003AC4A8'
 $refs.call_sites.'0x003AB62C'
+$refs.function_refs.'0x00397165'
+$refs.callback_stores.'0x00551D04'
+$refs.indirect_calls.'0x003E637C'
 ```
 
-两份 27UD-10 样本均恢复了 `0x3AC4A8` 的 15 项跳转表，`0x3AB62C` 有 8 处直接调用，包括 `0x3AC5BE`。原厂和 V10 分别成功导出 4,939 和 4,938 个入口。两次扫描均未发现已知的 `0x397165` 计时器入口。入口总数不能证明覆盖率，核对行为时结合反汇编和 [AEON 模拟器](../../research/README.md)。
+两份 27UD-10 样本各导出 5,548 个入口，恢复 196 张表、3,440 项。`0x3AC4A8` 有 15 项，`0x3AB62C` 有 8 处直接调用，包括 `0x3AC5BE`。原厂和 V10 分别发现 36,776 和 36,775 处直接调用。两份镜像各有 500 处间接调用，其中 168 处找到可能的读取槽位，25 处有静态候选目标。入口数和导出成功率不能证明完整覆盖。
+
+### 用仿真核对回调
+
+以下地址只适用于这两份样本。将原厂和 V10 的运行时文件分别放在 `work/before.bin` 和 `work/after.bin`。在同一份仿真内存中先注册再调度，运行到回调入口即停止。
+
+```powershell
+py -3.12 tools/aeon-patchkit/diff_emu.py --format runtime --base work/before.bin --candidate work/after.bin --setup-entry 0x39714B --entry 0x3E629D --sweep r3=0 --watch-mem 0x551D04:4 --stop-at 0x397165 --trace-indirect --expect-diff none --json-out work/timer.json
+```
+
+两份样本均在 `0x39714F` 构造地址 `0x397165`，由 `0x3E645F` 写入槽位 `0x551D04`。报告中的 `observed_calls` 均记录 `0x003E637C → 0x00397165`。这里只验证该初始状态下的调度，未运行回调主体。

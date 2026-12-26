@@ -57,6 +57,18 @@ class ToolTests(unittest.TestCase):
                 self.assertEqual(json.loads(report.read_text())[0]["base"]["r3"], 0x101000)
                 self.assertEqual(diff.main(args + ["--stop-at", "0x100010"]), 2)
 
+    def test_observed_indirect_call_after_setup(self):
+        image = bytearray(0x80)
+        image[:8] = asm.assemble(0, ["bg.sw 0(r4),r3", "bt.movi r3,1", "ret"])
+        image[0x20:0x24] = asm.assemble(0, ["bg.lwz r8,0(r4)"])
+        image[0x24:0x26] = bytes.fromhex("8508")  # bt.jalr r8
+        result = diff._run_one(bytes(image), 0x10000, 0x10020, {3: 0x10040, 4: 0x10100},
+                               {}, [], [], {}, setup_entry=0x10000, trace_indirect=True,
+                               stop_at={0x10040}, memory_size=0x200)
+        self.assertIsNone(result["error"])
+        self.assertEqual(result["r3"], 0x10040)
+        self.assertEqual(result["observed_calls"], [["0x00010024", "0x00010040"]])
+
     def test_factory_branch(self):
         # Temporary runtimes only. The factory image stays read-only.
         original = diff.load_runtime_auto(ROOT / "research/reference/original-8m.bin")

@@ -279,99 +279,238 @@ def _looks_like_prologue(ctx: pypcode.Context, fw: bytes, base_addr: int, addr: 
         return False
     i0 = dis.instructions[0]
     m0 = i0.mnem
-    b0 = i0.body
-    # Strict stack-frame prologue: `bn.addi r1, r1, -N` / `bt.addi r1, -N` / `bg.addi r1, r1, -N`
-    if m0 in ("bn.addi", "bt.addi", "bg.addi") and b0.startswith("r1,") and "-" in b0:
-        # Must be followed by valid store/mov/branch/call instruction (not junk/zeroes)
-        i1 = dis.instructions[1]
-        if i1.mnem.startswith(("bn.", "bt.", "bg.")) and i1.mnem != "bt.nop":
-            return True
-    if m0 in ("bn.sw", "bt.sw") and "r1" in b0 and "r9" in b0:
-        return True
-    return False
+    frame = re.fullmatch(r"r1, (?:r1, )?-(0x[0-9a-fA-F]+|[0-9]+)", i0.body)
+    if m0.endswith(".addi") and frame and int(frame[1], 0) % 4 == 0:
+        return any(i.mnem.endswith((".sw", ".sh", ".sb")) and "(r1)" in i.body
+                   for i in dis.instructions[1:])
+    return m0.endswith(".sw") and re.search(r"\(r1\),\s*r9$", i0.body) is not None
 
 
-def _switch_cases(ctx, fw, base, guard, fallthrough):
-    """Resolve a bounded unsigned compare followed by jr table[index].
+def _key(v):
+    return v.space.name, v.offset, v.size
 
-    Only follow the bounded edge, with a straight-line computation of a
-    32-bit absolute pointer. Unknown branches and computed calls stay opaque.
-    """
+
+def _affine(ins, read):
+    """Evaluate k*x + n, with x the index, loaded entry, or absent (k=0)."""
     op = pypcode.OpCode
-    if len(guard) != 3:
+    code, args = ins.opcode, ins.inputs
+    if code == op.COPY:
+        return read(args[0])
+    if code not in (op.INT_ADD, op.INT_LEFT, op.INT_OR):
         return None
-    compare = guard[1]
+    a, b = map(read, args)
+    if a is None or b is None:
+        return None
+    if code == op.INT_ADD:
+        k, n = a[0] + b[0], a[1] + b[1]
+    elif code == op.INT_LEFT and b[0] == 0 and b[1] < 32:
+        k, n = a[0] << b[1], a[1] << b[1]
+    elif code == op.INT_OR and a[0] == b[0] == 0:
+        k, n = 0, a[1] | b[1]
+    else:
+        return None
+    return k, n & 0xffffffff
+
+
+def _switch_cases(ctx, fw, base, guard, fallthrough, prev, state):
+    """Follow only the edge bounded by an unsigned comparison of this index."""
+    op = pypcode.OpCode
+    cond = guard[-1].inputs[1]
+    inverted = len(guard) == 3 and guard[1].opcode == op.BOOL_NEGATE
+    if inverted:
+        cond = guard[1].inputs[0]
+    if cond.space.name == "register":
+        # sf... ; bf/bnf. Never reuse a stale flag across instructions or blocks.
+        if len(prev) != 2:
+            return None
+        compare = prev[1]
+    elif len(guard) == 3 and not inverted:
+        compare = guard[1]
+    else:
+        return None
+    if compare.output is None or _key(compare.output) != _key(cond):
+        return None
     if compare.opcode == op.INT_LESSEQUAL:       # index <= limit
         index, limit = compare.inputs
-        start = guard[-1].inputs[0].offset
-    elif compare.opcode == op.INT_LESS:          # limit < index -> default
+    elif compare.opcode == op.INT_LESS:          # limit < index
         limit, index = compare.inputs
-        start = fallthrough
     else:
         return None
     if index.space.name != "register" or limit.space.name != "const":
         return None
+    taken = (compare.opcode == op.INT_LESSEQUAL) != inverted
+    start = guard[-1].inputs[0].offset if taken else fallthrough
     count = limit.offset + 1
     pos = start - base
-    if not 2 <= count <= len(fw) // 4 or not 0 <= pos < len(fw):
+    if not 2 <= count <= len(fw) or not 0 <= pos < len(fw):
         return None
     try:
         block = ctx.translate(fw[pos:pos + 48], start, max_instructions=12,
                               flags=pypcode.TranslateFlags.BB_TERMINATING).ops
     except Exception:
         return None
-    if len(block) < 3 or block[-1].opcode != op.BRANCHIND:
+    if not block or block[-1].opcode not in (op.BRANCHIND, op.CALLIND):
         return None
 
-    # Evaluate (index coefficient, constant) in P-code, independent of register
-    # allocation, instruction widths and the firmware's runtime base.
-    def key(v):
-        return v.space.name, v.offset
-
-    load, mark, jump = block[-3:]
-    if (load.opcode != op.LOAD or load.output.size != 4 or mark.opcode != op.IMARK
-            or key(load.output) != key(jump.inputs[0])):
-        return None
-
-    regs = {key(index): (1, 0)}
+    regs = {_key(index): (1, 0)}
+    # A compiler can copy the index and pre-scale another copy before the guard.
+    source, factor = state.get(_key(index), (None, None))
+    if source not in (None, 0, 1) and factor == 1:
+        regs.update((key, (scale, 0)) for key, (tag, scale) in state.items() if tag is source)
     temps = {}
 
     def read(v):
         if v.space.name == "const":
             return 0, v.offset
-        return (temps if v.space.name == "unique" else regs).get(key(v))
+        return (temps if v.space.name == "unique" else regs).get(_key(v))
 
-    for ins in block[:-3]:
-        code, args = ins.opcode, ins.inputs
+    width = 0
+    signed = False
+    for ins in block[:-1]:
+        code, args, out = ins.opcode, ins.inputs, ins.output
         if code == op.IMARK:
+            pc = args[0].offset
             temps.clear()
             continue
-        if ins.output is None or ins.output.size != 4:
+        if out is None:
             return None
-        values = [read(v) for v in args]
-        if None in values:
-            return None
-        if code == op.COPY:
-            k, n = values[0]
-        elif code == op.INT_ADD:
-            k, n = values[0][0] + values[1][0], values[0][1] + values[1][1]
-        elif code == op.INT_LEFT and values[1][0] == 0 and values[1][1] < 32:
-            k, n = (x << values[1][1] for x in values[0])
-        elif code == op.INT_OR and values[0][0] == values[1][0] == 0:
-            k, n = 0, values[0][1] | values[1][1]
+        if code == op.LOAD:
+            stride, table = read(args[1]) or (0, 0)
+            if width or stride != out.size or stride not in (1, 2, 4):
+                return None
+            width = stride
+            off = table - base
+            if not 0 <= off <= len(fw) - width * count:
+                return None
+            # Change variables from index to entry. Do not mix the two.
+            regs = {key: val for key, val in regs.items() if not val[0]}
+            temps.clear()
+            value = (1, 0)
+        elif code in (op.INT_SEXT, op.INT_ZEXT):
+            if args[0].size != width or read(args[0]) != (1, 0) or out.size != 4:
+                return None
+            signed = code == op.INT_SEXT
+            value = (1, 0)
         else:
-            return None
-        dest = temps if ins.output.space.name == "unique" else regs
-        dest[key(ins.output)] = (k, n & 0xffffffff)
-    scale, table = read(load.inputs[1]) or (0, 0)
-    off = table - base
-    if scale != 4 or not 0 <= off <= len(fw) - 4 * count:
+            value = _affine(ins, read)
+            if value is None or out.size != 4:
+                return None
+        dest = temps if out.space.name == "unique" else regs
+        dest[_key(out)] = value
+    jump = block[-1]
+    scale, origin = read(jump.inputs[0]) or (0, 0)
+    if not width or not scale:
         return None
-    targets = struct.unpack_from(f"<{count}I", fw, off)
-    if all(base <= t < base + len(fw) - 1 and not table <= t < table + 4 * count
+    fmt = {1: "B", 2: "H", 4: "I"}[width]
+    entries = struct.unpack_from(f"<{count}{fmt.lower() if signed else fmt}", fw, off)
+    targets = tuple((origin + scale * v) & 0xffffffff for v in entries)
+    if all(base <= t < base + len(fw) - 1 and not table <= t < table + width * count
            for t in targets):
-        return mark.inputs[0].offset, targets
+        return pc, targets, jump.opcode == op.CALLIND
     return None
+
+
+def _track_values(ops, regs, pc, base, end, refs=None, indirect=None, slots=None):
+    """Track one path up to a call. Values are (0, constant), (1, slot)
+    or (identity, scale) for copies of an otherwise unknown register.
+    """
+    op = pypcode.OpCode
+    temps = {}
+
+    def read(v):
+        if v.space.name == "const":
+            return 0, v.offset
+        return (temps if v.space.name == "unique" else regs).get(_key(v))
+
+    def constant(v):
+        val = read(v)
+        return val if val and val[0] == 0 else None
+
+    for ins in ops[1:]:
+        code, out = ins.opcode, ins.output
+        if code == op.STORE and ins.inputs[2].size == 4:
+            return read(ins.inputs[1]), read(ins.inputs[2])
+        if code == op.CALLIND and indirect is not None:
+            targets = indirect.setdefault(pc, set())
+            val = read(ins.inputs[0])
+            if val:
+                k, addr = val
+                if k == 1:
+                    slots.setdefault(pc, set()).add(addr)
+                elif k == 0 and base <= addr < end - 1:
+                    targets.add(addr)
+        if code in (op.CALL, op.CALLIND):
+            regs.clear()
+            return
+        if out is None:
+            continue
+        dest = temps if out.space.name == "unique" else regs
+        value = None
+        if out.size == 4:
+            if code == op.LOAD:
+                addr = read(ins.inputs[1])
+                if addr and not addr[0]:
+                    value = (1, addr[1])  # opaque loaded word, only COPY preserves it
+            elif code in (op.COPY, op.INT_LEFT) and ins.inputs[0].space.name == "register":
+                src = _key(ins.inputs[0])
+                if src not in regs:
+                    regs[src] = (object(), 1)
+                tag, n = regs[src]
+                if code == op.COPY:
+                    value = tag, n
+                else:
+                    shift = constant(ins.inputs[1])
+                    if tag != 1 and shift and shift[1] < 32:
+                        value = tag, (n << shift[1]) & 0xffffffff
+            else:
+                value = _affine(ins, constant)
+        if value is None:
+            dest.pop(_key(out), None)
+        else:
+            dest[_key(out)] = value
+            # movhi alone often coincides with an unrelated segment entry.
+            if (refs is not None and dest is regs and not value[0]
+                    and base <= value[1] < end and code != op.INT_LEFT
+                    and ops[-1].opcode not in (op.CALL, op.CALLIND)):
+                refs.setdefault(value[1], {})[pc] = (pc + ops[0].inputs[0].size, regs.copy())
+
+
+def _callback_stores(ctx, fw, base, visited, discovered, refs):
+    """Follow address-taking paths into short registration wrappers.
+
+    Stop at returns, unknown transfers or a lost pointer. A match is only
+    a possible writer: different branches or later writes can change a slot.
+    """
+    op = pypcode.OpCode
+    stores = {}
+    for target in refs.keys() & discovered.keys():
+        for start, state in refs[target].values():
+            queue = [(start, state.copy())]
+            seen = set()
+            while queue:
+                pc, regs = queue.pop()
+                while (pc in visited and pc not in seen and len(seen) < 96
+                       and (0, target) in regs.values()):
+                    seen.add(pc)
+                    ops = ctx.translate(fw[pc-base:pc-base+16], pc, max_instructions=1).ops
+                    last = ops[-1]
+                    if last.opcode in (op.CALL, op.BRANCH, op.CBRANCH):
+                        dest = last.inputs[0]
+                        if last.opcode == op.CALL:
+                            regs.pop(_key(ctx.registers["r9"]), None)
+                        if dest.space.name == "ram":
+                            queue.append((dest.offset, regs.copy()))
+                        if last.opcode != op.CBRANCH:
+                            break
+                    elif last.opcode in (op.RETURN, op.BRANCHIND, op.CALLIND):
+                        break
+                    store = _track_values(ops, regs, pc, base, base + len(fw))
+                    if store:
+                        addr, value = store
+                        if value == (0, target) and addr and not addr[0]:
+                            stores.setdefault(addr[1], {}).setdefault(target, set()).add(pc)
+                    pc += ops[0].inputs[0].size
+    return stores
 
 
 def discover_all_functions(
@@ -382,25 +521,28 @@ def discover_all_functions(
     direct_calls: Optional[Dict[int, Set[int]]] = None,
     jump_tables: Optional[Dict[int, Tuple[int, ...]]] = None,
     conflicts: Optional[Dict[int, int]] = None,
+    flow: Optional[dict] = None,
 ) -> Dict[int, str]:
     """
     Zero-JDK AEON R2 function discovery:
       1. Recursive descent from reset then seeds, including bounded switches.
-      2. Function-pointer table scan (4-byte LE pointers to valid prologues).
+      2. Constructed addresses and 4-byte LE pointers to valid prologues.
       3. Post-return gap scan (valid prologues right after `jr r9` returns).
     """
     ctx = new_context()
     fw_end = base_addr + len(fw)
     discovered: Dict[int, str] = {}
 
-    # Always include AEON R2 reset vector if in range
-    if base_addr + 0x100 < fw_end:
-        discovered[base_addr + 0x100] = "App_ResetEntry"
+    # AEON R2 reset vector and optional, regularly spaced exception stubs.
+    vector_stride = 0x100
+    if base_addr + vector_stride < fw_end:
+        discovered[base_addr + vector_stride] = "App_ResetEntry"
 
     visited_code: Set[int] = set()
     # Interior bytes store the distance back to their instruction start.
     interior = bytearray(len(fw))
     overlaps = {}
+    refs, pointers, indirect, slots = {}, {}, {}, {}
     return_ends: List[int] = []
 
     def run_recursive_descent(initial_worklist: List[int]):
@@ -411,10 +553,11 @@ def discover_all_functions(
             if start in explored_funcs:
                 continue
             explored_funcs.add(start)
-            bb_queue = [start]
+            bb_queue = [(start, {})]
             local_seen: Set[int] = set()
             while bb_queue:
-                pc = bb_queue.pop()
+                pc, regs = bb_queue.pop()
+                prev = ()
                 while pc not in local_seen and base_addr <= pc < fw_end:
                     local_seen.add(pc)
                     off = pc - base_addr
@@ -427,8 +570,9 @@ def discover_all_functions(
                         tx = ctx.translate(chunk, pc, max_instructions=1)
                     except Exception:
                         break
+                    ops = tx.ops
                     inst_len = sum(
-                        op.inputs[0].size for op in tx.ops if op.opcode == pypcode.OpCode.IMARK
+                        op.inputs[0].size for op in ops if op.opcode == pypcode.OpCode.IMARK
                     )
                     if inst_len == 0 or pc + inst_len > fw_end:
                         break
@@ -442,8 +586,9 @@ def discover_all_functions(
                         visited_code.add(pc)
                         for i in range(1, inst_len):
                             interior[off + i] = i
+                    _track_values(ops, regs, pc, base_addr, fw_end, refs, indirect, slots)
                     term = False
-                    for op in tx.ops:
+                    for op in ops:
                         if op.opcode == pypcode.OpCode.CALL:
                             tgt = op.inputs[0]
                             if tgt.space.name == "ram" and base_addr <= tgt.offset < fw_end:
@@ -460,18 +605,21 @@ def discover_all_functions(
                                         discovered[tgt.offset] = f"FUN_{tgt.offset:08x}"
                                         worklist.append(tgt.offset)
                                 else:
-                                    bb_queue.append(tgt.offset)
+                                    bb_queue.append((tgt.offset, regs.copy()))
                             term = True
                         elif op.opcode == pypcode.OpCode.CBRANCH:
                             tgt = op.inputs[0]
                             if tgt.space.name == "ram" and base_addr <= tgt.offset < fw_end:
-                                bb_queue.append(tgt.offset)
-                                switch = _switch_cases(ctx, fw, base_addr, tx.ops, pc + inst_len)
+                                bb_queue.append((tgt.offset, regs.copy()))
+                                switch = _switch_cases(ctx, fw, base_addr, ops, pc + inst_len, prev, regs)
                                 if switch:
-                                    jump, cases = switch
-                                    if jump_tables is not None:
-                                        jump_tables[jump] = cases
-                                    bb_queue.extend(dict.fromkeys(cases))
+                                    jump, cases, is_call = switch
+                                    if is_call:
+                                        indirect.setdefault(jump, set()).update(cases)
+                                    else:
+                                        if jump_tables is not None:
+                                            jump_tables[jump] = cases
+                                        bb_queue.extend((t, {}) for t in dict.fromkeys(cases))
                         elif op.opcode == pypcode.OpCode.RETURN:
                             return_ends.append(pc + inst_len)
                             term = True
@@ -479,6 +627,7 @@ def discover_all_functions(
                             term = True
                     if term:
                         break
+                    prev = ops
                     pc += inst_len
 
     # Give reachable code precedence over user-supplied guesses. Explicit
@@ -488,27 +637,53 @@ def discover_all_functions(
     discovered.update(seed_functions)
     run_recursive_descent(extra)
 
+    def data_word(addr):
+        return all(pc not in visited_code and not interior[pc - base_addr]
+                   for pc in range(addr, addr + 4))
+
     if enable_deep_scan and visited_code:
         # Restrict deep scan to the actual code span reached by Stage 1 (excludes OSD/font/LUT data tails)
         code_lo = min(visited_code)
         code_hi = min(fw_end - 8, max(visited_code) + 0x1000)
 
-        # Stage 2: Scan unique 4-byte aligned LE pointers into [code_lo, code_hi)
-        ptr_cands: Set[int] = set()
-        n = len(fw)
-        for off in range(0, n - 4, 4):
-            val = struct.unpack_from("<I", fw, off)[0]
-            if (code_lo <= val < code_hi and not interior[val - base_addr]
-                    and val not in discovered and val not in visited_code):
-                ptr_cands.add(val)
+        # Repeated exception entries need no function pointer. Require matching
+        # initial frame saves in consecutive vector slots following reset.
+        first = 2 * vector_stride
+        if _looks_like_prologue(ctx, fw, base_addr, base_addr + first):
+            prefix = fw[first:first + 12]
+            vectors = []
+            for off in range(first, len(fw), vector_stride):
+                if not fw.startswith(prefix, off) or interior[off]:
+                    break
+                vectors.append(base_addr + off)
+            if len(vectors) >= 2:
+                for addr in vectors:
+                    discovered.setdefault(addr, f"FUN_{addr:08x}")
+                run_recursive_descent(vectors)
 
-        new_seeds: List[int] = []
-        for val in sorted(ptr_cands):
-            if _looks_like_prologue(ctx, fw, base_addr, val):
-                discovered[val] = f"FUN_{val:08x}"
-                new_seeds.append(val)
-        if new_seeds:
-            run_recursive_descent(new_seeds)
+        # Stage 2: Code constants and aligned data pointers are leads, not calls.
+        for off in range(-base_addr % 4, len(fw) - 3, 4):
+            val = struct.unpack_from("<I", fw, off)[0]
+            if code_lo <= val < code_hi and data_word(base_addr + off):
+                pointers.setdefault(val, set()).add(base_addr + off)
+
+        checked = set()
+
+        def scan_refs():
+            while True:
+                new_seeds = []
+                candidates = (refs.keys() | pointers.keys()) - checked - visited_code - discovered.keys()
+                checked.update(candidates)
+                for val in sorted(candidates):
+                    if (code_lo <= val < code_hi and not interior[val - base_addr]
+                            and _looks_like_prologue(ctx, fw, base_addr, val)):
+                        discovered[val] = f"FUN_{val:08x}"
+                        new_seeds.append(val)
+                if not new_seeds:
+                    break
+                run_recursive_descent(new_seeds)
+
+        scan_refs()
 
         # Stage 3: Post-return gap scan (callback/static functions right after `jr r9`)
         for _pass in range(2):
@@ -523,7 +698,7 @@ def discover_all_functions(
                     else:
                         break
                 if (cand >= code_hi or interior[cand - base_addr] or cand in seen_gaps
-                        or cand in discovered or cand in visited_code):
+                        or cand in discovered):
                     continue
                 seen_gaps.add(cand)
                 if _looks_like_prologue(ctx, fw, base_addr, cand):
@@ -533,6 +708,7 @@ def discover_all_functions(
             if not gap_seeds:
                 break
             run_recursive_descent(gap_seeds)
+            scan_refs()
 
     for addr in list(discovered):
         if base_addr <= addr < fw_end and interior[addr - base_addr]:
@@ -541,6 +717,33 @@ def discover_all_functions(
             if conflicts is not None:
                 conflicts[addr] = overlaps[addr]
             del discovered[addr]
+    if flow is not None:
+        stores = _callback_stores(ctx, fw, base_addr, visited_code, discovered, refs)
+        for pc, sources in slots.items():
+            for addr in sources:
+                indirect[pc].update(stores.get(addr, {}))
+                off = addr - base_addr
+                if 0 <= off <= len(fw) - 4:
+                    candidate = struct.unpack_from("<I", fw, off)[0]
+                    if base_addr <= candidate < fw_end - 1:
+                        indirect[pc].add(candidate)
+
+        def addresses(items):
+            return [f"0x{x:08X}" for x in sorted(items)]
+
+        flow["function_refs"] = {}
+        for addr in discovered:
+            data = [p for p in pointers.get(addr, ()) if data_word(p)]
+            if data or addr in refs:
+                flow["function_refs"][f"0x{addr:08X}"] = {
+                    "instructions": addresses(refs.get(addr, ())), "slots": addresses(data)}
+        flow["callback_stores"] = {
+            f"0x{slot:08X}": {f"0x{t:08X}": addresses(pcs) for t, pcs in writers.items()}
+            for slot, writers in stores.items()}
+        flow["indirect_calls"] = {
+            f"0x{pc:08X}": {"candidates": addresses(t for t in targets if not interior[t-base_addr]),
+                            "slots": addresses(slots.get(pc, ()))}
+            for pc, targets in indirect.items()}
     return discovered
 
 
@@ -1290,10 +1493,10 @@ def main():
             parser.error(f"Target outside runtime: {address:#x}")
         seed_funcs.setdefault(address, f"FUN_{address:08x}")
         explicit.add(address)
-    direct_calls, jump_tables, conflicts = {}, {}, {}
+    direct_calls, jump_tables, conflicts, flow = {}, {}, {}, {}
     all_funcs = discover_all_functions(
         fw, base_addr, seed_funcs, enable_deep_scan=(not args.no_deep_scan),
-        direct_calls=direct_calls, jump_tables=jump_tables, conflicts=conflicts
+        direct_calls=direct_calls, jump_tables=jump_tables, conflicts=conflicts, flow=flow
     )
     for addr, owner in sorted(conflicts.items()):
         if addr in seed_funcs:
@@ -1406,12 +1609,16 @@ def main():
     with open(xrefs_path, "w", encoding="utf-8") as f_xr:
         json.dump(
             {"callers": callers, "callees": callees, "data_refs": data_refs, "string_refs": string_refs,
-             "call_sites": call_sites,
+             "call_sites": call_sites, **flow,
              "jump_tables": {f"0x{pc:08X}": [f"0x{target:08X}" for target in targets]
                              for pc, targets in jump_tables.items()},
              "scope": {"discovered": len(all_funcs), "requested": len(target_addrs),
                        "decompiled": sum(bool(results_by_addr[a][0]) for a in target_addrs),
                        "call_sites": "direct CALLs in discovery traversal",
+                       "jump_tables": "bounded indirect branches in discovery traversal",
+                       "function_refs": "possible address constructions and aligned words",
+                       "callback_stores": "possible function pointer stores by slot and target",
+                       "indirect_calls": "static candidates and possible load addresses, not observed calls",
                        "other_indices": "heuristic, successful pseudocode only"}},
             f_xr,
             indent=2,
