@@ -19,7 +19,7 @@ Each updater is a single Windows EXE file for 64-bit Windows. Nothing is written
 > [!CAUTION]
 > **A failed or interrupted flash can brick the monitor and may affect warranty coverage.** [Risks and recovery](docs/technical.md#risks-and-recovery)
 
-[Reproduce the project and check firmware and GPU compatibility](docs/reproduce.md) · [Dual Cross-Verification Workflow & Porting Guide (other firmware / NVIDIA / Intel / Linux)](docs/dual-verification-workflow.md)
+[Reproduce the project and check firmware and GPU compatibility](docs/reproduce.md) · [AI Agent Patching Playbook (`AGENTS.md`)](AGENTS.md) · [Dual Cross-Verification Workflow & Porting Guide](docs/dual-verification-workflow.md)
 
 ## Quick start
 
