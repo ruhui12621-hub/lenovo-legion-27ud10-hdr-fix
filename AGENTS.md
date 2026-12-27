@@ -6,7 +6,7 @@ Choose the rows that match **what changed**. The [tool map](tools/README.md) lab
 | --- | --- | --- |
 | Change behavior on a known build | Matching layout, symbols and fixtures | Trace the affected paths, edit the candidate and compare intended changes with controls. |
 | New firmware version, same monitor | AEON R2 tools and compatible MStar format support | Check the layout and RAM map. Relocate functions, data, hardware stubs and test inputs, even if the model name matches. |
-| Different monitor or controller | Components whose ISA, image format or ISP protocol matches | Identify the CPU and image format first. For device access, check the display route, bridge, Flash geometry and writer assumptions separately. |
+| Different monitor or controller | Components whose ISA, image format or ISP protocol matches | Identify the CPU and image format first. See the [Lenovo and MSI offline comparison](docs/mst9u6-comparison.md). For device access, check the display route, bridge, Flash geometry and writer assumptions separately. |
 | Only the GPU, OS or driver changed | The same firmware, edits and sector plan on the same device | [Port the transport](#driver-only). No decompilation or firmware rebuild is needed. |
 | Reproduce a historical release | [V10 reproduction](docs/reproduce.md) | Use the matching build, hashes and release tests. Those expectations belong to that release. |
 

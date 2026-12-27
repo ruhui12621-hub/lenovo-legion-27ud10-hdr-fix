@@ -175,7 +175,7 @@ py -3.12 research/verify_dual_audit.py
 
 Start with [AGENTS.md](AGENTS.md) and the [tool map](tools/README.md) to see which tools to reuse, configure or adapt for another firmware build, monitor or GPU driver. The [zero-JDK AEON R2 decompiler](tools/aeon-decompiler/README.md) works on decoded runtimes. [Patchkit](tools/aeon-patchkit/README.md) handles extraction, assembly, repacking, differential simulation and transport adapters. Relocate the [27UD-10 checkpoints](#function-chain-and-register) before applying them to another build.
 
-[Porting and verification workflow](docs/dual-verification-workflow.md) · [Build the Windows updater](docs/build-release.md) · [Source and tests](src/v10/README.md)
+[Lenovo and MSI MST9U6 comparison](docs/mst9u6-comparison.md) · [Porting and verification workflow](docs/dual-verification-workflow.md) · [Build the Windows updater](docs/build-release.md) · [Source and tests](src/v10/README.md)
 
 ## License
 

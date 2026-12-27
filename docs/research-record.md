@@ -6,6 +6,8 @@
 
 This record covers the original dimming-only repair. For the current firmware, see the [V10 changes](../README.md#hdr-auto-fix-v10) and [V10 verification](v10-handoff.md).
 
+The [MST9U6 comparison](mst9u6-comparison.md) traces the static panel LUT path on Lenovo factory, V10 and two MSI MAG 273QP QD-OLED X24 builds. It includes the address map, simulated outputs and open questions about MSI mode selection.
+
 This investigation concerns one 8 MiB SPI Flash image from a Lenovo Legion Pro 27UD-10. The symptom was a visible loss of HDR brightness after approximately 30–40 minutes. The original observation was timing by eye. Firmware execution in an AEON simulator established a specific dimming path that starts at 40:01 in stable HDR. A 30-byte Flash patch disables that call. It was applied to one monitor, then confirmed in a second ISP session.
 
 The [reference directory](../research/reference/README.md) contains the exact original Flash image and a read-only acquisition program. The [backup guide](backup.md), [archived acquisition notes](archive/KNOWN_STATUS.md), and [archived static analysis](archive/MST9U6_firmware_static_analysis_20261202.md) cover the acquisition and early hypotheses. The [machine-readable results](../research/results.json) record the image hashes, simulated checkpoints, both hardware audits, and the Release binary hash.
