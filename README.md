@@ -25,7 +25,7 @@
 
 ### Supported sources and switching
 
-The **V10 selector** recognizes exact builds of the factory image, dimming-only repair, Dual v1.0.1, Gamma V2 and V3 through V10. It can switch between V10 and Dual. Selecting the installed target skips writing. Before erasing, it verifies the first 1,908,736 bytes of Flash against the supported source fingerprint. [Source and target matrix](docs/v10-handoff.md#兼容范围与扇区数)
+The **V10 selector** recognizes exact builds of the factory image, Dual v1.0.1 and V10. It can switch between V10 and Dual. Selecting the installed target skips writing. Before erasing, it verifies the first 1,908,736 bytes of Flash against the supported source fingerprint. [Source and target matrix](docs/v10-handoff.md#兼容范围与扇区数)
 
 The downloadable EXEs predate the launcher changes on `main`. [Building the selector from main](docs/build-release.md#build-the-current-v10-selector) adds confirmation tied to the checked display and sector plan, full read-only checks and backup prefix comparison. The firmware images are unchanged.
 
@@ -39,7 +39,7 @@ Choose **Dual v1.0.1** to keep factory color processing with both brightness fix
 | HDR Auto brightness | Uses panel profile `0` instead of `1` | Same as Dual |
 | Panel calibration in HDR10 Auto | Keeps factory selection based on the panel record | Selects static gamut and 1D LUT data and skips per-unit RGB gain |
 | HDR Auto panel white point | Uses a valid panel record or the factory fallback | Sets the panel descriptor to **D65 (0.3127, 0.3290)** |
-| HDR10 Auto panel LUT | Keeps factory tables | Uses the three linear table copies introduced in V9 |
+| HDR10 Auto panel LUT | Keeps factory tables | Uses three linear table copies (`16 × x`) |
 | Dolby Vision calibration and fallback | Keeps factory behavior | Keeps factory behavior |
 
 **TB400 shares the panel initialization path with HDR Auto.** V10 preserves TB400's brightness profile `1` and fixed preset Gamma tables. With a valid simulated panel record, TB400 switches from per-unit calibration to the static panel LUT and skips per-unit RGB gain. [Mode comparison](#hdr10-picture-modes-in-v10) · [Branch control experiment](research/verify_hdr10_modes.py)
@@ -77,11 +77,11 @@ Use **AEON runtime addresses** for the code and RAM below. Results are from the 
 | Timed dimming | Tick `0x397165` sets the one-second flag `0x48AD6F`. Handler `0x3814E7` reaches `0x38190F`. | Factory calls `0x3851FE`. Dual and V10 resume at `0x381913`. [Timed writes to `0x005E`](#gain-timeline) fall from 111 to 0 in the 45:01 test. |
 | Manual brightness | Setter `0x341E71` still reaches the shared panel writer `0x38142E`. | [Ordinary gain writes](docs/research-record.md#firmware-map-and-patch) to `0x005E` still work. |
 | HDR Auto brightness profile | Selector `0x380CF6` branches at `0x380D3F`. Dual and V10 take `0x380D2E`. | [Panel register `0x001E`](research/verify_dual_audit.py) changes from profile 1 to 0 for Auto. TB400 keeps profile 1. |
-| HDR10 Auto panel LUT | Start at `0x297497` with Auto selected (setting 0). Dispatcher `0x37EBB1` calls `0x37E825(win, 1)` at `0x37F0B9` for HDR10. | [Trace the RGB sources and writes](#hdr10-auto-trace). V8 misses the linear target at 3,062 of 3,072 points. V9 and V10 match every point in this test. |
+| HDR10 Auto panel LUT | Start at `0x297497` with Auto selected (setting 0). Dispatcher `0x37EBB1` calls `0x37E825(win, 1)` at `0x37F0B9` for HDR10. | [Trace the RGB sources and writes](#hdr10-auto-trace). V10 matches the linear target at all 3,072 points in this test. |
 | White point | `0x37BE5E` selects a static descriptor by picture mode. `0x3AB62C` prepares the [two matrix inputs](docs/v10-handoff.md#hdr10-mode-evidence). | At `0x3ABDBC` inspect both the panel (`r4`) and mapping target (`r5`) passed to `0x3A8C11`. |
 | Preset Gamma reload | After panel setup, `0x37EA60` still calls `0x389D58`. Modes 1–3 call `0x38EDD1` at `0x37EB89`. | Track both `0x347B47` and `0x347B81`. [Read the LUT at detector return](#hdr10-picture-modes-in-v10). |
 
-**Identify the input before tracing LUT writes.** [Dolby Vision mode `0xC`](docs/v8-handoff.md#区分模式和写表路径) can also write `0xC23840`. Starting at `0x37EE40` skips the mode decision and led to the V8 misidentification.
+**Identify the input before tracing LUT writes.** Dolby Vision mode `0xC` can also write `0xC23840`, so start at `0x297497` rather than `0x37EE40` to preserve the mode decision.
 
 The [full gain trace](docs/research-record.md#firmware-map-and-patch) covers gain RAM `0x48418A`, wrapper `0x341E4A`, scaling at `0x3DD694`, indirect dispatch through RAM `0x55018C` and the I²C transfer at `0x3503AF` to panel address `0x30`.
 
@@ -89,7 +89,7 @@ The [full gain trace](docs/research-record.md#firmware-map-and-patch) covers gai
 
 ### HDR10 Auto trace
 
-The [detector fixture](src/v8/verify_gamma_v8.py) starts at `0x297497` with synthetic HDR10 metadata, Auto selected, a valid panel record, cfg3, window 0, write mask 1 and inversion off.
+The [HDR10 Auto replay](docs/v10-handoff.md#hdr10-auto-replay) starts at `0x297497` with synthetic HDR10 metadata, Auto selected, a valid panel record, cfg3, window 0, write mask 1 and inversion off.
 
 | Stage | Checkpoints in execution order |
 | --- | --- |
@@ -97,15 +97,7 @@ The [detector fixture](src/v8/verify_gamma_v8.py) starts at `0x297497` with synt
 | Load | `0x2952B4` reads R `0x20B5F0`, G `0x20B730` and B `0x20B870`. `0x3A88A6` receives the 960 bytes. |
 | Write | `0x3A959C` selects `0x29D2B3`. `0x29CE18` builds the values. Capture the `0x3FFF` masked writes at `0x347B47` to `0xC23840 + channel × 0x800 + 2 × x`. |
 
-The target is **`16 × x`** for each channel at every input code from 0 to 1023. The V9 builder copies 320 bytes from factory address `0x203177` into each RGB slot. V10 keeps these copies. At runtime the loader reads the three slots.
-
-| Firmware | RGB at input 512 | Values outside target | Explanation |
-| --- | --- | ---: | --- |
-| V8 | 7436 / 7524 / 7756 | 3,062 of 3,072 | Changed fallback descriptors `0x203E04` and `0x203E1C`. Ordinary HDR10 Auto reads separate static tables. |
-| V9 | 8192 / 8192 / 8192 | 0 of 3,072 | Replaced all three static tables with the factory linear data. |
-| V10 | 8192 / 8192 / 8192 | 0 of 3,072 | Kept V9's LUTs and changed the white point to D65. |
-
-Restoring only the original red table at `0x20B5F0` in emulator memory reproduces V8's red output while green and blue stay linear. [Replay the comparison](docs/v10-handoff.md#hdr10-auto-replay) · [Why the V8 test missed HDR10 Auto](docs/v8-handoff.md#区分模式和写表路径)
+The target is **`16 × x`** for each channel at every input code from 0 to 1023. V10 copies 320 bytes from factory address `0x203177` into each RGB slot and sets the panel white-point descriptor to D65. At runtime the loader reads the three slots, producing `8192 / 8192 / 8192` at input 512 with **0 of 3,072** values outside target.
 
 ### HDR10 picture modes in V10
 
@@ -169,7 +161,7 @@ py -3.12 research/verify_dual_audit.py
 - [V10 verifier](src/v10/verify_v10.py) runs panel initialization and LUT application separately. The [detector replay](docs/v10-handoff.md#hdr10-auto-replay) also checks the upstream input decision.
 - [Flash simulation](src/v10/verify_flash_select.py) covers 48 source, target and check/apply combinations, repeated switching and unknown-source rejection.
 
-[Reproduce the releases](docs/reproduce.md) · [V10 checksums](docs/v10-handoff.md) · [Emulator details](docs/research-record.md#how-the-firmware-runs-in-the-emulator) · [Previous versions](archive/README.md)
+[Reproduce the releases](docs/reproduce.md) · [V10 checksums](docs/v10-handoff.md) · [Emulator details](docs/research-record.md#how-the-firmware-runs-in-the-emulator)
 
 ## AI development tools
 
