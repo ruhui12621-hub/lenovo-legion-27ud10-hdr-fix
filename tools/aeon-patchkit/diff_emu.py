@@ -14,6 +14,7 @@ when only HDR Auto was intended to change) on supported AEON R2 paths.
 """
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -26,7 +27,6 @@ for p in (str(HERE), str(VENDOR_AEON)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-import aeondis
 import aeonemu
 import mstar_patch_engine as engine
 
@@ -75,6 +75,19 @@ def _parse_sweep(spec: str):
     return "reg", _register(lhs), vals
 
 
+class _TracingCPU(aeonemu.CPU):
+    """Record executed indirect calls using the instruction decoded by the emulator."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.observed_calls = []
+
+    def _exec(self, ins, pc, nxt):
+        super()._exec(ins, pc, nxt)
+        if ins["mnem"] == "b.jalr":
+            self.observed_calls.append([f"0x{pc:08X}", f"0x{self.pc:08X}"])
+
+
 def _run_one(
     runtime: bytes,
     runtime_base: int,
@@ -92,7 +105,8 @@ def _run_one(
         raise ValueError("Empty runtime")
     if len(runtime) > memory_size:
         raise ValueError("Runtime exceeds --memory-size")
-    cpu = aeonemu.CPU(runtime, base=runtime_base, size=memory_size)
+    cpu_type = _TracingCPU if trace_indirect else aeonemu.CPU
+    cpu = cpu_type(runtime, base=runtime_base, size=memory_size)
     if not use_riu:
         cpu.stubs.clear()
     cpu.r[1] = runtime_base + min(0x38F000, memory_size - 16)
@@ -103,7 +117,6 @@ def _run_one(
     if preparing:
         initial_regs = cpu.r.copy()
     cpu.pc = setup_entry if preparing else entry
-    observed = []
     hits = []
     watched = {}
     steps = 0
@@ -130,13 +143,7 @@ def _run_one(
                     cpu.r[3] = rv & 0xFFFFFFFF
                 cpu.pc = cpu.r[9]
             else:
-                if trace_indirect and pc not in cpu.stubs:
-                    ins = aeondis.decode(cpu.mem, cpu._off(pc, 1), pc)
-                    cpu.step()
-                    if ins["mnem"] == "b.jalr":
-                        observed.append([f"0x{pc:08X}", f"0x{cpu.pc:08X}"])
-                else:
-                    cpu.step()
+                cpu.step()
             steps += 1
         if preparing:
             error = "step limit during setup"
@@ -157,7 +164,8 @@ def _run_one(
         "error": error,
         "mem": watched,
         "hits": hits,
-        **({"observed_calls": observed} if trace_indirect else {}),
+        **({"observed_calls": cpu.observed_calls, "runtime_base": runtime_base,
+            "runtime_sha256": hashlib.sha256(runtime).hexdigest()} if trace_indirect else {}),
     }
 
 

@@ -12,7 +12,7 @@ This directory contains the reference firmware, emulation scripts, and recorded 
 
 | Script | What it checks or produces |
 | --- | --- |
-| [`verify_callback_discovery.py`](verify_callback_discovery.py) | Compare [symbol-free callback discovery](../tools/aeon-decompiler/README.md#无符号验证) with the 27UD-10 emulator. Check registration slots and two different destinations reached from the same indirect call. |
+| [`verify_callback_discovery.py`](verify_callback_discovery.py) | Compare [symbol-free callback discovery](../tools/aeon-decompiler/README.md#无符号验证) with the 27UD-10 emulator. Check registration slots and two destinations at one call site. Add [`--sweep FILE`](../tools/aeon-decompiler/README.md#批量验证动态目标) to trace all 122 descriptor selectors. |
 | [`verify_dual_audit.py`](verify_dual_audit.py) | V10 release hashes, sector set, CRCs, code sites, LUT and AEON simulation. Add `--native-boot --self-test-negative` for native inflation and a broken control. Use `verify_dimming_auto.py` for standalone Dual. |
 | [`verify_runtime.py`](verify_runtime.py) and [`trace_gain_path.py`](trace_gain_path.py) | Reproduce the timed HDR gain change and trace the panel writes. |
 | [`verify_boot.py`](verify_boot.py) | Checks firmware inflation and application handoff in the AEON emulator. |

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import hashlib
 import json
 import os
 import re
@@ -549,6 +550,13 @@ def _track_values(ops, regs, pc, base, end, refs=None, indirect=None, slots=None
 
     for ins in ops[1:]:
         code, out = ins.opcode, ins.output
+        if code == op.CBRANCH and ins.inputs[0].space.name == "const":
+            # Intra-instruction P-code (e.g. cmov) has mutually exclusive
+            # assignments. Sequentially applying both would invent a constant.
+            for arm in ops[1:]:
+                if arm.output and arm.output.space.name == "register":
+                    regs.pop(_key(arm.output), None)
+            return
         if code == op.STORE:
             addr, val = map(read, ins.inputs[1:])
             size = ins.inputs[2].size
@@ -628,7 +636,7 @@ def _track_values(ops, regs, pc, base, end, refs=None, indirect=None, slots=None
 def _stackless_entry(ctx, fw, base, addr):
     """Check the fallthrough path of possible stackless callbacks."""
     try:
-        ops = ctx.translate(fw[addr-base:addr-base+64], addr, max_instructions=16).ops
+        ops = ctx.translate(fw[addr-base:addr-base+128], addr, max_instructions=32).ops
     except Exception:
         return False
     sp = _key(ctx.registers["r1"])
@@ -638,6 +646,12 @@ def _stackless_entry(ctx, fw, base, addr):
         return (dest.space.name == "ram" and dest.offset != addr
                 and _looks_like_prologue(ctx, fw, base, dest.offset))
     for ins in ops:
+        if ins.opcode == op.IMARK:
+            mark = ins.inputs[0]
+            fallthrough = mark.offset + mark.size
+        if (ins.opcode == op.BRANCH and ins.inputs[0].space.name == "ram"
+                and ins.inputs[0].offset == fallthrough):
+            continue  # End of one arm of an instruction such as cmov.
         if ins.opcode == op.RETURN:
             return True
         if (ins.opcode in (op.CALL, op.CALLIND, op.BRANCH, op.BRANCHIND, op.CALLOTHER)
@@ -726,6 +740,39 @@ def _callback_stores(ctx, fw, base, visited, discovered, refs, tables, interior,
                                 indexed.setdefault(path.load(), {}).setdefault(target, set()).add(pc)
                     pc += ops[0].inputs[0].size
     return stores, indexed
+
+
+def load_observations(rows, fw, base):
+    """Collect site/target pairs from matching, completed emulator runs."""
+    digest = hashlib.sha256(fw).hexdigest()
+    observed = {}
+    completed = 0
+    if not isinstance(rows, list):
+        raise ValueError("Expected a JSON list of emulator runs")
+    for row in rows:
+        runs = (row["base"], row["candidate"]) if "candidate" in row else (row,)
+        for run in runs:
+            if run.get("runtime_sha256") != digest or run.get("runtime_base") != base:
+                continue
+            if run["error"] is not None:
+                continue
+            completed += 1
+            for source, target in run["observed_calls"]:
+                pc, addr = int(source, 0), int(target, 0)
+                if not all(base <= a < base + len(fw) - 1 for a in (pc, addr)):
+                    raise ValueError(f"Observed call outside runtime: {pc:#x} -> {addr:#x}")
+                observed.setdefault(pc, set()).add(addr)
+    if not completed:
+        raise ValueError("No completed indirect-call traces for this runtime and load address")
+    ctx = new_context()
+    for pc in observed:
+        try:
+            ops = ctx.translate(fw[pc-base:pc-base+16], pc, max_instructions=1).ops
+        except Exception as exc:
+            raise ValueError(f"Cannot decode observed site {pc:#x}") from exc
+        if not ops or ops[-1].opcode != pypcode.OpCode.CALLIND:
+            raise ValueError(f"Observed site {pc:#x} is not an indirect call")
+    return observed
 
 
 def discover_all_functions(
@@ -915,6 +962,35 @@ def discover_all_functions(
                 run_recursive_descent(new_seeds)
 
         scan_refs()
+
+        # Short, stackless callbacks may be separated from reachable code.
+        # Require a return immediately before the entry and a data reference
+        # outside a run of three or more code pointers (often switch arms).
+        # Two adjacent fields can hold a pair of callbacks in one record.
+        leaves = {addr for addr in pointers.keys() - visited_code - discovered.keys()
+                  if not interior[addr - base_addr] and _stackless_entry(ctx, fw, base_addr, addr)}
+        code_slots = {p for a in pointers if a in visited_code or a in leaves for p in pointers[a]}
+        def in_pointer_run(p):
+            return any(p + a in code_slots and p + b in code_slots
+                       for a, b in ((-8, -4), (-4, 4), (4, 8)))
+
+        seeds = []
+        for addr in sorted(leaves):
+            off = addr - base_addr
+            if off < 2 or interior[off - 2]:
+                continue
+            try:
+                prev = ctx.translate(fw[off-2:off], addr - 2, max_instructions=1).ops
+            except Exception:
+                continue
+            if not prev or prev[-1].opcode != pypcode.OpCode.RETURN:
+                continue
+            if any(data_word(p) and not in_pointer_run(p) for p in pointers[addr]):
+                discovered[addr] = f"FUN_{addr:08x}"
+                seeds.append(addr)
+        if seeds:
+            run_recursive_descent(seeds)
+            scan_refs()
 
         # Stage 3: Post-return gap scan (callback/static functions right after `jr r9`)
         for _pass in range(2):
@@ -1682,6 +1758,8 @@ def main():
     parser.add_argument("--out", "-o", required=True, help="Output directory for exported C files and index")
     parser.add_argument("--base", default=None, help="Base load address (default: 0x200000 or from --symbols)")
     parser.add_argument("--ram", default=None, help="RAM regions as start:size,... (default: 0x480000:0x20000,0x550000:0x40000)")
+    parser.add_argument("--trace", metavar="REPORT", action="append", default=[],
+                        help="Include executed jalr targets from matching emulator reports (repeatable)")
     parser.add_argument("--symbols", "-s", default=None, help="Optional JSON symbol/preset file (e.g. presets/symbols_27ud10.json)")
     parser.add_argument("--workers", "-w", type=int, default=min(6, max(1, (os.cpu_count() or 4) // 2)), help="Parallel decompile.exe workers (default: auto)")
     parser.add_argument("--timeout", "-t", type=float, default=10.0, help="Per-function decompile timeout in seconds (default: 10)")
@@ -1744,11 +1822,25 @@ def main():
             parser.error(f"Target outside runtime: {address:#x}")
         seed_funcs.setdefault(address, f"FUN_{address:08x}")
         explicit.add(address)
+    observed = {}
+    for report in args.trace:
+        try:
+            with open(report, encoding="utf-8") as stream:
+                edges = load_observations(json.load(stream), fw, base_addr)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            parser.error(f"Trace {report}: {exc}")
+        for pc, targets in edges.items():
+            observed.setdefault(pc, set()).update(targets)
+            for target in targets:
+                seed_funcs.setdefault(target, f"FUN_{target:08x}")
     direct_calls, jump_tables, conflicts, flow = {}, {}, {}, {}
     all_funcs = discover_all_functions(
         fw, base_addr, seed_funcs, enable_deep_scan=(not args.no_deep_scan),
         direct_calls=direct_calls, jump_tables=jump_tables, conflicts=conflicts, flow=flow
     )
+    if observed:
+        flow["observed_calls"] = {f"0x{pc:08X}": [f"0x{t:08X}" for t in sorted(targets)]
+                                  for pc, targets in observed.items()}
     for addr, owner in sorted(conflicts.items()):
         if addr in seed_funcs:
             msg = f"Entry {addr:#x} ({seed_funcs[addr]}) overlaps the instruction at {owner:#x}"
@@ -1868,6 +1960,7 @@ def main():
                        "call_sites": "direct CALLs in discovery traversal",
                        "jump_tables": "bounded indirect branches in discovery traversal",
                        "function_refs": "possible address constructions and aligned words",
+                       "observed_calls": "executed site to targets, only with --trace",
                        "indirect_sources": "symbolic word loads, register roots relative to the indicated entry",
                        "indexed_callback_stores": "possible stores with matching address expressions, index unknown",
                        "callback_stores": "possible function pointer stores by slot and target",

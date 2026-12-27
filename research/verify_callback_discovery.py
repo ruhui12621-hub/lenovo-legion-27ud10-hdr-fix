@@ -1,4 +1,5 @@
 """27UD-10 only. Compare blind xrefs with independent registration and dispatch runs."""
+import argparse
 import json
 from pathlib import Path
 import sys
@@ -61,7 +62,40 @@ def verify(runtime, refs):
     print(f"PASS: {len(sites)} indirect sites, 8 slots, 2 indexed stores, 2 descriptor calls")
 
 
+def sweep(runtime, path):
+    """Exercise the actual descriptor loop with independent RAM per selector."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/aeon-patchkit"))
+    from diff_emu import _run_one
+
+    # 0x36F38D checks selector <= 0x79. At 0x36E35F, r14 holds the page
+    # of the selector and r15 the descriptor stride. The firmware reads its
+    # own row count, computes each descriptor address and invokes 0x36C8AF.
+    runs = []
+    for selector in range(0x7A):
+        run = _run_one(runtime, 0x200000, 0x36E35F, {1: 0x57FE00, 14: 0x490000, 15: 28},
+                       {0x48D98A: bytes([selector])}, [], [0x36C8AF], {},
+                       step_limit=2_000_000, stop_at={0x36E3B7}, trace_indirect=True)
+        if not run["error"]:
+            # Cross-check actual calls against this selector's flash descriptor.
+            record = 0x22FDF0 - 0x200000 + 28 * selector
+            ptr = int.from_bytes(runtime[record+8:record+12], "little")
+            assert [(index, addr) for _, index, addr, _ in run["hits"]] == [
+                (i, ptr + i * 56) for i in range(runtime[record + 12])]
+        runs.append({"input": selector, **run})
+    path.write_text(json.dumps(runs, indent=2), encoding="utf-8")
+    errors = [run["input"] for run in runs if run["error"]]
+    if errors:
+        raise SystemExit(f"Incomplete selectors: {errors}")
+    print(f"PASS: {len(runs)} selectors, {sum(len(r['hits']) for r in runs)} descriptor calls")
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        sys.exit("Usage: verify_callback_discovery.py runtime.bin export/xrefs.json")
-    verify(Path(sys.argv[1]).read_bytes(), json.loads(Path(sys.argv[2]).read_text(encoding="utf-8")))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("runtime", type=Path)
+    parser.add_argument("xrefs", type=Path)
+    parser.add_argument("--sweep", type=Path, help="Write a descriptor dispatch trace for aeon_export")
+    args = parser.parse_args()
+    image = args.runtime.read_bytes()
+    verify(image, json.loads(args.xrefs.read_text(encoding="utf-8")))
+    if args.sweep:
+        sweep(image, args.sweep)

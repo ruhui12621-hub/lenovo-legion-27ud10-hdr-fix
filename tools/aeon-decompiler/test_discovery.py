@@ -1,10 +1,11 @@
 """Small AEON programs for entry and switch discovery. No firmware or Ghidra needed."""
+import hashlib
 from pathlib import Path
 import struct
 import sys
 import unittest
 
-from aeon_export import discover_all_functions
+from aeon_export import discover_all_functions, load_observations
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "aeon-patchkit"))
 from aeon_asm import assemble
@@ -238,6 +239,44 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(flow["function_refs"]["0x00060180"]["slots"], ["0x00060200"])
         self.assertEqual(flow["indirect_calls"]["0x00060108"]["candidates"], ["0x00060180"])
         self.assertEqual(flow["indirect_calls"]["0x0006010A"]["candidates"], [])
+
+    def test_stackless_data_references_exclude_flat_dispatch_arrays(self):
+        base = 0x520000
+        data = bytearray(0x290)
+        data[0x100:0x102] = assemble(base, ["ret"], verify=False)
+        for off in (0x152, 0x162, 0x172, 0x182, 0x192):
+            data[off-2:off+4] = assemble(base, ["ret", "bt.movi r3,2", "ret"], verify=False)
+        # Two adjacent fields, a non-pointer separator, then a flat jump table.
+        struct.pack_into("<2I", data, 0x200, base + 0x152, base + 0x162)
+        struct.pack_into("<3I", data, 0x210, base + 0x172, base + 0x182, base + 0x192)
+        found = discover_all_functions(bytes(data), base, {})
+        self.assertEqual(set(found), {base + off for off in (0x100, 0x152, 0x162)})
+        self.assertEqual(set(discover_all_functions(bytes(data), base, {}, False)), {base + 0x100})
+
+    def test_internal_pcode_does_not_choose_a_constant_arm(self):
+        # bn.ff1 r7,r12 and bn.cmovi r7,5,8 both contain P-code control flow.
+        # On a low-base test image the wrong constant could look like code.
+        for code in ("5cec08", "48e543"):
+            data = bytearray(0x180)
+            data[0x100:0x107] = bytes.fromhex(code + " 84e8 8529")
+            flow = {}
+            discover_all_functions(bytes(data), 0, {}, False, flow=flow)
+            self.assertEqual(flow["indirect_calls"]["0x00000103"]["candidates"], [])
+
+    def test_trace_pairing_and_completed_runs(self):
+        base = 0x560000
+        data = bytes(0x100) + bytes.fromhex("8508 8529 8529")
+        run = {"runtime_base": base, "runtime_sha256": hashlib.sha256(data).hexdigest(),
+               "error": None, "observed_calls": [["0x560100", "0x560104"]]}
+        incomplete = dict(run, error="step limit", observed_calls=[["0x560100", "0x560102"]])
+        wrong = dict(run, runtime_sha256="different")
+        rows = [{"base": wrong, "candidate": run}, incomplete, run]
+        self.assertEqual(load_observations(rows, data, base), {0x560100: {0x560104}})
+        for bad in (incomplete, wrong, dict(run, runtime_base=0x550000),
+                    dict(run, observed_calls=[["0x560102", "0x560104"]]),
+                    dict(run, observed_calls=[["0x560100", "0x561000"]])):
+            with self.assertRaises(ValueError):
+                load_observations([bad], data, base)
 
     def test_only_follow_proven_targets(self):
         base = 0x50000
