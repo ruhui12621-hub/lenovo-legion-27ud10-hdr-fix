@@ -148,6 +148,72 @@ class DiscoveryTests(unittest.TestCase):
         self.assertNotIn(base + 0x201, found)
         self.assertEqual(flow["indirect_calls"]["0x00620198"]["candidates"], [])
 
+    def test_registration_via_stack_and_selector(self):
+        base = 0x720000
+        for selector, offset in ((0, 8), (1, 12)):
+            for clobber in (False, True):
+                data = bytearray(0x280)
+                def put(off, *lines):
+                    b = assemble(base + off, lines, verify=False)
+                    data[off:off + len(b)] = b
+                    return off + len(b)
+
+                put(0x100, f"bt.movi r3,{selector}", "bg.movhi r4,0x72",
+                    "bg.addi r4,r4,0x241", "bg.jal 0x720140", "bg.jal 0x7201a0", "ret")
+                put(0x140, "bt.addi r1,-4", "bg.sw 0(r1),r4", "bt.addi r1,-8",
+                    "bg.sb 9(r1),r3" if clobber else "bt.movi r4,0",
+                    "bg.lwz r7,8(r1)", "bg.movhi r6,0x75", "bg.beqi r3,0,0x720180",
+                    "bg.sw 12(r6),r7", "ret")
+                put(0x180, "bg.sw 8(r6),r7", "ret")
+                pc = put(0x1a0, "bg.movhi r10,0x75", "bg.jal 0x7201c0",
+                         f"bg.lwz r8,{offset}(r10)")
+                data[pc:pc+4] = bytes.fromhex("8508 8529")
+                put(0x1c0, "ret")
+                put(0x241, "bt.movi r3,7", "ret")
+                flow = {}
+                found = discover_all_functions(bytes(data), base, {}, flow=flow)
+                self.assertEqual(base + 0x241 in found, not clobber)
+                slot = f"0x{0x750000 + offset:08X}"
+                self.assertEqual(set(flow["callback_stores"]), set() if clobber else {slot})
+                self.assertEqual(flow["indirect_calls"][f"0x{base + pc:08X}"],
+                                 {"slots": [slot], "candidates": [] if clobber else ["0x00720241"]})
+
+    def test_stack_argument_and_nested_descriptor(self):
+        base = 0xA0000
+        data = bytearray(0x300)
+        start = assemble(base + 0x100, ["bg.movhi r4,10", "bg.addi r4,r4,512",
+                                      "bg.jal 0xa0140", "ret"], verify=False)
+        data[0x100:0x100+len(start)] = start
+        load = assemble(base + 0x140, ["bg.lwz r6,4(r4)", "bg.lwz r8,8(r6)"], verify=False)
+        data[0x140:0x148] = load
+        data[0x148:0x14a] = bytes.fromhex("8508")
+        data[0x14a:0x152] = assemble(base, ["bg.lwz r3,4(r1)", "bg.lwz r8,32(r3)"], verify=False)
+        data[0x152:0x156] = bytes.fromhex("8508 8529")
+        struct.pack_into("<I", data, 0x204, base + 0x240)
+        struct.pack_into("<I", data, 0x248, base + 0x280)
+        data[0x280:0x288] = assemble(base, ["bt.addi r1,-4", "bg.sw 0(r1),r9", "ret"], verify=False)
+        flow = {}
+        discover_all_functions(bytes(data), base, {}, flow=flow)
+        self.assertEqual(flow["indirect_calls"]["0x000A0148"],
+                         {"slots": ["0x000A0248"], "candidates": ["0x000A0280"]})
+        self.assertIn("0x000A0140: load32(load32(r4 + 0x4) + 0x8)",
+                      flow["indirect_sources"]["0x000A0148"])
+        self.assertEqual(flow["indirect_sources"]["0x000A0152"],
+                         ["0x000A0140: load32(load32(r1 + 0x4) + 0x20)"])
+        self.assertEqual(flow["indirect_calls"]["0x000A0152"]["candidates"], [])
+
+    def test_indexed_argument_is_symbolic(self):
+        image, _, _, _ = program(0x50000)
+        data = bytearray(image)
+        # Remove the guard. A stride by itself does not establish any valid row.
+        data[0x100:0x104] = assemble(0x50100, ["bg.j 0x50110"], verify=False)
+        data[0x121:0x125] = bytes.fromhex("8508 8529")
+        flow = {}
+        discover_all_functions(bytes(data), 0x50000, {}, False, flow=flow)
+        self.assertEqual(flow["indirect_calls"]["0x00050121"], {"slots": [], "candidates": []})
+        self.assertEqual(flow["indirect_sources"]["0x00050121"],
+                         ["load32(0x00050200 + i0*0x4)"])
+
     def test_repeated_exception_stubs(self):
         base = 0x132000
         data = bytearray(0x580)

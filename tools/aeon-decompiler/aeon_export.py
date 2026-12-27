@@ -25,7 +25,8 @@ import subprocess
 import sys
 import threading
 import time
-from typing import Dict, List, Optional, Set, Tuple
+import xml.etree.ElementTree as ET
+from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
 from aeon_language import AEON_DIR, RUNTIME_DIR, new_context, pypcode
 
@@ -355,7 +356,7 @@ def _switch_cases(ctx, fw, base, guard, fallthrough, prev, state):
     regs = {_key(index): (1, 0)}
     # A compiler can copy the index and pre-scale another copy before the guard.
     source, factor = state.get(_key(index), (None, None))
-    if source not in (None, 0, 1) and factor == 1:
+    if source not in (None, 0, 1, _STACK) and factor == 1:
         regs.update((key, (scale, 0)) for key, (tag, scale) in state.items() if tag is source)
     temps = {}
 
@@ -410,7 +411,127 @@ def _switch_cases(ctx, fw, base, guard, fallthrough, prev, state):
     return None
 
 
-def _track_values(ops, regs, pc, base, end, refs=None, indirect=None, slots=None):
+_STACK = object()
+
+
+def _calling_convention(ctx):
+    """Only carry non-argument, non-link registers declared preserved by the ABI."""
+    spec = ET.parse(os.path.join(AEON_DIR, "aeon.cspec"))
+    args = {x.get("name") for x in spec.findall(".//prototype/input//register")}
+    saved = {_key(ctx.registers[x.get("name")]) for x in spec.findall(".//unaffected/register")
+             if x.get("name") not in args | {"r9"}}
+    return saved, {_key(ctx.registers[name]): name for name in args}
+
+
+class _Address(NamedTuple):
+    """Argument or image base followed by word loads and a pending displacement."""
+    root: int | str
+    loads: tuple = ()
+    offset: int = 0
+    stride: int = 0
+
+    def load(self):
+        return _Address(self.root, self.loads + ((self.offset, self.stride),))
+
+    def bind(self, argument):
+        """Substitute a caller's argument into the first address calculation."""
+        (off, stride), *rest = (*self.loads, (self.offset, self.stride))
+        if stride and argument.stride:
+            return None
+        step = ((argument.offset + off) & 0xffffffff, argument.stride or stride)
+        steps = (*argument.loads, step, *rest)
+        return _Address(argument.root, steps[:-1], *steps[-1])
+
+    def expression(self):
+        text = self.root if isinstance(self.root, str) else f"0x{self.root:08X}"
+        index = 0
+        for i, (off, stride) in enumerate((*self.loads, (self.offset, self.stride))):
+            if off:
+                text += f" + {off:#x}" if off < 2**31 else f" - {2**32 - off:#x}"
+            if stride:
+                text += f" + i{index}*{stride:#x}"
+                index += 1
+            if i < len(self.loads):
+                text = f"load32({text})"
+        return text
+
+
+def _indirect_sources(paths, arguments, fw, base, slots, indirect, discovered, indexed):
+    """Substitute arguments through short wrappers. Never guess array bounds."""
+    sources = {}
+    for pc, origins in paths.items():
+        records = set()
+        work = [(entry, path, 0) for entry, path in origins]
+        seen = set()
+        while work:
+            entry, path, depth = work.pop()
+            if (entry, path) in seen:
+                continue
+            seen.add((entry, path))
+            if isinstance(path.root, str):
+                records.add((entry, path.expression()))
+                if depth < 4:
+                    for caller, arg in arguments.get((entry, path.root), ()):
+                        bound = path.bind(arg)
+                        if bound:
+                            work.append((caller, bound, depth + 1))
+                continue
+            # Direct argument values need branch-sensitive registration replay.
+            # Binding every caller here would mix mutually exclusive selectors.
+            if not path.loads:
+                continue
+            records.add((None, path.expression()))
+            if path in indexed:
+                indirect[pc].update(indexed[path])
+            value = path.root
+            for i, (off, stride) in enumerate(path.loads):
+                if stride:
+                    break
+                addr = (value + off) & 0xffffffff
+                if i == len(path.loads) - 1 and not path.offset and not path.stride:
+                    slots.setdefault(pc, set()).add(addr)
+                if not base <= addr <= base + len(fw) - 4:
+                    break
+                value = struct.unpack_from("<I", fw, addr - base)[0]
+            else:
+                target = (value + path.offset) & 0xffffffff
+                if not path.stride and target in discovered:
+                    indirect[pc].add(target)
+        sources[f"0x{pc:08X}"] = sorted(
+            f"0x{entry:08X}: {expr}" if entry is not None else expr for entry, expr in records)
+    return sources
+
+
+def _address(value):
+    if value:
+        tag, n = value
+        if tag == 0:
+            return _Address(n)
+        if tag == 1:
+            return _Address(n).load()
+        if isinstance(tag, _Address) and n == 1:
+            return tag
+    return None
+
+
+def _sum(a, b):
+    if not a or not b:
+        return None
+    if a[0] in (0, _STACK) and b[0] == 0:
+        return a[0], (a[1] + b[1]) & 0xffffffff
+    addr = _address(a)
+    if addr is None:
+        return None
+    if b[0] == 0:
+        return addr._replace(offset=(addr.offset + b[1]) & 0xffffffff), 1
+    # A scaled unknown describes layout, never the number of valid rows.
+    if b[0] not in (1, _STACK) and 1 < b[1] < 0x10000 and not addr.stride:
+        return addr._replace(stride=b[1]), 1
+    return None
+
+
+def _track_values(ops, regs, pc, base, end, refs=None, indirect=None, slots=None, saved=(),
+                  paths=None, entry=None):
     """Track one path up to a call. Values are (0, constant), (1, slot)
     or (identity, scale) for copies of an otherwise unknown register.
     """
@@ -428,8 +549,18 @@ def _track_values(ops, regs, pc, base, end, refs=None, indirect=None, slots=None
 
     for ins in ops[1:]:
         code, out = ins.opcode, ins.output
-        if code == op.STORE and ins.inputs[2].size == 4:
-            return read(ins.inputs[1]), read(ins.inputs[2])
+        if code == op.STORE:
+            addr, val = map(read, ins.inputs[1:])
+            size = ins.inputs[2].size
+            if addr and addr[0] is _STACK:
+                # Stack-relative spill, with byte/halfword writes killing old values.
+                for n in range(-3, size):
+                    regs.pop((_STACK, (addr[1] + n) & 0xffffffff), None)
+                if val and size == 4:
+                    regs[addr] = val
+            elif size == 4:
+                return addr, val
+            continue
         if code == op.CALLIND and indirect is not None:
             targets = indirect.setdefault(pc, set())
             val = read(ins.inputs[0])
@@ -439,8 +570,12 @@ def _track_values(ops, regs, pc, base, end, refs=None, indirect=None, slots=None
                     slots.setdefault(pc, set()).add(addr)
                 elif k == 0 and base <= addr < end - 1:
                     targets.add(addr)
+                elif paths is not None and isinstance(k, _Address) and addr == 1:
+                    paths.setdefault(pc, set()).add((entry, k))
         if code in (op.CALL, op.CALLIND):
-            regs.clear()
+            for key in list(regs):
+                if key not in saved:
+                    del regs[key]
             return
         if out is None:
             continue
@@ -449,8 +584,23 @@ def _track_values(ops, regs, pc, base, end, refs=None, indirect=None, slots=None
         if out.size == 4:
             if code == op.LOAD:
                 addr = read(ins.inputs[1])
-                if addr and not addr[0]:
-                    value = (1, addr[1])  # opaque loaded word, only COPY preserves it
+                if addr and addr[0] is _STACK:
+                    value = regs.get(addr)
+                    if value is None and addr[1] < 2**31 and paths is not None:
+                        value = _Address("r1", offset=addr[1]).load(), 1
+                elif addr and not addr[0]:
+                    value = (1, addr[1])
+                elif (path := _address(addr)) is not None:
+                    value = path.load(), 1
+            elif code == op.INT_ADD:
+                a, b = map(read, ins.inputs)
+                value = _sum(a, b) or _sum(b, a)
+            elif code == op.INT_MULT:
+                a, b = map(constant, ins.inputs)
+                if a and b:
+                    value = 0, (a[1] * b[1]) & 0xffffffff
+                elif a or b:
+                    value = (object(), (a or b)[1]) if (a or b)[1] else (0, 0)
             elif code in (op.COPY, op.INT_LEFT) and ins.inputs[0].space.name == "register":
                 src = _key(ins.inputs[0])
                 if src not in regs:
@@ -460,7 +610,7 @@ def _track_values(ops, regs, pc, base, end, refs=None, indirect=None, slots=None
                     value = tag, n
                 else:
                     shift = constant(ins.inputs[1])
-                    if tag != 1 and shift and shift[1] < 32:
+                    if tag not in (1, _STACK) and shift and shift[1] < 32:
                         value = tag, (n << shift[1]) & 0xffffffff
             else:
                 value = _affine(ins, constant)
@@ -475,15 +625,56 @@ def _track_values(ops, regs, pc, base, end, refs=None, indirect=None, slots=None
                 refs.setdefault(value[1], {})[pc] = (pc + ops[0].inputs[0].size, regs.copy())
 
 
-def _callback_stores(ctx, fw, base, visited, discovered, refs):
+def _stackless_entry(ctx, fw, base, addr):
+    """Check the fallthrough path of possible stackless callbacks."""
+    try:
+        ops = ctx.translate(fw[addr-base:addr-base+64], addr, max_instructions=16).ops
+    except Exception:
+        return False
+    sp = _key(ctx.registers["r1"])
+    op = pypcode.OpCode
+    if len(ops) > 1 and ops[1].opcode == op.BRANCH:
+        dest = ops[1].inputs[0]
+        return (dest.space.name == "ram" and dest.offset != addr
+                and _looks_like_prologue(ctx, fw, base, dest.offset))
+    for ins in ops:
+        if ins.opcode == op.RETURN:
+            return True
+        if (ins.opcode in (op.CALL, op.CALLIND, op.BRANCH, op.BRANCHIND, op.CALLOTHER)
+                or (ins.output and _key(ins.output) == sp)):
+            break
+    return False
+
+
+def _taken(ops, regs):
+    """Evaluate a local branch when both operands are known, otherwise fork."""
+    if len(ops) != 3 or not ops[1].output or _key(ops[1].output) != _key(ops[-1].inputs[1]):
+        return None
+    op = pypcode.OpCode
+    test = ops[1]
+    if test.opcode not in (op.INT_EQUAL, op.INT_NOTEQUAL, op.INT_LESS, op.INT_LESSEQUAL):
+        return None
+    values = [(0, v.offset) if v.space.name == "const" else regs.get(_key(v)) for v in test.inputs]
+    if any(not val or val[0] != 0 for val in values):
+        return None
+    a, b = (val[1] for val in values)
+    return {op.INT_EQUAL: a == b, op.INT_NOTEQUAL: a != b,
+            op.INT_LESS: a < b, op.INT_LESSEQUAL: a <= b}[test.opcode]
+
+
+def _callback_stores(ctx, fw, base, visited, discovered, refs, tables, interior, indirect):
     """Follow address-taking paths into short registration wrappers.
 
     Stop at returns, unknown transfers or a lost pointer. A match is only
     a possible writer: different branches or later writes can change a slot.
     """
     op = pypcode.OpCode
-    stores = {}
-    for target in refs.keys() & discovered.keys():
+    stores, indexed = {}, {}
+    saved, _ = _calling_convention(ctx)
+    zero = _key(ctx.registers["r0"])
+    for target in refs:
+        if target not in discovered and (interior[target-base] or not _stackless_entry(ctx, fw, base, target)):
+            continue
         for start, state in refs[target].values():
             queue = [(start, state.copy())]
             seen = set()
@@ -492,25 +683,49 @@ def _callback_stores(ctx, fw, base, visited, discovered, refs):
                 while (pc in visited and pc not in seen and len(seen) < 96
                        and (0, target) in regs.values()):
                     seen.add(pc)
+                    regs[zero] = (0, 0)
                     ops = ctx.translate(fw[pc-base:pc-base+16], pc, max_instructions=1).ops
                     last = ops[-1]
                     if last.opcode in (op.CALL, op.BRANCH, op.CBRANCH):
                         dest = last.inputs[0]
                         if last.opcode == op.CALL:
+                            # Continue after a helper only with ABI-preserved registers.
+                            preserved = {k: v for k, v in regs.items() if k in saved}
+                            if (0, target) in preserved.values():
+                                queue.append((pc + ops[0].inputs[0].size, preserved))
                             regs.pop(_key(ctx.registers["r9"]), None)
-                        if dest.space.name == "ram":
+                        taken = _taken(ops, regs) if last.opcode == op.CBRANCH else True
+                        if taken is not False and dest.space.name == "ram":
                             queue.append((dest.offset, regs.copy()))
-                        if last.opcode != op.CBRANCH:
+                        if taken:
                             break
-                    elif last.opcode in (op.RETURN, op.BRANCHIND, op.CALLIND):
+                    elif last.opcode == op.BRANCHIND:
+                        # Use the concrete selected row only, never all switch arms.
+                        ptr = regs.get(_key(last.inputs[0]))
+                        if ptr and ptr[0] == 1 and base <= ptr[1] <= base + len(fw) - 4:
+                            dest = struct.unpack_from("<I", fw, ptr[1] - base)[0]
+                            if dest in tables.get(pc, ()):
+                                queue.append((dest, regs))
+                        break
+                    elif last.opcode == op.CALLIND:
+                        # Some registration functions immediately invoke the argument.
+                        inferred = {}
+                        _track_values(ops, regs, pc, base, base + len(fw), indirect=inferred, slots={})
+                        if target in inferred.get(pc, ()):
+                            indirect.setdefault(pc, set()).add(target)
+                        break
+                    elif last.opcode == op.RETURN:
                         break
                     store = _track_values(ops, regs, pc, base, base + len(fw))
                     if store:
                         addr, value = store
-                        if value == (0, target) and addr and not addr[0]:
-                            stores.setdefault(addr[1], {}).setdefault(target, set()).add(pc)
+                        if value == (0, target) and addr:
+                            if not addr[0]:
+                                stores.setdefault(addr[1], {}).setdefault(target, set()).add(pc)
+                            elif (path := _address(addr)) and path.stride and isinstance(path.root, int):
+                                indexed.setdefault(path.load(), {}).setdefault(target, set()).add(pc)
                     pc += ops[0].inputs[0].size
-    return stores
+    return stores, indexed
 
 
 def discover_all_functions(
@@ -530,6 +745,12 @@ def discover_all_functions(
       3. Post-return gap scan (valid prologues right after `jr r9` returns).
     """
     ctx = new_context()
+    saved, args = _calling_convention(ctx)
+    zero = _key(ctx.registers["r0"])
+    sp = _key(ctx.registers["r1"])
+    paths, arguments = {}, {}
+    if jump_tables is None:
+        jump_tables = {}
     fw_end = base_addr + len(fw)
     discovered: Dict[int, str] = {}
 
@@ -553,7 +774,9 @@ def discover_all_functions(
             if start in explored_funcs:
                 continue
             explored_funcs.add(start)
-            bb_queue = [(start, {})]
+            inputs = {key: (_Address(name), 1) for key, name in args.items()}
+            inputs[sp] = (_STACK, 0)
+            bb_queue = [(start, inputs)]
             local_seen: Set[int] = set()
             while bb_queue:
                 pc, regs = bb_queue.pop()
@@ -586,7 +809,14 @@ def discover_all_functions(
                         visited_code.add(pc)
                         for i in range(1, inst_len):
                             interior[off + i] = i
-                    _track_values(ops, regs, pc, base_addr, fw_end, refs, indirect, slots)
+                    regs[zero] = (0, 0)
+                    if ops[-1].opcode == pypcode.OpCode.CALL:
+                        callee = ops[-1].inputs[0].offset
+                        for key, name in args.items():
+                            arg = _address(regs.get(key))
+                            if arg is not None:
+                                arguments.setdefault((callee, name), set()).add((start, arg))
+                    _track_values(ops, regs, pc, base_addr, fw_end, refs, indirect, slots, saved, paths, start)
                     term = False
                     for op in ops:
                         if op.opcode == pypcode.OpCode.CALL:
@@ -617,13 +847,14 @@ def discover_all_functions(
                                     if is_call:
                                         indirect.setdefault(jump, set()).update(cases)
                                     else:
-                                        if jump_tables is not None:
-                                            jump_tables[jump] = cases
-                                        bb_queue.extend((t, {}) for t in dict.fromkeys(cases))
+                                        jump_tables[jump] = cases
+                                        if jump in local_seen:
+                                            bb_queue.extend((t, {}) for t in dict.fromkeys(cases))
                         elif op.opcode == pypcode.OpCode.RETURN:
                             return_ends.append(pc + inst_len)
                             term = True
                         elif op.opcode == pypcode.OpCode.BRANCHIND:
+                            bb_queue.extend((t, regs.copy()) for t in dict.fromkeys(jump_tables.get(pc, ())))
                             term = True
                     if term:
                         break
@@ -710,6 +941,23 @@ def discover_all_functions(
             run_recursive_descent(gap_seeds)
             scan_refs()
 
+    while True:
+        stores, indexed = _callback_stores(
+            ctx, fw, base_addr, visited_code, discovered, refs, jump_tables, interior, indirect)
+        sources = _indirect_sources(paths, arguments, fw, base_addr, slots, indirect, discovered, indexed)
+        if not enable_deep_scan:
+            break
+        # A consumed registration also identifies tiny callbacks with no stack frame.
+        targets = {t for sources in slots.values() for addr in sources for t in stores.get(addr, {})}
+        targets.update(t for group in indirect.values() for t in group
+                       if t in refs and _stackless_entry(ctx, fw, base_addr, t))
+        extra = sorted(targets - discovered.keys() - visited_code)
+        if not extra:
+            break
+        for addr in extra:
+            discovered[addr] = f"FUN_{addr:08x}"
+        run_recursive_descent(extra)
+
     for addr in list(discovered):
         if base_addr <= addr < fw_end and interior[addr - base_addr]:
             overlaps[addr] = addr - interior[addr - base_addr]
@@ -718,9 +966,9 @@ def discover_all_functions(
                 conflicts[addr] = overlaps[addr]
             del discovered[addr]
     if flow is not None:
-        stores = _callback_stores(ctx, fw, base_addr, visited_code, discovered, refs)
-        for pc, sources in slots.items():
-            for addr in sources:
+        flow["indirect_sources"] = sources
+        for pc, addresses in slots.items():
+            for addr in addresses:
                 indirect[pc].update(stores.get(addr, {}))
                 off = addr - base_addr
                 if 0 <= off <= len(fw) - 4:
@@ -737,6 +985,9 @@ def discover_all_functions(
             if data or addr in refs:
                 flow["function_refs"][f"0x{addr:08X}"] = {
                     "instructions": addresses(refs.get(addr, ())), "slots": addresses(data)}
+        flow["indexed_callback_stores"] = {
+            path.expression(): {f"0x{t:08X}": addresses(pcs) for t, pcs in writers.items()}
+            for path, writers in indexed.items()}
         flow["callback_stores"] = {
             f"0x{slot:08X}": {f"0x{t:08X}": addresses(pcs) for t, pcs in writers.items()}
             for slot, writers in stores.items()}
@@ -1617,6 +1868,8 @@ def main():
                        "call_sites": "direct CALLs in discovery traversal",
                        "jump_tables": "bounded indirect branches in discovery traversal",
                        "function_refs": "possible address constructions and aligned words",
+                       "indirect_sources": "symbolic word loads, register roots relative to the indicated entry",
+                       "indexed_callback_stores": "possible stores with matching address expressions, index unknown",
                        "callback_stores": "possible function pointer stores by slot and target",
                        "indirect_calls": "static candidates and possible load addresses, not observed calls",
                        "other_indices": "heuristic, successful pseudocode only"}},
