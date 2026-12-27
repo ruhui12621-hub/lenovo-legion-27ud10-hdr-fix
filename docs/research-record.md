@@ -88,28 +88,35 @@ The emulator's normal single-image fixture can log a dual-image CRC failure whil
 
 ## HDRReset, VCP and alternative leads
 
-The inspected HDRReset build calls Windows `SetVCPFeature` with code `0xEF` and the selected HDR preset. The saved preset on the test PC was HDR Photo (`0x09`), and the default refresh interval was 30 minutes. The user reported no visible dimming with that interval. The periodic refresh in the app and the dimming counter in the scaler are separate timers.
+**Reapplying the current HDR preset restarted the factory dimming timer in all 10 stable, single-window HDR10 simulations.** Auto, Photo, Movie, Game and TB400 each reset the counter from 1,800 to 0 seconds on input slots 0 and 2. With continuous HDR and no further resets, the first reduction came **40:01 after the last successful reset**.
 
-**The same VCP command can clear the scaler's timer.** The earlier same-preset fixture covered the path that writes full panel gain (`1023`) and leaves the timer running. A follow-up using the original firmware and the same `0xEF = 0x09` found a conditional path from the VCP handler at `0x3945AB` through `0x38E8E2` and `0x38DD99`. At `0x38E421` the firmware calls the HDR input configuration routine `0x295284` with the enable argument set to `1`. The instruction at `0x37D2DE` clears the seconds counter at `0x48418E`. The same initialization restores internal gain to `255` at `0x48418A` and clears the active-ramp flag at `0x484195`.
+The inspected HDRReset build uses Windows `SetVCPFeature` to resend the selected preset via VCP `0xEF`. The test PC used HDR Photo (`0x09`) and a 30-minute interval. Each successful refresh at that interval starts a new cycle before the scaler reaches its threshold. The user reported no visible dimming. The live counter, panel writes and luminance were not measured during that observation.
 
-| Simulated HDR Photo refresh schedule | Counter across each refresh | First timed reduction |
-| --- | ---: | ---: |
-| Refresh at 30:00, input initialization branch skipped | 1800 → 1800 | 40:01 |
-| Refresh at 30:00, input initialization branch taken, then no more refreshes | 1800 → 0 | 70:01 |
-| Refresh at 30:00 and 60:00, input initialization branch taken both times, then no more refreshes | 1800 → 0 at each refresh | 100:01 |
+| HDR Photo refreshes, then stop | First reduction to 1019 | Last reduction to 578 | Timed writes to `0x005E` |
+| --- | ---: | ---: | ---: |
+| None | 40:01 | 41:51 | 111 |
+| 30:00 | 70:01 | 71:51 | 111 |
+| 30:00 and 60:00 | 100:01 | 101:51 | 111 |
 
-The follow-up began at the VCP dispatcher `0x393869` and let the firmware select the path and execute its own stores. In the modeled input slot 0, the branch was taken with bit `0x01` set in the settings byte at offset `+0x3D`, bit `0x02` set at `0x22720C`, bits `0x0C` clear at `0x227210`, and a nonzero link-state byte at `0x564C4C`. The HDR receiver, video hardware, and timing waits were modeled. With `0x0C` set at `0x227210` and the other conditions held fixed, the VCP command left the counter at `1800`. The comparison then advanced the original timed-dimming routine at `0x3851FE` once per simulated second. The first reduction in each case wrote gain `1019` to panel register `0x005E`. The fixture retained its input state between the 30:00 and 60:00 refreshes.
+Times are elapsed from the start of each simulation. The original tick and display handlers advance the timer. The dimming routine checks the 2,400-second threshold before incrementing the counter, so it first reduces gain on the 2,401st eligible second.
 
-This branch explains how a 30-minute refresh can prevent the 40:01 reduction **if the input conditions hold at each refresh**. On the actual unit, the evidence remains a visual observation. The input-state bytes and panel gain during that observation are unknown.
+**A refresh after dimming finishes also starts a new cycle.** At that point the counter already reads zero. In the stable Photo replay, reinitialization restored internal gain from 144 to 255 and cleared the completion flag at `0x48419F`. The next reduction occurred on call 2,401 to `0x3851FE`. The earlier [45-minute observation without further writes](../research/runtime_fixtures.py#L354) applies only when initialization is skipped and internal gain stays at 144.
 
-| Original firmware experiment | Simulated result |
-| --- | --- |
-| Same-preset refresh just before the threshold with input initialization skipped | Writes `1023`, then the first timed reduction occurs at the original threshold. |
-| Same-preset refresh during the ramp with input initialization skipped | Writes `1023`, then the next scheduled update writes `1015`. |
-| Same-preset refresh after the ramp ends with input initialization skipped | Writes `1023`. The fixture records no timed dimming writes over the next 45 simulated minutes. |
-| Same-preset refreshes at 0, 30 and 60 minutes with input initialization skipped | The fixture records 111 timed dimming writes between the 30- and 60-minute refreshes. |
-| Explicit HDR input reconfiguration at counted second 1,800 | The scaler counter and ramp state reset. No dimming write when passing the old threshold. |
-| VCP `0x10` brightness command just before the threshold | Full panel gain is written in HDR. The next timed reduction still occurs. |
+### How to tell whether the timer reset
+
+The [factory replay](../research/verify_hdrreset.py) runs input timing detection at `0x3444B3` with synthetic measurements. The firmware itself clears bits `0x0C` at `0x227210 + slot × 0xC0` and sets bit `0x02` at `0x22720C + slot × 0xC0` for stable input. The decoded request enters at `0x393869`. Even when the preset is unchanged, the handler at `0x3945AB` can call `0x38E8E2` and `0x38DD99`. The stable trace disables and re-enables HDR input through `0x295284` at `0x38E266` and `0x38E421`. The enable path clears the counter at `0x48418E` with the store at `0x37D2DE`, restores gain at `0x48418A` and clears the ramp flag at `0x484195`.
+
+**Sending the command alone does not guarantee a reset.** Three controls left the counter at 1,800 seconds.
+
+- An invalid timing measurement set the `0x0C` bits. The firmware still wrote full panel gain (1023), so that write alone cannot confirm a reset.
+- With the layout setting at offset `+0x52` set to 1, the VCP check rejected the request before reapplying the preset.
+- A settings change through `0x38B0A8` set `0x48AD47`. An immediate refresh consumed this flag and skipped reinitialization. The next refresh reset the counter. This test controls the order of calls. Whether the same ordering occurs on hardware remains unknown.
+
+Run `python research/verify_hdrreset.py --long` with Python 3.12 from the repository root to reproduce the cases and all three schedules. The replay models HDR10 metadata, hardware operations, waits and settings storage. It uses the bundled factory image without sending DDC commands to a monitor.
+
+### Other controls and transport
+
+The [earlier runtime tests](../research/runtime_fixtures.py#L354) isolate the path that skips input initialization. A refresh before the threshold leaves the original deadline in place. During the ramp, a full-gain write is followed by the next scheduled reduction. The [VCP brightness test](../research/runtime_fixtures.py#L503) forces the availability check to allow `0x10`. Even then, the full-gain write leaves the timer running.
 
 Before and after the flash, live DDC/CI spot checks were useful for confirming link and scaler responsiveness. They were not synchronized with a measured dimming event. In particular, a steady `VCP 0x10` value is not evidence that internal panel gain stayed fixed. The panel profile at `0x001E`, gain at `0x005E`, and the low-power setting at `0x00A0` are separate commands. Idle maintenance checks at 25, 30, 35, 40 and 45 minutes found no panel writes without an active maintenance event. Separate EL/OFF sensing tests showed temperature-related waits around 20 minutes at selected stages. Those waits do not identify the 40-minute path or establish the behavior of every OLED protection feature.
 
