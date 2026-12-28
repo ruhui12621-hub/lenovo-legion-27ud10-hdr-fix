@@ -4,7 +4,7 @@
 
 ## Start here
 
-This record covers the original dimming-only repair. For the current firmware, see the [V10 changes](../README.md#hdr-auto-fix-v10) and [V10 verification](v10-handoff.md).
+This record covers the original dimming-only repair. For the current firmware, see the [V11 firmware options](../README.md#firmware-options) and [V10 verification](v10-handoff.md).
 
 The [MST9U6 comparison](mst9u6-comparison.md) traces the static panel LUT path on Lenovo factory, V10 and two MSI MAG 273QP QD-OLED X24 builds. It includes the address map, simulated outputs and open questions about MSI mode selection.
 
