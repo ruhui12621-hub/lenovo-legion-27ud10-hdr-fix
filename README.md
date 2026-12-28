@@ -4,32 +4,35 @@
 
 ## Downloads
 
+**V11 updates the selector.** Both firmware images are identical to those in the V10 release. If your preferred target is already installed, no reflash is needed.
+
 | Windows x64 download | Firmware choices | Release notes and SHA-256 |
 | --- | --- | --- |
-| **[Download V10 selector](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/hdrauto-v10/Lenovo-27UD10-HDR-Select-V10.exe)** | Choose **`2` for V10** or `1` for Dual v1.0.1. | [V10 release](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/hdrauto-v10) |
-| **[Download original Dual v1.0.1](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/dual-v1.0.1/Lenovo-27UD10-HDR-Dimming-Auto.exe)** | Standalone updater with the two brightness fixes. To switch from V10 to Dual, use option `1` in the V10 selector. | [Dual v1.0.1 release](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.1) |
+| **[Download V11 selector](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/hdrauto-v11/Lenovo-27UD10-HDR-Select-V11.exe)** | Choose `2` for HDR Auto Fix V10 or `1` for Dual v1.0.1. | [V11 release](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/hdrauto-v11) · [SHA-256](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/hdrauto-v11/SHA256SUMS.txt) |
+| **[Original V10 selector](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/hdrauto-v10/Lenovo-27UD10-HDR-Select-V10.exe)** | Choose **`2` for V10** or `1` for Dual v1.0.1. | [V10 release](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/hdrauto-v10) |
+| **[Download original Dual v1.0.1](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/dual-v1.0.1/Lenovo-27UD10-HDR-Dimming-Auto.exe)** | Standalone updater with the two brightness fixes. To switch from V10 to Dual, use option `1` in the V11 selector. | [Dual v1.0.1 release](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.1) |
 
 > [!IMPORTANT]
-> Both updaters require **64-bit Windows, direct HDMI from an AMD GPU and a supported firmware fingerprint**. Units with the same model name can differ. [Check the HDMI route](docs/backup.md#check-the-hdmi-route) · [Check compatibility](docs/reproduce.md#firmware-and-gpu-compatibility)
+> The Windows updaters require **64-bit Windows, direct HDMI from an AMD GPU and a supported firmware fingerprint**. Units with the same model name can differ. [Check the HDMI route](docs/backup.md#check-the-hdmi-route) · [Check compatibility](docs/reproduce.md#firmware-and-gpu-compatibility)
 
 > [!CAUTION]
-> Both updaters install modified firmware. Neither restores stock or saves a backup. [Back up your own unit](docs/backup.md) before updating. An interrupted flash can brick the monitor. Board-level recovery remains unverified. [Risks and warranty](docs/technical.md#risks-and-recovery)
+> These updaters install modified firmware. They cannot restore stock or save a backup. [Back up your own unit](docs/backup.md) before updating. An interrupted flash can brick the monitor. Board-level recovery remains unverified. [Risks and warranty](docs/technical.md#risks-and-recovery)
 
 [V10 changes](#hdr-auto-fix-v10) · [Firmware paths](#function-chain-and-register) · [Offline verification](#decompress-and-rebuild-offline) · [AI development tools](#ai-development-tools)
 
 ## Quick start
 
 1. Disconnect other identical displays and close monitor-control apps. Use the same monitor, HDMI port and GPU for the check and the update.
-2. Open the downloaded EXE. In the V10 selector, choose `2` for V10 or `1` for Dual. The standalone Dual updater has one target.
+2. Open the downloaded EXE. In the V11 or V10 selector, choose `2` for V10 or `1` for Dual. The standalone Dual updater has one target.
 3. Review the read-only check and proposed update. Type `APPLY` only if the target and plan are correct. Keep power and HDMI connected until verification finishes.
 
 ### Supported sources and switching
 
-The **V10 selector** recognizes exact builds of the factory image, Dual v1.0.1 and V10. It can switch between V10 and Dual. Selecting the installed target skips writing. Before erasing, it verifies the first 1,908,736 bytes of Flash against the supported source fingerprint. [Source and target matrix](docs/v10-handoff.md#兼容范围与扇区数)
+The **V11 selector** recognizes exact builds of the factory image, Dual v1.0.1 and V10. It can switch between V10 and Dual. Selecting the installed target skips writing. Before erasing, it verifies the first 1,908,736 bytes of Flash against the supported source fingerprint. [Source and target matrix](docs/v10-handoff.md#兼容范围与扇区数)
 
-The downloadable EXEs predate the launcher changes on `main`. [Building the selector from main](docs/build-release.md#build-the-current-v10-selector) adds confirmation tied to the checked display and sector plan, full read-only checks and backup prefix comparison. The firmware images are unchanged.
+V11 uses the [new display transport architecture](src/README.md#display-routes). It checks the display route, EDID and write plan again after confirmation. It distinguishes reading from writing and shows each verified sector. Windows 10/11 x64 retains the AMD ADL route. Linux I²C is limited to read-only checks from source. The original V10 and Dual releases remain available.
 
-The [source launchers](src/README.md#display-routes) use one display route for the check, update and post-reset EDID comparison. Windows keeps the original AMD ADL route by default. The Linux I²C option is experimental and limited to live read-only checks. The downloadable EXEs and backup reader still use AMD ADL.
+[Build V11 independently](docs/build-release.md#build-the-v11-selector) · [Release workflow](.github/workflows/release-v11.yml)
 
 ## HDR Auto Fix V10
 

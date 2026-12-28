@@ -1,5 +1,6 @@
-"""Build the selectable dual-v1.0.1 and V10 Windows updater."""
+"""Build the V11 Windows selector with the original Dual and V10 payloads."""
 import hashlib
+import os
 import shutil
 import subprocess
 import sys
@@ -9,7 +10,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 DIST = HERE / "dist"
-EXE_NAME = "Lenovo-27UD10-HDR-Select-V10"
+EXE_NAME = "Lenovo-27UD10-HDR-Select-V11"
 FIRMWARE_FILES = ("firmware-dual-v1.0.1.bin", "firmware-v10.bin")
 
 
@@ -38,31 +39,20 @@ def collect_licenses():
     return out
 
 
-def add_data(source, target):
-    return f"{source};{target}"
-
-
 def main():
     required = (*FIRMWARE_FILES, "launch_select.py", "flash_select.py")
     for name in required:
         if not (HERE / name).is_file():
             raise SystemExit(f"Missing build input: {name}")
-    licenses = collect_licenses()
-    cmd = [
-        sys.executable, "-m", "PyInstaller",
-        "--clean", "--noconfirm", "--onefile", "--console", "--noupx",
-        "--name", EXE_NAME,
-        "--distpath", str(DIST),
-        "--workpath", str(HERE / "build"),
-        "--specpath", str(HERE / "build"),
-        "--paths", str(REPO / "src"),
-        "--paths", str(HERE),
-    ]
-    for name in FIRMWARE_FILES:
-        cmd.extend(("--add-data", add_data(HERE / name, ".")))
-    cmd.extend(("--add-data", add_data(licenses, "licenses"), str(HERE / "launch_select.py")))
-    print("PyInstaller:", " ".join(cmd), flush=True)
-    subprocess.run(cmd, check=True)
+    collect_licenses()
+    # Fix Python set iteration and the PE timestamp in the packaging subprocess.
+    env = dict(os.environ, PYTHONHASHSEED="0", SOURCE_DATE_EPOCH="1798416000",
+               PYINSTALLER_CONFIG_DIR=str(HERE / "build" / "cache"))
+    subprocess.run([
+        sys.executable, "-m", "PyInstaller", "--clean", "--noconfirm",
+        "--distpath", str(DIST), "--workpath", str(HERE / "build"),
+        str(HERE / "selector.spec"),
+    ], env=env, check=True)
     exe = DIST / f"{EXE_NAME}.exe"
     digest = hashlib.sha256(exe.read_bytes()).hexdigest()
     print(f"\nBuilt: {exe}")

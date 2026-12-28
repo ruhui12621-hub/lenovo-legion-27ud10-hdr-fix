@@ -1,14 +1,14 @@
 # Official source
 
 - **Dual v1.0.1** uses [launch_mst9u6_dimming_auto.py](launch_mst9u6_dimming_auto.py) and [mst9u6_hdr_dimming_auto.py](mst9u6_hdr_dimming_auto.py).
-- **HDR Auto Fix V10 (latest)** uses the [two-target updater](v10/README.md). Option 1 embeds the original Dual v1.0.1 image and option 2 embeds the V10 image (strictly linear HDR10 1D LUTs + D65 white point). Earlier V8/V9 sources are kept in [`v8/`](v8/README.md) and [`v9/`](v9/README.md) as build dependencies. Keep the [historical builders](../archive/hdr-auto/) and [SPI model](../archive/legacy-patches/mst9u6_test_flash.py) in place for offline reconstruction and testing.
+- **Selector V11** uses the [two-target updater](v10/README.md) with unchanged V10 release images. Option 1 embeds the original Dual v1.0.1 image and option 2 embeds the V10 image (strictly linear HDR10 1D LUTs + D65 white point). Earlier V8/V9 sources are kept in [`v8/`](v8/README.md) and [`v9/`](v9/README.md) as build dependencies. Keep the [historical builders](../archive/hdr-auto/) and [SPI model](../archive/legacy-patches/mst9u6_test_flash.py) in place for offline reconstruction and testing.
 - Both updaters share [mst9u6_flash.py](mst9u6_flash.py) for device checks, Flash access, write guards, and verification. [mst9u6_hdr_repair.py](mst9u6_hdr_repair.py) contains the shared firmware and checksum routines.
 
 [Build and verification instructions](../docs/build-release.md) · [Older versions](../archive/README.md)
 
 ## Display routes
 
-The Dual and V10 launchers resolve a [DisplayRoute](isp_route.py) once. Its factory opens a fresh transport for each session and each post-reset EDID attempt. The selected route name, validated EDID, source and target fingerprints and sector order must still match after confirmation. A failed open or changed display stops the update. There is no fallback to another driver or port.
+The Dual and V11 launchers resolve a [DisplayRoute](isp_route.py) once. Its factory opens a fresh transport for each session and each post-reset EDID attempt. The selected route name, validated EDID, source and target fingerprints and sector order must still match after confirmation. A failed open or changed display stops the update. There is no fallback to another driver or port.
 
 | Live route | Selection | Scope |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ For Linux, identify the monitor's DDC bus independently. Replace `N` with the ve
 python3 src/v10/launch_select.py --target v10 --backend linux-i2c --bus N --check
 ```
 
-The [protocol client](mstar_isp.py) handles MStar framing. The [reader](mst9u6_hdr_repair.py) validates the 128-byte LEN68CE EDID and restricts sector reads. The [writer](mst9u6_flash.py) borrows the open transport, checks the device and firmware, enforces the sector plan and verifies the result. Only the adapter knows how the driver encodes an I²C address. The separate Windows backup reader and existing download packages have not changed.
+The [protocol client](mstar_isp.py) handles MStar framing. The [reader](mst9u6_hdr_repair.py) validates the 128-byte LEN68CE EDID and restricts sector reads. The [writer](mst9u6_flash.py) borrows the open transport, checks the device and firmware, enforces the sector plan and verifies the result. Only the adapter knows how the driver encodes an I²C address. The separate Windows backup reader and historical download packages have not changed.
 
 ## Testing a driver change
 

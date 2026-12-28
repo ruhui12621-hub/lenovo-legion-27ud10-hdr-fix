@@ -109,7 +109,7 @@ def main():
            '"""\n\n',
            "from dataclasses import replace\nfrom pathlib import Path\nimport sys\n\n",
            "import mst9u6_flash as flash\nimport mst9u6_hdr_repair as repair\n\n",
-           "VERSION = '10.0.0'\n",
+           "VERSION = '11.0.0'\n",
            f"SECTOR = flash.SECTOR\nAUDIT_SECTORS = {audit!r}\n",
            "V5_CALL_BYTES = bytes.fromhex('e4 00 fb dc')\n",
            "V3_FACTORY_A = bytes.fromhex('d0 e0 3b d6')\n",

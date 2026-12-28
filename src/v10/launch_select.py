@@ -156,6 +156,7 @@ def select_target(value=None):
     choices = {str(number): target for number, target in enumerate(plan.TARGET_LABELS, 1)}
     print(f"\n{TITLE}")
     print("-" * 72)
+    print("V11 updates the selector. The firmware images are unchanged.\n")
     print("""Both versions
   Skip the timed brightness drop after 40 min 1 sec of stable HDR.
   Use the brighter HDR Auto profile. TB400 keeps its brightness profile.

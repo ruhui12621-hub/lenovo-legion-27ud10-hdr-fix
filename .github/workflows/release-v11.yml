@@ -1,0 +1,66 @@
+name: Build and publish V11
+on:
+  push:
+    tags: [hdrauto-v11]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-hdrauto-v11
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build from source, run offline tests and compare both images with V10
+        shell: pwsh
+        run: |
+          $old = Join-Path $env:RUNNER_TEMP 'v10-reference.exe'
+          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/hdrauto-v10/Lenovo-27UD10-HDR-Select-V10.exe"
+          Invoke-WebRequest -Uri $url -OutFile $old -MaximumRetryCount 3
+          ./release/build-v11.ps1 -CompareV10 $old
+          git diff --exit-code
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: selector-v11
+          path: |
+            src/v10/dist/Lenovo-27UD10-HDR-Select-V11.exe
+            src/v10/dist/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: selector-v11
+          path: dist
+      - name: Verify the exact artifact and publish it with its checksum
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+          exe=Lenovo-27UD10-HDR-Select-V11.exe
+          (cd dist && sha256sum "$exe" | cmp - SHA256SUMS.txt)
+          cp release/v11.md "$RUNNER_TEMP/notes.md"
+          printf '\n### Windows EXE SHA-256\n\n~~~text\n%s\n~~~\n' "$(cat dist/SHA256SUMS.txt)" >> "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" "dist/$exe" dist/SHA256SUMS.txt \
+            --verify-tag --latest --title "HDR Firmware Selector V11 (Dual v1.0.1 / V10)" \
+            --notes-file "$RUNNER_TEMP/notes.md"

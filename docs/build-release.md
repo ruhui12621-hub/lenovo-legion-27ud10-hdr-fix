@@ -2,23 +2,25 @@
 
 [Back to the repair README](../README.md) · [Dual-patch release](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.1)
 
-## Build the current V10 selector
+## Build the V11 selector
 
-Use the main branch for the updated launcher. From a clean checkout, use 64-bit Python 3.12 on Windows and install PyInstaller in a virtual environment. See the [offline reproduction guide](reproduce.md) and [V10 build and test sequence](../src/v10/README.md#build-and-verify). The last two steps below only inspect bundled data.
+V11 is the updater version. The menu still offers Dual v1.0.1 and HDR Auto Fix V10. Their 8 MiB payload hashes are [pinned to the V10 release](v10-handoff.md#交付与验证). A matching installed target skips writing.
+
+Use PowerShell 7 x64 on Windows 10 or 11 with Git and network access. Start with a fresh checkout. The build runs offline device simulations and package self-tests. It does not access a monitor.
 
 ```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install pyinstaller==6.22.3
-python src/v10/gen_flash_select.py
-if ($LASTEXITCODE) { throw 'Generation failed' }
-python src/v10/build_exe_select.py
-if ($LASTEXITCODE) { throw 'Packaging failed' }
-.\src\v10\dist\Lenovo-27UD10-HDR-Select-V10.exe --self-test
-.\src\v10\dist\Lenovo-27UD10-HDR-Select-V10.exe --target v10 --verify-reference src/v10/firmware-v9.bin
+git clone --branch hdrauto-v11 --single-branch https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix.git 27ud10-v11
+Set-Location 27ud10-v11
+pwsh -NoProfile -File ./release/build-v11.ps1
+if ($LASTEXITCODE) { throw 'V11 build failed' }
+Get-FileHash -Algorithm SHA256 ./src/v10/dist/Lenovo-27UD10-HDR-Select-V11.exe
 ```
 
-The executable hash changes with launcher code and packaging. Compare both firmware hashes against the [release pins](v10-handoff.md#交付与验证).
+Compare the result with the [release checksum](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/hdrauto-v11/SHA256SUMS.txt). The local build uses no release binaries. To additionally compare the packaged firmware with the published V10 EXE, pass `-CompareV10` followed by its absolute path. The comparison checks the historical EXE hash and reads its archive without running it.
+
+The [build script](../release/build-v11.ps1) extracts the SHA-256-pinned [CPython 3.12.10 x64 NuGet package](https://www.nuget.org/packages/python/3.12.10) under `work/` and installs [locked wheels](../release/requirements.txt). It rebuilds both images from the bundled reference and uses the reviewed sector plans. The [spec](../src/v10/selector.spec) takes native dependencies from that toolchain and relies on the [system UCRT](https://learn.microsoft.com/en-us/cpp/windows/universal-crt-deployment) in Windows 10/11. The packaging process fixes the Python hash seed and PE timestamp. See [all firmware checks](../src/v10/README.md#build-and-verify) to regenerate every historical input and run the extended suite.
+
+The [GitHub Actions workflow](../.github/workflows/release-v11.yml) runs on the `hdrauto-v11` tag. A Windows job builds the EXE and compares both embedded images byte for byte with the verified original V10 release. A separate publish job checks the artifact checksum and tag commit and creates the release.
 
 ## Historical standalone release
 
