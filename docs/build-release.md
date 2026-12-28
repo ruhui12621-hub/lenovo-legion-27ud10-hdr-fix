@@ -20,7 +20,7 @@ Compare the result with the [release checksum](https://github.com/ruhui12621-hub
 
 The [build script](../release/build-v11.ps1) extracts the SHA-256-pinned [CPython 3.12.10 x64 NuGet package](https://www.nuget.org/packages/python/3.12.10) under `work/` and installs [locked wheels](../release/requirements.txt). It rebuilds both images from the bundled reference and uses the reviewed sector plans. The [spec](../src/v10/selector.spec) takes native dependencies from that toolchain and relies on the [system UCRT](https://learn.microsoft.com/en-us/cpp/windows/universal-crt-deployment) in Windows 10/11. The packaging process fixes the Python hash seed and PE timestamp. See [all firmware checks](../src/v10/README.md#build-and-verify) to regenerate every historical input and run the extended suite.
 
-The [GitHub Actions workflow](../.github/workflows/release-v11.yml) runs on the `hdrauto-v11` tag. A Windows job builds the EXE and compares both embedded images byte for byte with the verified original V10 release. A separate publish job checks the artifact checksum and tag commit and creates the release.
+The [GitHub Actions workflow](../.github/workflows/release-v11.yml) runs on the `hdrauto-v11` tag. A Windows job builds the EXE and compares both embedded images byte for byte with the verified original V10 release. A separate publish job checks the artifact checksum and tag commit and publishes the EXE and checksum. When refreshing V11, it saves the previous files and notes, updates the existing release and downloads both files again for byte comparison.
 
 ## Historical standalone release
 
