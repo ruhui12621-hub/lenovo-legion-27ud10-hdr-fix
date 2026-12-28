@@ -52,6 +52,11 @@ class Guards(unittest.TestCase):
             text = output.getvalue()
             self.assertIn("[1] Dual v1.0.1", text)
             self.assertIn("[2] HDR Auto Fix V10", text)
+            dual = text.split("[1] Dual v1.0.1", 1)[1].split("[2] HDR Auto Fix", 1)[0]
+            self.assertIn("40 min 1 sec", dual)
+            self.assertIn("HDR Auto switches from profile 1 to the brighter profile 0", dual)
+            self.assertIn("TB400 keeps profile 1", dual)
+            self.assertIn("Same brightness changes as Dual", text)
             self.assertIn("Auto and TB400", text)
             self.assertIn("D65 white-point setting", text)
             self.assertNotIn("0x", text)

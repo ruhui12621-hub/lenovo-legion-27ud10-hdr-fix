@@ -18,11 +18,15 @@ import flash_select as plan
 
 TITLE = f"Lenovo Legion Pro 27UD-10  |  HDR firmware selector {plan.VERSION}"
 TARGET_NAMES = {"DUAL": "Dual v1.0.1", "V10": "HDR Auto Fix V10"}
+BRIGHTNESS_DETAILS = """All five HDR10 modes skip the gradual brightness drop that starts
+    after 40 min 1 sec of stable HDR.
+    HDR Auto switches from profile 1 to the brighter profile 0.
+    Photo, Movie and Game keep profile 0. TB400 keeps profile 1."""
 TARGET_DETAILS = {
-    "DUAL": """Brightness fixes only
-    Keeps factory color processing, including per-panel calibration
-    when a valid panel record is available.""",
-    "V10": """Brightness fixes and HDR10 color changes
+    "DUAL": f"""Skip timed dimming and brighten HDR Auto
+    {BRIGHTNESS_DETAILS}
+    Dual uses the factory color processing logic.""",
+    "V10": """Same brightness changes as Dual + HDR10 color
     Auto and TB400 use fixed gamut data, linear RGB tables (1D LUTs)
     and a D65 white-point setting. Both skip per-panel RGB gain.
     Photo, Movie and Game reload their factory gamma presets.
@@ -156,14 +160,11 @@ def select_target(value=None):
     choices = {str(number): target for number, target in enumerate(plan.TARGET_LABELS, 1)}
     print(f"\n{TITLE}")
     print("-" * 72)
-    print("V11 updates the selector. The firmware images are unchanged.\n")
-    print("""Both versions
-  Skip the timed brightness drop after 40 min 1 sec of stable HDR.
-  Use the brighter HDR Auto profile. TB400 keeps its brightness profile.
-  Keep factory Dolby Vision calibration.""")
+    print("V11 updates the selector. The firmware images are unchanged.")
     for number, target in choices.items():
         print(f"\n[{number}] {TARGET_NAMES[target]}  |  {TARGET_DETAILS[target]}")
-    print("\nBoth options install modified firmware. Neither restores factory firmware.")
+    print("\nDolby Vision calibration stays unchanged with either option.")
+    print("Both options install modified firmware. Neither restores factory firmware.")
     print("No automatic backup. Selecting a version does not write firmware.\n")
     try:
         answer = input("Choose 1 or 2, or press Enter to exit > ").strip()
@@ -211,6 +212,8 @@ def main(argv=None):
     route = isp_route.select(args)
     if args.target:
         print(f"{TITLE}\n{TARGET_NAMES[target]}  |  {TARGET_DETAILS[target]}")
+        if target == "V10":
+            print(f"    {BRIGHTNESS_DETAILS}")
     labels = {entry["prefix_sha"]: name if name.startswith("V") else plan.SOURCE_LABELS[name]
               for name, entry in plan.SOURCES.items()}
     return flash.interactive_update(plan.UPDATES[target], TARGET_NAMES[target],
