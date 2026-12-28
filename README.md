@@ -169,7 +169,7 @@ py -3.12 research/verify_dual_audit.py
 
 ### Integrity and verification
 
-[GitHub Actions](.github/workflows/release-v11.yml) builds V11 from the [`hdrauto-v11` tag](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/tree/hdrauto-v11) and verifies both firmware images against the previous release. The refreshed EXE explains both brightness changes in the Dual menu. The firmware images are unchanged.
+[GitHub Actions](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/actions/runs/52233040356) rebuilt and published V11 from the [`hdrauto-v11` tag](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/tree/hdrauto-v11). An independent Windows build from [the same commit](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/commit/401359ee539212419d03b0a62e944c3e7dfe650b) matched the downloaded EXE byte for byte (10,118,566 bytes). The updated Dual menu explains both brightness changes. Both firmware images are unchanged.
 
 | V11 file | SHA-256 |
 | --- | --- |
