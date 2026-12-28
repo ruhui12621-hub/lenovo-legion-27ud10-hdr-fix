@@ -1,5 +1,11 @@
 # Lenovo Legion Pro 27UD-10 HDR firmware selector V11
 
+> [!IMPORTANT]
+> Flashing requires **Windows 10 or 11 x64, direct HDMI from a supported AMD GPU and a recognized firmware fingerprint**. Monitors with the same model name can differ. [Check the HDMI route](docs/backup.md#check-the-hdmi-route) · [Supported connections](src/README.md#display-routes)
+
+> [!CAUTION]
+> [Back up your monitor](docs/backup.md) before updating. Both options install modified firmware. The selector cannot save a backup or restore factory firmware. An interrupted flash can brick the monitor. Board-level recovery remains unverified. [Risks and warranty](docs/technical.md#risks-and-recovery)
+
 **[Download V11 for Windows x64](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/hdrauto-v11/Lenovo-27UD10-HDR-Select-V11.exe)** · [Firmware options](#firmware-options) · [Release notes](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/hdrauto-v11) · [SHA-256](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/hdrauto-v11/SHA256SUMS.txt)
 
 Both firmware options skip the timed brightness drop at **40:01** of stable HDR and use the brighter HDR Auto profile. Choose **`1` Dual v1.0.1** to keep factory color processing or **`2` HDR Auto Fix** for linear RGB lookup tables and a D65 white-point setting in HDR10 Auto and TB400.
@@ -11,12 +17,6 @@ Both firmware options skip the timed brightness drop at **40:01** of stable HDR 
 - **Review the plan before writing.** V11 shows the detected firmware, selected target, display fingerprint and exact sector order. V11 reports read progress as a percentage and lists each sector after it has been written and verified.
 - **Check without writing.** Use `--check-full` to verify the entire firmware prefix on the monitor or `--check-backup` to inspect an existing backup offline.
 - **Display and driver checks.** V11 separates the [display driver](src/README.md#display-routes) from the Flash writer. After confirmation, V11 rechecks the connection, display identity and write plan. A mismatch stops the update.
-
-> [!IMPORTANT]
-> Flashing requires **Windows 10 or 11 x64, direct HDMI from a supported AMD GPU and a recognized firmware fingerprint**. Monitors with the same model name can differ. [Check the HDMI route](docs/backup.md#check-the-hdmi-route) · [Supported connections](src/README.md#display-routes)
-
-> [!CAUTION]
-> [Back up your monitor](docs/backup.md) before updating. Both options install modified firmware. The selector cannot save a backup or restore factory firmware. An interrupted flash can brick the monitor. Board-level recovery remains unverified. [Risks and warranty](docs/technical.md#risks-and-recovery)
 
 [Quick start](#quick-start) · [Firmware behavior](#what-changes-after-40-minutes) · [Verify the download](#integrity-and-verification) · [Build V11](docs/build-release.md#build-the-v11-selector)
 
