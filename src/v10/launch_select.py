@@ -1,10 +1,7 @@
-"""Selectable flasher for the Lenovo Legion Pro 27UD-10.
+"""Choose Dual v1.0.1 or V10 for the Lenovo Legion Pro 27UD-10.
 
-Select dual-v1.0.1 or V10. V10 routes HDR Auto through 0x2953DB, replaces the
-three static 1D LUTs at 0x20B5F0/0x20B730/0x20B870 with the factory linear
-table 0x203177, sets HDR Auto's white-point descriptor 0x25D138 to standard
-D65 (0.3127, 0.3290), and keeps Dolby Vision / 0x293576 fallback paths at
-factory bytes.
+Both include the HDR brightness fixes. Dual keeps factory color processing.
+V10 changes HDR10 panel calibration for Auto and TB400.
 """
 import argparse
 import struct
@@ -17,6 +14,20 @@ import isp_route
 import mst9u6_flash as flash
 import mst9u6_hdr_repair as repair
 import flash_select as plan
+
+
+TITLE = f"Lenovo Legion Pro 27UD-10  |  HDR firmware selector {plan.VERSION}"
+TARGET_NAMES = {"DUAL": "Dual v1.0.1", "V10": "HDR Auto Fix V10"}
+TARGET_DETAILS = {
+    "DUAL": """Brightness fixes only
+    Keeps factory color processing, including per-panel calibration
+    when a valid panel record is available.""",
+    "V10": """Brightness fixes and HDR10 color changes
+    Auto and TB400 use fixed gamut data, linear RGB tables (1D LUTs)
+    and a D65 white-point setting. Both skip per-panel RGB gain.
+    Photo, Movie and Game reload their factory gamma presets.
+    Actual screen white point and brightness require measurement.""",
+}
 
 
 def resource_root():
@@ -118,19 +129,24 @@ def verify_reference(target, path, *, allow_tail=False):
     source = next((name for name, info in plan.SOURCES.items() if info["prefix_sha"] == digest), None)
     repair.require(source is not None, "Unsupported firmware prefix.")
     exact = repair.sha(image) == plan.SOURCES[source]["sha"]
-    print(f"Source: {source}. Prefix SHA-256 matched. Exact 8 MiB match: {exact}.")
+    print("\nOFFLINE CHECK  |  No display access")
+    print(f"  File       {path.name}")
+    print(f"  Source     {plan.SOURCE_LABELS[source]}")
+    print(f"  Target     {TARGET_NAMES[target]}")
+    match = "Exact 8 MiB image" if exact else f"First {flash.PREFIX_SIZE:,} bytes only"
+    print(f"  Match      {match}")
     if not exact:
-        print("Bytes after the verified prefix differ. A live update preserves that region.")
+        print("  The remaining bytes differ. The updater leaves that region untouched.")
         repair.require(allow_tail, "Use --check-backup for a prefix compatibility check.")
     if source == target:
-        print(f"Firmware prefix already matches {plan.TARGET_LABELS[target]}.")
+        print("The checked firmware already matches the target. No changes proposed.")
         return 0
     item = next(item for item in plan.PLANS[target] if item.source_prefix_sha == digest)
     candidate = item.build(image if exact else prefix)
     expected = plan.TARGETS[target]["sha" if exact else "prefix_sha"]
     repair.require(repair.sha(candidate) == expected, "Offline candidate fingerprint mismatch.")
     print("Offline candidate verified." if exact else "Offline candidate prefix verified.")
-    print(f"Target: {plan.TARGET_LABELS[target]}. SHA-256 {expected}")
+    print(f"SHA-256 ({'image' if exact else 'prefix'})\n  {expected}")
     return 0
 
 
@@ -138,25 +154,18 @@ def select_target(value=None):
     if value:
         return value.upper()
     choices = {str(number): target for number, target in enumerate(plan.TARGET_LABELS, 1)}
-    rows = (
-        ("Change from factory", "1  Dual v1.0.1", "2  V10"),
-        ("Bypass 40-min HDR dimming", "[x]", "[x]"),
-        ("Use brighter profile (0) in HDR Auto", "[x]", "[x]"),
-        ("Use 0x2953DB colour path in HDR Auto", "", "[x]"),
-        ("Strict linear 1D LUT (0x20B5F0..0x20B870)", "", "[x]"),
-        ("Set HDR Auto white point to D65 (0.3127,0.3290)", "", "[x]"),
-        ("Keep factory Dolby Vision / 0x293576 gamma", "[x]", "[x]"),
-    )
-    widths = tuple(max(map(len, column)) for column in zip(*rows))
-    lines = [" | ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip()
-             for row in rows]
-    divider = "-+-".join("-" * width for width in widths)
-
-    print("\nSelect firmware. [x] = included setting.")
-    print("\n".join((lines[0], divider, *lines[1:])))
-    print("\nBoth options are modified firmware. Neither restores factory firmware.\n")
+    print(f"\n{TITLE}")
+    print("-" * 72)
+    print("""Both versions
+  Skip the timed brightness drop after 40 min 1 sec of stable HDR.
+  Use the brighter HDR Auto profile. TB400 keeps its brightness profile.
+  Keep factory Dolby Vision calibration.""")
+    for number, target in choices.items():
+        print(f"\n[{number}] {TARGET_NAMES[target]}  |  {TARGET_DETAILS[target]}")
+    print("\nBoth options install modified firmware. Neither restores factory firmware.")
+    print("No automatic backup. Selecting a version does not write firmware.\n")
     try:
-        answer = input("Enter the firmware number, or press Enter to exit: ").strip()
+        answer = input("Choose 1 or 2, or press Enter to exit > ").strip()
     except EOFError:
         return None
     return choices.get(answer)
@@ -165,8 +174,10 @@ def select_target(value=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--check-full", action="store_true", help="Verify full live prefix without writing.")
-    mode.add_argument("--check", action="store_true", help="Read-only Flash audit (no writes).")
+    mode.add_argument("--check-full", action="store_true",
+                      help=f"Check the first {flash.PREFIX_SIZE:,} firmware bytes without writing.")
+    mode.add_argument("--check", action="store_true",
+                      help=f"Read {len(plan.AUDIT_SECTORS)} sectors twice without writing.")
     mode.add_argument("--check-backup", type=Path, metavar="IMAGE",
                       help="Offline compatibility by prefix. Report any difference in the backup tail.")
     mode.add_argument("--verify-reference", type=Path, metavar="IMAGE",
@@ -197,13 +208,13 @@ def main(argv=None):
         return verify_reference(target, args.verify_reference)
 
     route = isp_route.select(args)
-    print(f"Lenovo 27UD-10 selectable HDR flasher ({plan.VERSION})")
-    print(f"Selected: {plan.TARGET_LABELS[target]}")
-    print("Supported sources include factory, dimming-only, dual-v1.0.1, gamma-v2, and V3 through V10.")
-    print("The read-only check briefly interrupts the display.")
-    labels = {entry["prefix_sha"]: name for name, entry in plan.SOURCES.items()}
-    return flash.interactive_update(plan.UPDATES[target], plan.TARGET_LABELS[target],
-                                    route=route, check=args.check, full_check=args.check_full, source_labels=labels)
+    if args.target:
+        print(f"{TITLE}\n{TARGET_NAMES[target]}  |  {TARGET_DETAILS[target]}")
+    labels = {entry["prefix_sha"]: name if name.startswith("V") else plan.SOURCE_LABELS[name]
+              for name, entry in plan.SOURCES.items()}
+    return flash.interactive_update(plan.UPDATES[target], TARGET_NAMES[target],
+                                    route=route, check=args.check, full_check=args.check_full,
+                                    source_labels=labels)
 
 
 if __name__ == "__main__":

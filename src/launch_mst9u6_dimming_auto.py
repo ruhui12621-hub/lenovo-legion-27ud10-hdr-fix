@@ -13,8 +13,10 @@ from mst9u6_hdr_dimming_auto import DUAL_UPDATE, build_offline
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
-    modes.add_argument('--check-full', action='store_true', help='Read the full prefix without writing.')
-    modes.add_argument('--check', action='store_true', help='Run the read-only Flash audit.')
+    modes.add_argument('--check-full', action='store_true',
+                       help=f'Check the first {flash.PREFIX_SIZE:,} firmware bytes without writing.')
+    modes.add_argument('--check', action='store_true',
+                       help=f'Read {len(DUAL_UPDATE.audit_sectors)} sectors twice without writing.')
     modes.add_argument('--verify-reference', type=Path, metavar='IMAGE',
                        help='Build and verify the dual-patch image from an exact supported 8 MiB image.')
     modes.add_argument('--licenses', action='store_true', help='Print bundled third-party notices.')
@@ -32,10 +34,15 @@ def main(argv=None):
         return 0
 
     route = isp_route.select(args)
-    print('Lenovo 27UD-10 HDR Dimming and Auto Bright')
-    print('Installs the dimming repair and the bright HDR Auto profile on the factory-based firmware.')
-    print('Upgrading from HDR Auto Bright restores the factory TB400, saturation, and Movie Gamma settings.')
-    print('The read-only check briefly interrupts the display.')
+    print("""Lenovo Legion Pro 27UD-10  |  Dual v1.0.1
+------------------------------------------------------------------------
+  Skip the timed brightness drop after 40 min 1 sec of stable HDR.
+  Use the brighter HDR Auto profile. TB400 keeps its brightness profile.
+  Keep factory color processing and Dolby Vision calibration.
+
+Upgrading from HDR Auto Bright also restores the factory TB400,
+saturation and Movie Gamma settings. No stock restore or automatic backup.
+To switch from V10 to Dual, use option 1 in the V10 selector.""")
     labels = {plan.source_prefix_sha: plan.name for plan in DUAL_UPDATE.alternates}
     labels[DUAL_UPDATE.source_prefix_sha] = 'Factory'
     return flash.interactive_update(DUAL_UPDATE, 'Dual v1.0.1', route=route, check=args.check,

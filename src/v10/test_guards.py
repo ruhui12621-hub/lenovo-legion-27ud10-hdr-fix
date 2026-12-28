@@ -28,20 +28,63 @@ class Guards(unittest.TestCase):
     def setUpClass(cls):
         cls.images = source_images()
 
-    def menu(self, links, *options, answer="APPLY"):
+    def menu(self, links, *options, answer="APPLY", reconnects=None):
         # Real launcher and journal, simulated hardware and post-reset EDID.
         route = isp_route.DisplayRoute("mock", contextlib.nullcontext, contextlib.nullcontext, writable=True)
         with (tempfile.TemporaryDirectory() as folder,
               patch.dict(os.environ, {"LOCALAPPDATA": folder}),
               patch.object(isp_route, "select", return_value=route),
               patch.object(flash, "FlashIsp", side_effect=links) as open_isp,
-              patch.object(repair, "wait_for_edid", return_value={"same_bytes": True}),
+              patch.object(repair, "wait_for_edid", return_value={"same_bytes": True}, side_effect=reconnects),
               patch("builtins.input", return_value=answer),
               patch("os.fsync"), contextlib.redirect_stdout(io.StringIO()) as output):
+            self.output = output
             result = launch_select.main(["--target", "v10", *options])
             self.assertEqual(result, 0)
             self.assertEqual(open_isp.call_count, len(links))
             return output.getvalue()
+
+    def test_menu_choices_and_exit(self):
+        for answer, expected in (("1", "DUAL"), ("2", "V10"), ("", None), ("3", None)):
+            with (patch("builtins.input", return_value=answer),
+                  contextlib.redirect_stdout(io.StringIO()) as output):
+                self.assertEqual(launch_select.select_target(), expected)
+            text = output.getvalue()
+            self.assertIn("[1] Dual v1.0.1", text)
+            self.assertIn("[2] HDR Auto Fix V10", text)
+            self.assertIn("Auto and TB400", text)
+            self.assertIn("D65 white-point setting", text)
+            self.assertNotIn("0x", text)
+        with patch("builtins.input", side_effect=EOFError), contextlib.redirect_stdout(io.StringIO()):
+            self.assertIsNone(launch_select.select_target())
+
+    def test_read_only_messages(self):
+        for source, count in (("FACTORY", 6), ("DUAL", 5), ("V9", 3), ("V3", 8)):
+            check = model(self.images[source], "V10")
+            text = self.menu([check], "--check")
+            self.assertIn(f"{count} sectors x 4 KiB = {4 * count} KiB", text)
+            self.assertIn("26 sectors read twice", text)
+            self.assertIn("No firmware was written", text)
+            self.assertNotIn("UPDATE COMPLETE", text)
+            self.assertNotIn("WRITING  |", text)
+            self.assertFalse(check.writes)
+        same = model(self.images["V10"], "V10")
+        text = self.menu([same], "--check-full")
+        self.assertIn("MATCH  |  HDR Auto Fix V10", text)
+        self.assertIn("first 1,908,736 bytes verified", text)
+        self.assertNotIn("Proposed update", text)
+        self.assertFalse(same.writes)
+
+    def test_write_progress_tolerates_closed_console(self):
+        with patch("builtins.print", side_effect=BrokenPipeError):
+            flash._show_write_progress("sector_verified", {"address": "0x10000"}, (0x10000,))
+
+    def test_no_success_message_until_display_returns(self):
+        links = [model(self.images["V9"], "V10") for _ in range(2)]
+        with self.assertRaisesRegex(RuntimeError, "same EDID did not return"):
+            self.menu(links, reconnects=[{"same_bytes": True}, {"same_bytes": False}])
+        self.assertIn("Final readback passed", self.output.getvalue())
+        self.assertNotIn("UPDATE COMPLETE", self.output.getvalue())
 
     def test_reject_changed_confirmation(self):
         for change in ("EDID", "source", "already-installed", "write-order", "target"):
@@ -63,12 +106,18 @@ class Guards(unittest.TestCase):
 
     def test_confirmed_and_cancelled(self):
         check = model(self.images["V9"], "V10")
-        self.menu([check], answer="")
+        cancelled = self.menu([check], answer="")
+        self.assertIn("Exited without writing firmware", cancelled)
+        self.assertNotIn("WRITING  |", cancelled)
         self.assertFalse(check.writes)
         apply = model(self.images["V9"], "V10")
         text = self.menu([check, apply])
         self.assertIn("Source: V9", text)
         self.assertIn("0x010000, 0x09D000, 0x1D0000", text)
+        steps = ("100% read.", "WRITING  |", "1/3  Sector 0x010000", "2/3  Sector 0x09D000",
+                 "3/3  Sector 0x1D0000", "Final readback passed", "UPDATE COMPLETE  |")
+        positions = [text.index(step) for step in steps]
+        self.assertEqual(positions, sorted(positions))
         self.assertEqual(apply.data, self.images["V10"])
 
     def test_full_read_only(self):

@@ -183,7 +183,7 @@ def sector(image, address):
 
 def read_prefix(link, phase, log):
     log('prefix_read_start', phase=phase, offset='0x0', length=PREFIX_SIZE)
-    print(f'{phase}: reading {PREFIX_SIZE:,} Flash bytes. This can take several minutes.', flush=True)
+    print(f'{phase}: reading {PREFIX_SIZE:,} bytes. This may take minutes.', flush=True)
     data = bytearray()
     for address in range(0, PREFIX_SIZE, SECTOR):
         block = link.read_sector(address)
@@ -337,7 +337,23 @@ def run_session(link, apply, log, settle=time.sleep, *, confirmed=None, full_che
                     raise
 
 
-def main(argv=None, *, update=DIMMING_UPDATE, confirmed=None, full_check=False, route=None):
+def _show_write_progress(event, details, order):
+    """Report completed checks without making console output part of the journal."""
+    try:
+        if event == 'write_latch_verified':
+            print('\nWRITING  |  Keep power and HDMI connected.', flush=True)
+        elif event == 'sector_verified':
+            address = int(details['address'], 16)
+            index = order.index(address) + 1
+            print(f'  {index}/{len(order)}  Sector 0x{address:06X} written and verified', flush=True)
+        elif event == 'all_sectors_verified':
+            print('  Final readback passed. Waiting for the display to return.', flush=True)
+    except (OSError, ValueError):
+        # A closed console must never stop a write between verified sectors.
+        pass
+
+
+def main(argv=None, *, update=DIMMING_UPDATE, confirmed=None, full_check=False, route=None, interactive=False):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('operation', choices=('check', 'apply'))
     parser.add_argument('reference', nargs='?', type=Path, help='Optional exact 8 MiB image checked before live device access.')
@@ -368,6 +384,8 @@ def main(argv=None, *, update=DIMMING_UPDATE, confirmed=None, full_check=False, 
             journal.write(json.dumps(record) + '\n')
             journal.flush()
             os.fsync(journal.fileno())
+            if interactive and confirmed is not None:
+                _show_write_progress(event, details, confirmed.write_order)
 
         log('start', operation=args.operation, repair=update.name, route=route.name,
             candidate_prefix_sha256=update.target_prefix_sha, prefix_length=PREFIX_SIZE,
@@ -389,7 +407,8 @@ def main(argv=None, *, update=DIMMING_UPDATE, confirmed=None, full_check=False, 
             log('stopped', error=str(error) or type(error).__name__)
             raise
         log('complete', outcome=outcome)
-        print(outcome)
+        if not interactive:
+            print(outcome)
         return outcome, observed[0]
 
 
@@ -397,8 +416,10 @@ def interactive_update(update, target_label, *, route, check=False, full_check=F
     # Bind the user's approval to one device fingerprint and one exact transition.
     if not (check or full_check):
         route.require_operation('apply')
-    print(f'Display route: {route.name}')
-    print('Use direct HDMI. Close HDRReset and other monitor tools.')
+    print(f'\nREAD-ONLY CHECK  |  {target_label}')
+    print(f'  Connection   {route.name}')
+    print('  Use direct HDMI. Close HDRReset and other monitor tools.')
+    print('  The screen may go blank briefly. This check does not write firmware.')
     logs = Path(os.environ.get('LOCALAPPDATA') or Path.home()) / 'Lenovo27UD10HDRFix' / 'logs'
     logs.mkdir(parents=True, exist_ok=True)
 
@@ -406,23 +427,37 @@ def interactive_update(update, target_label, *, route, check=False, full_check=F
         stamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
         journal = logs / f'{update.name}-{operation}-{stamp}.jsonl'
         return main([operation, '--journal', str(journal)], update=update,
-                    confirmed=confirmed, full_check=full_check, route=route)
+                    confirmed=confirmed, full_check=full_check, route=route, interactive=True)
 
     outcome, selected = session('check')
-    scope = 'Full Flash prefix' if full_check else f'{len(update.audit_sectors)} audited sectors'
+    scope = f'{len(update.audit_sectors)} sectors read twice'
+    if full_check:
+        scope += f' and the first {PREFIX_SIZE:,} bytes verified'
     if outcome == 'already_repaired':
-        print(f'{scope} verified for {target_label}. No write needed.')
+        print(f'\nMATCH  |  {target_label}')
+        print(f'  Checked      {scope}')
+        print('The checked data matches the target. No firmware was written.')
         return 0
     repair.require(outcome == 'read_only_checks_passed', 'Read-only audit did not pass.')
-    print(f'{scope} verified. Display EDID SHA-256: {selected.edid_sha}')
     source = (source_labels or {}).get(selected.source_prefix_sha, selected.source_prefix_sha)
-    print(f'Source: {source} -> Target: {target_label}')
-    print(f'Sectors to rewrite ({len(selected.write_order)}): ' +
-          ', '.join(f'0x{address:06X}' for address in selected.write_order))
+    count = len(selected.write_order)
+    print('\nCHECK PASSED  |  Proposed update')
+    print(f'  Source: {source}  ->  Target: {target_label}')
+    print(f'  Checked      {scope}')
+    print(f'  To rewrite   {count} sectors x {SECTOR // 1024} KiB = {count * SECTOR // 1024} KiB')
+    offsets = [f'0x{address:06X}' for address in selected.write_order]
+    for start in range(0, count, 6):
+        label = 'Write order' if start == 0 else ''
+        print(f'  {label:<13}' + ', '.join(offsets[start:start + 6]))
+    print(f'  Display EDID SHA-256\n  {selected.edid_sha}')
     if check or full_check:
+        print('\nRead-only check complete. No firmware was written.')
         return 0
-    print('WARNING: Interrupted flashing can brick the monitor. No backup or recovery is provided.')
-    print('Keep power and HDMI connected. If other identical monitors are connected, exit now.')
+    print('\nAfter confirmation, the updater rechecks the display and sector plan.')
+    print(f'It verifies the first {PREFIX_SIZE:,} bytes before erasing any sector.')
+    print('\nWARNING  An interrupted update can brick the monitor.')
+    print('  Exit now if other identical monitors are connected.')
+    print('  No automatic backup or recovery. Keep power and HDMI connected.\n')
     try:
         answer = input('Type APPLY to proceed, or press Enter to exit: ').strip()
     except EOFError:
@@ -430,9 +465,12 @@ def interactive_update(update, target_label, *, route, check=False, full_check=F
     if answer != 'APPLY':
         print('Exited without writing firmware.')
         return 0
+    print('\nUPDATE  |  Rechecking the display and firmware before writing.')
+    print('The percentage tracks reading only. Stay connected through verification.')
     outcome, _ = session('apply', confirmed=selected)
     repair.require(outcome == 'repair_written_and_verified', 'Update did not complete.')
-    print(f'{target_label} written and verified. The same EDID returned.')
+    print(f'\nUPDATE COMPLETE  |  {target_label}')
+    print(f'  {count} sectors rewritten and verified. The display EDID matches.')
     return 0
 
 
