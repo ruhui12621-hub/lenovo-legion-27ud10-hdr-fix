@@ -1,12 +1,11 @@
 """Build an offline candidate and audit the matching live Flash sectors.
 
 Target: Lenovo Legion Pro 27UD-10, the exact firmware identified by BASE_SHA.
-The live path uses the read transactions documented in tools/ADLMstarFullFirmwareReader.cpp.
+The live path uses the selected transport for both ISP and display identity.
 It has no erase/program/Flash status-write commands.
 """
 
 import argparse
-import ctypes as ct
 import hashlib
 import json
 import struct
@@ -15,6 +14,9 @@ import time
 import zlib
 from datetime import datetime
 from pathlib import Path
+
+import isp_route
+from mstar_isp import MstarIspClient
 
 
 BASE_SHA = 'aa4284d0e4117760b77be1b2447a08244858262a7c9475f52fe966c3dab3fafc'
@@ -130,80 +132,37 @@ def plan(original, candidate):
     return windows
 
 
-class AdlReadOnly:
-    """Only supports EDID verification and the previous reader's SPI read path."""
+def validate_edid(data):
+    require(isinstance(data, bytes) and len(data) == 128
+            and data[:12] == bytes.fromhex('00 ff ff ff ff ff ff 00 30 ae ce 68')
+            and sum(data) % 256 == 0, 'Valid LEN68CE EDID not found on the selected route.')
+    return data
+
+
+class ReadOnlyIsp(MstarIspClient):
+    """Target-specific reads on a borrowed, open transport."""
 
     readable_sectors = VERIFY_SECTORS
 
-    def __init__(self):
-        self.dll = ct.WinDLL(r'C:\Windows\System32\atiadlxx.dll')
-        self.crt = ct.CDLL('msvcrt')
-        self.crt.malloc.argtypes = [ct.c_size_t]
-        self.crt.malloc.restype = ct.c_void_p
-        allocator_type = ct.WINFUNCTYPE(ct.c_void_p, ct.c_int)
-        self.allocator = allocator_type(self.crt.malloc)
-        create = self.dll.ADL2_Main_Control_Create
-        create.argtypes = [allocator_type, ct.c_int, ct.POINTER(ct.c_void_p)]
-        create.restype = ct.c_int
-        self.destroy = self.dll.ADL2_Main_Control_Destroy
-        self.destroy.argtypes = [ct.c_void_p]
-        self.destroy.restype = ct.c_int
-        self.transfer = self.dll.ADL2_Display_DDCBlockAccess_Get
-        self.transfer.argtypes = [
-            ct.c_void_p, ct.c_int, ct.c_int, ct.c_int, ct.c_int, ct.c_int,
-            ct.c_void_p, ct.POINTER(ct.c_int), ct.c_void_p,
-        ]
-        self.transfer.restype = ct.c_int
-        self.context = ct.c_void_p()
-        result = create(self.allocator, 1, ct.byref(self.context))
-        require(result == 0 and self.context, f'AMD ADL initialization failed (rc {result}).')
-
-    def _xfer(self, sent, size=0):
-        tx = (ct.c_ubyte * len(sent)).from_buffer_copy(sent)
-        rx = (ct.c_ubyte * size)() if size else None
-        length = ct.c_int(size)
-        result = self.transfer(
-            self.context, 0, 4, 0x10 if size else 0, 0, len(sent), tx, ct.byref(length), rx,
-        )
-        require(result == 0 and length.value == size,
-                f'ADL transaction failed (rc {result}, rx {length.value}/{size}).')
-        return bytes(rx) if size else b''
+    def __init__(self, transport, *, read_edid=None):
+        super().__init__(transport)
+        self._read_edid = transport.read_edid if read_edid is None else read_edid
 
     def edid(self):
-        data = self._xfer(b'\xa0\x00', 128)
-        require(data[:12] == bytes.fromhex('00 ff ff ff ff ff ff 00 30 ae ce 68')
-                and sum(data) % 256 == 0, 'Valid LEN68CE EDID not found on adapter 0/display 4.')
-        return data
-
-    def enter_isp(self):
-        self._xfer(b'\x92MSTAR')
-
-    def exit_isp(self):
-        self._xfer(b'\x92\x24')
-
-    def _read_spi(self, select, size):
-        try:
-            self._xfer(b'\x92\x10' + select)
-            return self._xfer(b'\x92\x11', size)
-        finally:
-            self._xfer(b'\x92\x12')
+        return validate_edid(self._read_edid())
 
     def jedec(self):
-        return self._read_spi(b'\x9f', 3)
+        return self.spi_read_jedec_id()
 
     def read_sector(self, offset):
         require(offset in self.readable_sectors, 'Sector outside the inspection allowlist.')
-        return b''.join(self._read_spi(b'\x03' + address.to_bytes(3, 'big'), PAGE)
-                        for address in range(offset, offset + SECTOR, PAGE))
-
-    def close(self):
-        require(self.destroy(self.context) == 0, 'Failed to close the ADL context.')
+        return self.read_range(offset, SECTOR, PAGE)
 
 
-def preflight(original):
-    link = AdlReadOnly()
+def preflight(original, route):
     records = []
-    try:
+    with route.factory() as transport:
+        link = ReadOnlyIsp(transport)
         edid = link.edid()
         try:
             link.enter_isp()
@@ -223,24 +182,19 @@ def preflight(original):
                 print(f'0x{offset:06x}: both reads match reference = {match}', file=sys.stderr, flush=True)
         finally:
             link.exit_isp()
-    finally:
-        link.close()
-    return records, wait_for_edid(edid)
+    return records, wait_for_edid(edid, route.factory)
 
 
-def wait_for_edid(edid, link_factory=AdlReadOnly):
+def wait_for_edid(edid, transport_factory):
     for _ in range(18):
         time.sleep(0.5)
-        link = link_factory()
-        try:
+        with transport_factory() as transport:
             try:
-                after = link.edid()
-            except RuntimeError:
+                after = validate_edid(transport.read_edid())
+            except (RuntimeError, OSError):
                 continue
             return {'valid': True, 'same_bytes': edid == after,
                     'before_sha256': sha(edid), 'after_sha256': sha(after)}
-        finally:
-            link.close()
     return {'valid': False}
 
 
@@ -255,6 +209,7 @@ def main():
     args.add_argument('reference', type=Path)
     args.add_argument('--candidate', type=Path, help='New file for the offline candidate, build only.')
     args.add_argument('--audit', type=Path, help='New JSON report.')
+    isp_route.add_arguments(args)
     options = args.parse_args()
     if options.candidate and options.operation != 'build':
         args.error('--candidate is only available for build')
@@ -277,7 +232,10 @@ def main():
         ],
     }
     if options.operation == 'preflight':
-        report['live_sectors'], report['edid_after_isp'] = preflight(original)
+        route = isp_route.select(options)
+        report['route'] = route.name
+        with route.protect():
+            report['live_sectors'], report['edid_after_isp'] = preflight(original, route)
         report['reference_match'] = all(record['identical'] for record in report['live_sectors'])
     if options.candidate:
         write_new(options.candidate, candidate)

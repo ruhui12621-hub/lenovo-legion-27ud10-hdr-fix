@@ -29,13 +29,13 @@ The labels apply to **components**. A file can contain both a reusable interface
 
 ## Device access
 
-The [ISP module](aeon-patchkit/isp_transport.py) separates GPU or OS communication from the Flash writer. [Driver examples](aeon-patchkit/README.md#adapt-a-driver) · [Backup guide](../docs/backup.md)
+The [ISP module](../src/mstar_isp.py) is shared by Patchkit and the [source launchers](../src/README.md#display-routes). [Driver examples](aeon-patchkit/README.md#adapt-a-driver) · [Backup guide](../docs/backup.md)
 
 | Component | Scope | What to reuse or adapt |
 | --- | --- | --- |
 | `IspTransport` and `MstarIspClient` | `GENERIC` | Reuse the transport contract and compatible MStar ISP read commands. The client uses three-byte SPI addresses. The default repeat-read probe covers the first 4 KiB. |
-| `AdlIspTransport` and `LinuxI2cIspTransport` | `ADAPTER` | The Windows backend uses the existing AMD ADL route. Linux takes a `/dev/i2c-N` bus number. Verify the actual DDC route. Other Windows backends such as NVIDIA or Intel need an implementation. |
-| New transport | `ADAPTER` | Implement `open`, `close` and `xfer(tx, rx_len)`. The payload excludes the address. ADL prepends `0x92`, while Linux passes the 7-bit address `0x49` separately. Return exactly `rx_len` bytes. |
+| `AdlIspTransport` and `LinuxI2cIspTransport` | `ADAPTER` | The Windows backend uses the existing AMD ADL route. The Linux launcher requires a `/dev/i2c-N` bus number and only allows read-only checks. Verify the actual DDC route. Other Windows backends such as NVIDIA or Intel need an implementation. |
+| New transport | `ADAPTER` | Implement `open`, `close`, `xfer(tx, rx_len)` and same-route `read_edid()`. The payload excludes the address. ADL prepends `0x92`, while Linux passes the 7-bit address `0x49` separately. Return exactly `rx_len` bytes. |
 | `flash_link` and [existing writer](../src/mst9u6_flash.py) | `TARGET-SPECIFIC` | The bridge reuses the 27UD-10 writer, including its 8 MiB geometry, 4 KiB erase units and prefix assumptions. A new transport alone does not port the writer or change the published EXE. |
 | [ADL route check](check_adl_route.py), [reader source](ADLMstarFullFirmwareReader.cpp) and [Windows reader](windows/MstarFullFirmwareReader.exe) | `TARGET-SPECIFIC` | The source targets AMD adapter 0, display 4 and EDID `LEN68CE`. The reader compares two 8 MiB reads. Build from source for EDID, session lock and delayed finalization checks. Entering ISP can briefly interrupt the display. |
 | [HDR status probe](hdr_status_probe.py) | `TARGET-SPECIFIC` | Reuse the Windows display queries. Adjust the `LEN68CE` filter and DDC/CI codes for another monitor. |

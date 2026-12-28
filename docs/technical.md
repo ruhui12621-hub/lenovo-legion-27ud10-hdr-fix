@@ -80,7 +80,7 @@ self._write_spi(b'\x02' + address.to_bytes(3, 'big') + data)
 self._finish_mutation(0.5)
 ```
 
-[ADL transport and reader](../src/mst9u6_hdr_repair.py) · [Guarded writer with erase and readback checks](../src/mst9u6_flash.py)
+[ADL adapter](../src/isp_adl.py) · [MStar protocol](../src/mstar_isp.py) · [Display and Flash checks](../src/mst9u6_hdr_repair.py) · [Guarded writer with erase and readback checks](../src/mst9u6_flash.py)
 
 ## Risks and recovery
 

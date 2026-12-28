@@ -1,18 +1,23 @@
-"""Read the live monitor flash prefix via AMD ADL ISP and identify which
+"""Read the live monitor flash prefix via MStar ISP and identify which
 firmware version is installed (stock / dimming-only / dual-patch)."""
+import argparse
 import sys, time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "src"))
+import isp_route
 import mst9u6_hdr_repair as repair
 import mst9u6_flash as flash
 import mst9u6_hdr_dimming_auto as dual
 
 out = Path(r"./live_prefix.bin")
 
-link = flash.FlashIsp(dual.DUAL_UPDATE)
-try:
+parser = argparse.ArgumentParser(description=__doc__)
+isp_route.add_arguments(parser)
+route = isp_route.select(parser.parse_args())
+with route.protect(), route.factory() as transport:
+    link = flash.FlashIsp(transport, dual.DUAL_UPDATE)
     edid = link.edid()
     print("EDID OK:", edid[:12].hex())
     link.enter_isp()
@@ -23,8 +28,6 @@ try:
         data = flash.read_prefix(link, "live", lambda *a, **k: None)
     finally:
         link.exit_isp()
-finally:
-    link.close()
 
 out.write_bytes(data)
 digest = repair.sha(data)

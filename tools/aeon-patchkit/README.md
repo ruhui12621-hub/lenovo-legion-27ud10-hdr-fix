@@ -48,7 +48,9 @@ python research/verify_hdr10_modes.py
 
 ## Adapt a driver
 
-Implement `IspTransport.open()`, `close()` and `xfer(tx, rx_len)` in [isp_transport.py](isp_transport.py). Send the payload to I²C address `0x49`. Return exactly `rx_len` bytes, including `b""` for send-only. The Windows AMD adapter adds the address byte. Linux passes the address separately.
+Implement `open()`, `close()` and `xfer(tx, rx_len)` on [IspTransport](../../src/mstar_isp.py). [isp_transport.py](isp_transport.py) re-exports the shared client and adapters for existing scripts. Send the payload to I²C address `0x49`. Return exactly `rx_len` bytes, including `b""` for send-only. The Windows AMD adapter adds the address byte. Linux passes the address separately.
+
+For a live launcher, implement `read_edid()` on the same open handle. Return the raw 128-byte base block. Register a stable route name, a fresh transport factory and a host guard in [isp_route.py](../../src/isp_route.py). Routes default to read-only. Test [confirmation and reconnection](../../src/README.md#testing-a-driver-change) before enabling writes. The selector and standalone updater share this path.
 
 Use `MstarIspClient` for readback. On an open ISP session, `verify_readonly_transport(client, probe_size=...)` compares two reads of the requested range, default 4 KiB. A probe only checks that range. For the existing 27UD-10 writer, `flash_link(open_transport, read_edid, update)` connects the same-route EDID callback and a matching update plan to the shared SPI implementation. The caller manages the transport, session lock and user confirmation. The published EXE still uses its original AMD route.
 

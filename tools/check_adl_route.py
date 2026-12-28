@@ -1,12 +1,12 @@
 """Check the repair's fixed AMD HDMI route using EDID alone."""
 
 import argparse
-from contextlib import closing
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-from mst9u6_hdr_repair import AdlReadOnly
+from isp_adl import AdlIspTransport
+from mst9u6_hdr_repair import validate_edid
 
 
 def main():
@@ -16,8 +16,8 @@ def main():
         return 1
 
     try:
-        with closing(AdlReadOnly()) as link:
-            link.edid()
+        with AdlIspTransport() as transport:
+            validate_edid(transport.read_edid())
     except (AttributeError, OSError, RuntimeError) as error:
         print(f'ADL route check failed: {error}', file=sys.stderr)
         return 1

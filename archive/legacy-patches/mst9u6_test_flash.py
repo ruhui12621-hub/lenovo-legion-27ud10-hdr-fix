@@ -22,6 +22,7 @@ SFDP = bytes.fromhex(
 
 class SimulatedIsp(updater.FlashIsp):
     def __init__(self, original, fault=None):
+        self.t = self  # Transport for the shared writer. The archived writer uses _xfer.
         self.armed = self.mutation_attempted = False
         self.data = bytearray(original)
         self.pending = None
@@ -35,7 +36,11 @@ class SimulatedIsp(updater.FlashIsp):
         self.guard_reads = 0
 
     def edid(self):
-        return b'simulated EDID'
+        block = bytes.fromhex('00 ff ff ff ff ff ff 00 30 ae ce 68').ljust(127, b'\0')
+        return block + bytes([-sum(block) % 256])
+
+    def xfer(self, tx, rx_len=0):
+        return self._xfer(b'\x92' + tx, rx_len)
 
     def read_sector(self, offset):
         data = super().read_sector(offset)

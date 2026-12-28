@@ -24,13 +24,14 @@ py -3.12 src/v10/verify_v10.py
 py -3.12 src/v10/verify_flash_select.py
 py -3.12 src/v10/verify_isp.py
 py -3.12 src/v10/test_guards.py
+py -3.12 src/test_isp_routes.py
 py -3.12 research/verify_dual_audit.py --native-boot --self-test-negative
 py -3.12 src/v10/build_exe_select.py
 .\src\v10\dist\Lenovo-27UD10-HDR-Select-V10.exe --self-test
 .\src\v10\dist\Lenovo-27UD10-HDR-Select-V10.exe --target v10 --verify-reference .\src\v10\firmware-v9.bin
 ```
 
-The source build binds the second session to the checked EDID, source and target prefix fingerprints and ordered sector list. Disconnect other identical monitors before the first check. Devices may share EDIDs. The program never saves a backup or restores factory firmware. The published V10 EXE predates these launcher changes.
+The source build binds the second session to the [selected route](../README.md#display-routes), checked EDID, source and target prefix fingerprints and ordered sector list. Disconnect other identical monitors before the first check. Devices may share EDIDs. The program never saves a backup or restores factory firmware. The published V10 EXE predates these launcher changes.
 
 - `--check` double-reads the 26 audit sectors. `--check-full` also reads the full 1,908,736-byte prefix even when the target already appears installed. Both are live, read-only checks.
 - `--verify-reference IMAGE` requires exact 8 MiB identity. `--check-backup IMAGE` checks the same prefix as a live update and reports any different tail. Both work offline.

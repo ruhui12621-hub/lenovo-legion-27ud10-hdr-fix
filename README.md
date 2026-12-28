@@ -29,6 +29,8 @@ The **V10 selector** recognizes exact builds of the factory image, Dual v1.0.1 a
 
 The downloadable EXEs predate the launcher changes on `main`. [Building the selector from main](docs/build-release.md#build-the-current-v10-selector) adds confirmation tied to the checked display and sector plan, full read-only checks and backup prefix comparison. The firmware images are unchanged.
 
+The [source launchers](src/README.md#display-routes) use one display route for the check, update and post-reset EDID comparison. Windows keeps the original AMD ADL route by default. The Linux I²C option is experimental and limited to live read-only checks. The downloadable EXEs and backup reader still use AMD ADL.
+
 ## HDR Auto Fix V10
 
 Choose **Dual v1.0.1** to keep factory color processing with both brightness fixes. Choose **V10** to add linear HDR10 Auto panel LUTs and a D65 white-point input.

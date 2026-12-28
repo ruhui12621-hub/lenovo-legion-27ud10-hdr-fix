@@ -20,6 +20,8 @@ jobs:
           python-version: '3.12'
       - run: python tools/aeon-patchkit/aeon_asm.py --self-test
       - run: python tools/aeon-patchkit/test_patchkit.py
+      - name: Check display routes and the standalone ADL transaction trace
+        run: python src/test_isp_routes.py
 
   v10:
     if: github.event_name == 'workflow_dispatch'
@@ -48,6 +50,8 @@ jobs:
         run: python src/v10/verify_v10.py
       - name: Test transitions and repeated switching
         run: python src/v10/verify_flash_select.py
+      - name: Compare both selector ADL traces and test alternate routes
+        run: python src/test_isp_routes.py
       - name: Test SPI transactions and faults
         run: python src/v10/verify_isp.py
       - name: Test confirmation and audit failures

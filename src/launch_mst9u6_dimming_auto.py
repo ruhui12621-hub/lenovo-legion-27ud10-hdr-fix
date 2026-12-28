@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 import sys
 
+import isp_route
 import mst9u6_flash as flash
 import mst9u6_hdr_repair as repair
 from mst9u6_hdr_dimming_auto import DUAL_UPDATE, build_offline
@@ -18,6 +19,7 @@ def main(argv=None):
                        help='Build and verify the dual-patch image from an exact supported 8 MiB image.')
     modes.add_argument('--licenses', action='store_true', help='Print bundled third-party notices.')
     parser.add_argument('--version', action='version', version='Lenovo 27UD-10 HDR Dimming and Auto Bright 1.0.1')
+    isp_route.add_arguments(parser)
     args = parser.parse_args(argv)
     if args.licenses:
         root = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent))
@@ -29,15 +31,14 @@ def main(argv=None):
         print(f'Offline candidate verified. SHA-256 {repair.sha(candidate)}')
         return 0
 
-    repair.require(sys.platform == 'win32', 'Monitor access requires Windows with AMD ADL.')
+    route = isp_route.select(args)
     print('Lenovo 27UD-10 HDR Dimming and Auto Bright')
     print('Installs the dimming repair and the bright HDR Auto profile on the factory-based firmware.')
     print('Upgrading from HDR Auto Bright restores the factory TB400, saturation, and Movie Gamma settings.')
-    print('Use direct HDMI from the supported AMD GPU. Close HDRReset and other monitor tools.')
     print('The read-only check briefly interrupts the display.')
     labels = {plan.source_prefix_sha: plan.name for plan in DUAL_UPDATE.alternates}
     labels[DUAL_UPDATE.source_prefix_sha] = 'Factory'
-    return flash.interactive_update(DUAL_UPDATE, 'Dual v1.0.1', check=args.check,
+    return flash.interactive_update(DUAL_UPDATE, 'Dual v1.0.1', route=route, check=args.check,
                                     full_check=args.check_full, source_labels=labels)
 
 

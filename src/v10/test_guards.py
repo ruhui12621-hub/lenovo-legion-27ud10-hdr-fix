@@ -15,6 +15,7 @@ sys.path[:0] = [str(HERE), str(ROOT / "src"), str(ROOT / "research"),
                 str(ROOT / "archive/legacy-patches")]
 
 import launch_select
+import isp_route
 import mst9u6_flash as flash
 import mst9u6_hdr_repair as repair
 import verify_dual_audit as audit
@@ -29,14 +30,11 @@ class Guards(unittest.TestCase):
 
     def menu(self, links, *options, answer="APPLY"):
         # Real launcher and journal, simulated hardware and post-reset EDID.
-        for link in links:
-            link.close = lambda: None
+        route = isp_route.DisplayRoute("mock", contextlib.nullcontext, contextlib.nullcontext, writable=True)
         with (tempfile.TemporaryDirectory() as folder,
               patch.dict(os.environ, {"LOCALAPPDATA": folder}),
-              patch.object(sys, "platform", "win32"),
+              patch.object(isp_route, "select", return_value=route),
               patch.object(flash, "FlashIsp", side_effect=links) as open_isp,
-              patch.object(flash, "exclusive_access", contextlib.nullcontext),
-              patch.object(flash, "keep_system_awake", contextlib.nullcontext),
               patch.object(repair, "wait_for_edid", return_value={"same_bytes": True}),
               patch("builtins.input", return_value=answer),
               patch("os.fsync"), contextlib.redirect_stdout(io.StringIO()) as output):

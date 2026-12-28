@@ -1,11 +1,10 @@
-"""Check or apply the verified HDR dimming repair to the Lenovo 27UD-10 over AMD HDMI.
+"""Check or apply the verified HDR dimming repair to the Lenovo 27UD-10 over HDMI.
 
 check reads the Flash. apply may erase and program exactly three 4 KiB sectors.
 Both verify the live firmware against built-in reference fingerprints.
 """
 
 import argparse
-import ctypes as ct
 import json
 import os
 import struct
@@ -13,11 +12,11 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable
-from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+import isp_route
 import mst9u6_hdr_repair as repair
 
 
@@ -61,6 +60,7 @@ class ConfirmedPlan:
     source_prefix_sha: str
     target_prefix_sha: str
     write_order: tuple[int, ...]
+    route: str = ""
 
 
 DIMMING_UPDATE = FlashUpdate(
@@ -72,12 +72,12 @@ DIMMING_UPDATE = FlashUpdate(
 )
 
 
-class FlashIsp(repair.AdlReadOnly):
+class FlashIsp(repair.ReadOnlyIsp):
     readable_sectors = range(0, PREFIX_SIZE, SECTOR)
     update = DIMMING_UPDATE
 
-    def __init__(self, update=DIMMING_UPDATE):
-        super().__init__()
+    def __init__(self, transport, update=DIMMING_UPDATE, *, read_edid=None):
+        super().__init__(transport, read_edid=read_edid)
         self.update = update
         self.armed = False
         self.mutation_attempted = False
@@ -106,9 +106,9 @@ class FlashIsp(repair.AdlReadOnly):
         repair.require(self.armed and command[0] in (0x04, 0x06, 0x20, 0x02),
                        'Flash writes require an authorized opcode and a successful apply audit.')
         try:
-            self._xfer(b'\x92\x10' + command)
+            self._exchange(b'\x10' + command)
         finally:
-            self._xfer(b'\x92\x12')
+            self._exchange(b'\x12')
 
     def _enable_write(self):
         repair.require(self.register(0x05) == 0, 'Flash status changed before Write Enable.')
@@ -259,13 +259,14 @@ def replace_sector(link, address, current, candidate, log):
     log('sector_verified', address=hex(address), sha256=repair.sha(after))
 
 
-def run_session(link, apply, log, settle=time.sleep, *, confirmed=None, full_check=False, on_plan=None):
+def run_session(link, apply, log, settle=time.sleep, *, confirmed=None, full_check=False, on_plan=None, route=""):
     original_update = link.update
     link.mutation_attempted = False
     edid = link.edid()
     edid_sha = repair.sha(edid)
     log('edid_before', sha256=edid_sha)
     if confirmed is not None:
+        repair.require(confirmed.route == route, 'Display route changed since confirmation. No erase started.')
         repair.require(confirmed.edid_sha == edid_sha,
                        'Display EDID changed since confirmation. Start a new check. No erase started.')
     final_verified = False
@@ -279,7 +280,7 @@ def run_session(link, apply, log, settle=time.sleep, *, confirmed=None, full_che
         log('audit_passed', state='original' if is_original else 'already_repaired', transfer_payload=CHUNK)
         source = update.source_prefix_sha if is_original else update.target_prefix_sha
         selected = ConfirmedPlan(edid_sha, source, update.target_prefix_sha,
-                                 update.write_order if is_original else ())
+                                 update.write_order if is_original else (), route)
         log('selected_update', repair=update.name, source_prefix_sha256=source,
             target_prefix_sha256=selected.target_prefix_sha,
             write_order=[hex(address) for address in selected.write_order])
@@ -336,46 +337,17 @@ def run_session(link, apply, log, settle=time.sleep, *, confirmed=None, full_che
                     raise
 
 
-@contextmanager
-def exclusive_access():
-    kernel = ct.WinDLL('kernel32', use_last_error=True)
-    create = kernel.CreateMutexW
-    create.argtypes = (ct.c_void_p, ct.c_int, ct.c_wchar_p)
-    create.restype = ct.c_void_p
-    close = kernel.CloseHandle
-    close.argtypes = (ct.c_void_p,)
-    close.restype = ct.c_int
-    handle = create(None, False, r'Local\Codex_MST9U6_Legion_27UD10_HDMI_ISP')
-    last_error = ct.get_last_error()
-    repair.require(handle, f'Could not create the ISP session lock (Win32 {last_error}).')
-    try:
-        repair.require(last_error != 183, 'Another copy of this program already owns the ISP session.')
-        yield
-    finally:
-        close(handle)
-
-
-@contextmanager
-def keep_system_awake():
-    set_state = ct.WinDLL('kernel32').SetThreadExecutionState
-    set_state.argtypes = (ct.c_uint32,)
-    set_state.restype = ct.c_uint32
-    continuous, system, display = 0x80000000, 0x01, 0x02
-    previous = set_state(continuous | system | display)
-    repair.require(previous, 'Windows could not inhibit idle sleep during the write.')
-    try:
-        yield
-    finally:
-        set_state(continuous | previous)
-
-
-def main(argv=None, *, update=DIMMING_UPDATE, confirmed=None, full_check=False):
+def main(argv=None, *, update=DIMMING_UPDATE, confirmed=None, full_check=False, route=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('operation', choices=('check', 'apply'))
     parser.add_argument('reference', nargs='?', type=Path, help='Optional exact 8 MiB image checked before live device access.')
     parser.add_argument('--journal', type=Path, help='New journal path. Defaults to a unique file in the current folder.')
+    if route is None:
+        isp_route.add_arguments(parser)
     args = parser.parse_args(argv)
-    repair.require(sys.platform == 'win32', 'The hardware backend requires Windows with AMD ADL.')
+    if route is None:
+        route = isp_route.select(args)
+    route.require_operation(args.operation)
     if args.reference is not None:
         original = args.reference.read_bytes()
         repair.require(len(original) == repair.SIZE and repair.sha(original) == update.source_sha,
@@ -389,7 +361,7 @@ def main(argv=None, *, update=DIMMING_UPDATE, confirmed=None, full_check=False):
     journal = (args.journal.open('x', encoding='utf-8') if args.journal else tempfile.NamedTemporaryFile(
         mode='w', encoding='utf-8', dir=Path.cwd(), prefix='mst9u6-flash-', suffix='.jsonl', delete=False))
     print(f'Journal: {Path(journal.name).resolve()}', flush=True)
-    with journal, exclusive_access(), keep_system_awake():
+    with journal, route.protect():
         def log(event, **details):
             record = {'time': datetime.now().astimezone().isoformat(timespec='milliseconds'),
                       'event': event, **details}
@@ -397,22 +369,20 @@ def main(argv=None, *, update=DIMMING_UPDATE, confirmed=None, full_check=False):
             journal.flush()
             os.fsync(journal.fileno())
 
-        log('start', operation=args.operation, repair=update.name,
+        log('start', operation=args.operation, repair=update.name, route=route.name,
             candidate_prefix_sha256=update.target_prefix_sha, prefix_length=PREFIX_SIZE,
             full_check=full_check)
         if update.alternates:
             log('supported_reference_prefixes', sha256=[plan.source_prefix_sha
                                                         for plan in (update, *update.alternates)])
         try:
-            link = FlashIsp(update)
-            try:
+            with route.factory() as transport:
+                link = FlashIsp(transport, update)
                 observed = []
                 edid, outcome = run_session(link, args.operation == 'apply', log,
                                             confirmed=confirmed, full_check=full_check,
-                                            on_plan=observed.append)
-            finally:
-                link.close()
-            after = repair.wait_for_edid(edid)
+                                            on_plan=observed.append, route=route.name)
+            after = repair.wait_for_edid(edid, route.factory)
             log('edid_after', **after)
             repair.require(after.get('same_bytes'), f'{outcome}, but the same EDID did not return after reset.')
         except (OSError, RuntimeError, KeyboardInterrupt) as error:
@@ -423,8 +393,12 @@ def main(argv=None, *, update=DIMMING_UPDATE, confirmed=None, full_check=False):
         return outcome, observed[0]
 
 
-def interactive_update(update, target_label, *, check=False, full_check=False, source_labels=None):
+def interactive_update(update, target_label, *, route, check=False, full_check=False, source_labels=None):
     # Bind the user's approval to one device fingerprint and one exact transition.
+    if not (check or full_check):
+        route.require_operation('apply')
+    print(f'Display route: {route.name}')
+    print('Use direct HDMI. Close HDRReset and other monitor tools.')
     logs = Path(os.environ.get('LOCALAPPDATA') or Path.home()) / 'Lenovo27UD10HDRFix' / 'logs'
     logs.mkdir(parents=True, exist_ok=True)
 
@@ -432,7 +406,7 @@ def interactive_update(update, target_label, *, check=False, full_check=False, s
         stamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
         journal = logs / f'{update.name}-{operation}-{stamp}.jsonl'
         return main([operation, '--journal', str(journal)], update=update,
-                    confirmed=confirmed, full_check=full_check)
+                    confirmed=confirmed, full_check=full_check, route=route)
 
     outcome, selected = session('check')
     scope = 'Full Flash prefix' if full_check else f'{len(update.audit_sectors)} audited sectors'

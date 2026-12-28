@@ -1,4 +1,4 @@
-"""Selectable Windows flasher for the Lenovo Legion Pro 27UD-10.
+"""Selectable flasher for the Lenovo Legion Pro 27UD-10.
 
 Select dual-v1.0.1 or V10. V10 routes HDR Auto through 0x2953DB, replaces the
 three static 1D LUTs at 0x20B5F0/0x20B730/0x20B870 with the factory linear
@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import isp_route
 import mst9u6_flash as flash
 import mst9u6_hdr_repair as repair
 import flash_select as plan
@@ -177,6 +178,7 @@ def main(argv=None):
                         help="Preselect a firmware target.")
     parser.add_argument("--version", action="version",
                         version=f"Lenovo 27UD-10 Selectable HDR Flasher {plan.VERSION}")
+    isp_route.add_arguments(parser)
     args = parser.parse_args(argv)
 
     if args.licenses:
@@ -194,15 +196,14 @@ def main(argv=None):
     if args.verify_reference is not None:
         return verify_reference(target, args.verify_reference)
 
-    repair.require(sys.platform == "win32", "Monitor access requires Windows with AMD ADL.")
+    route = isp_route.select(args)
     print(f"Lenovo 27UD-10 selectable HDR flasher ({plan.VERSION})")
     print(f"Selected: {plan.TARGET_LABELS[target]}")
     print("Supported sources include factory, dimming-only, dual-v1.0.1, gamma-v2, and V3 through V10.")
-    print("Use direct HDMI from the supported AMD GPU. Close HDRReset and other monitor tools.")
     print("The read-only check briefly interrupts the display.")
     labels = {entry["prefix_sha"]: name for name, entry in plan.SOURCES.items()}
     return flash.interactive_update(plan.UPDATES[target], plan.TARGET_LABELS[target],
-                                    check=args.check, full_check=args.check_full, source_labels=labels)
+                                    route=route, check=args.check, full_check=args.check_full, source_labels=labels)
 
 
 if __name__ == "__main__":
