@@ -8,8 +8,8 @@ v5 keeps every earlier patch and adds the real fix. When factory calibration
 data is present, the HDR configuration routine sent HDR Auto (picture mode 0)
 down the panel calibration path (native, warm white point) because a
 picture-mode check underflows: `mode - 1` becomes 0xFF for mode 0. The call at
-runtime 0x2956CE is retargeted so HDR Auto takes exactly the HDR Game path
-(standard white point).
+runtime 0x2956CE is retargeted so HDR Auto uses the same static panel setup
+as Game. The later Game preset reload remains separate.
 """
 
 import argparse
@@ -149,8 +149,8 @@ def main(argv=None):
 
     repair.require(sys.platform == 'win32', 'Monitor access requires Windows with AMD ADL.')
     print(f'Lenovo 27UD-10 HDR Auto flasher {plan.VERSION}')
-    print('Fixes the HDR Auto yellow cast: HDR Auto now takes the HDR Game colour path')
-    print('(standard white point) even when factory calibration data is present.')
+    print('HDR Auto uses static panel tables and the same panel white point as Game.')
+    print('Auto keeps the panel LUT. Game later reloads its own Gamma preset.')
     print('Keeps the gamma-v2, v3 and v4 patches. Supported sources: factory, dual-v1.0.1,')
     print('gamma-v2, v3, or v4.')
     print('Use direct HDMI from the supported AMD GPU. Close HDRReset and other monitor tools.')

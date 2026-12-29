@@ -4,9 +4,9 @@ At runtime address 0x2956CE the routine calls the picture-mode predicate 0x389D5
 (returns 0 for picture_mode 0 because `mode - 1` underflows, 1 for modes 1-3).
 When factory calibration data is present, 0 selects the panel calibration path
 (native white point) and 1 selects the white point table path used by Game/Movie.
-The call is retargeted to a `movi r3,1 ; jr r9` sequence (0x29008D), so HDR Auto
-follows exactly the Game path.  The other caller of the predicate (0x37EA60,
-six-axis colour setup) is untouched.
+The call is retargeted to the return-one sequence at 0x29D4BC. Auto and Game
+share static panel initialization. The later mode check at 0x37EA60 still
+allows Game to reload its own preset while Auto keeps the panel LUT.
 
 Returns a new runtime image (bytes starting at runtime address 0x200000)."""
 CALL_SITE = 0x2956CE

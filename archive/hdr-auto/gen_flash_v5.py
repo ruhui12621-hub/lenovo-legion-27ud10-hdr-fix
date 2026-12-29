@@ -33,7 +33,7 @@ sources = {
 }
 P = flash.PREFIX_SIZE
 out = []
-out.append('"""Flash plans for firmware-v5 (v4 + HDR Auto forced down the HDR Game colour path).\n')
+out.append('"""Flash plans for firmware-v5 (v4 plus static panel initialization in HDR Auto).\n')
 out.append('\nFive supported source baselines converge on one 8 MiB image.  All fingerprints are\n')
 out.append('computed from the real images by gen_flash_v5.py.\n\n')
 for name, ws in WRITE.items():

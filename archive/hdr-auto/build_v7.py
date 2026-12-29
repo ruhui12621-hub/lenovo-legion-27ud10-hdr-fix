@@ -1,9 +1,10 @@
 """Build firmware-v7 from the released V6 image.
 
-V7 keeps V6's forced fallback branch and HDR Auto -> HDR Game colour path, but:
-  * changes only HDR Auto's panel-native white-point description to D65
-    (x=0.3127, y=0.3290);
-  * restores each of the seven fallback gamma tables to its own factory bytes.
+V7 keeps V6's shared fallback branch and static panel selection. HDR10 Auto
+bypasses that fallback and retains V6's static LUTs. V7 makes two data edits.
+  * Set the panel white-point parameter shared by Auto and TB400 to D65
+    (x=0.3127, y=0.3290).
+  * Restore each of the seven fallback gamma tables to its own factory bytes.
     The default table is linear (output code = 16 * input code). The six
     panel-specific tables are not overwritten with the default table.
 

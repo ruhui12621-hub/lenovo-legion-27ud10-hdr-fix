@@ -4,6 +4,8 @@ This directory holds the builders, loaders, test scripts, preset reports, and ex
 
 The [official V8 builder](../../src/v8/README.md) reuses the historical build functions to reproduce the exact V7 input and supported migration fingerprints. Generated reference images for V8 are written under `src/v8/`. Historical scripts that expect test images in the current directory should be run from the corresponding tagged checkout.
 
-The report key `dv_mode_c` refers to the block at `0x37EE40`. Earlier reports called it `hdr_auto`. For ordinary HDR10 Auto, see the [V8 detector regression](../../src/v8/verify_gamma_v8.py) and [path comparison](../../docs/v8-handoff.md#区分模式和写表路径).
+**The V6 highlight curve does not affect ordinary HDR10 Auto.** The historical `hdr_auto` label refers to the Dolby Vision mode `0xC` block at `0x37EE40`, now called `dv_mode_c`. The archived `emulator_hdr_auto_equals_game` check covers panel initialization only. Game later reloads its own preset.
+
+Run [the V6 comparison](../../research/verify_v6_gamma.py) from the repository root to check both paths. Restoring all seven factory fallback tables leaves all 3,072 HDR10 Auto entries unchanged. [Results and controls](../../docs/hdr-auto-fix.md#v6-hdr10-auto-comparison) · [中文路径对照](../../docs/v8-handoff.md#区分模式和写表路径)
 
 [Research record](../../docs/hdr-auto-fix.md) · [Original Gamma V2 notes](README-gamma-v2.zh-CN.md)

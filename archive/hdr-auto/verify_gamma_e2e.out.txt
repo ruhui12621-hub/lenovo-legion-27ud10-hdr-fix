@@ -1,3 +1,8 @@
+Archive correction: "hdr_auto" below is the Dolby Vision mode 0xC block at 0x37EE40.
+The alternate-branch count covered only the primary region. The updated test also
+checks 0xC25040. For ordinary HDR10 Auto use research/verify_v6_gamma.py.
+The original console output follows.
+
 dolby_vision    factory   valid   tables=['other', 'other', 'other'] writes=9216 key=[3120, 451, 15235, 14659, 12323, 3891, 12184]
 dolby_vision    factory   badsum  tables=['default', 'default', 'default'] writes=9216 key=[0, 4096, 8192, 12288, 14336, 15360, 16368]
 dolby_vision    factory   absent  tables=['default', 'default', 'default'] writes=9216 key=[0, 4096, 8192, 12288, 14336, 15360, 16368]

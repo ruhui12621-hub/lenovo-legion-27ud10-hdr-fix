@@ -1,7 +1,7 @@
 """Comprehensive offline/emulator verification for firmware-v7.
 
 V7 is V6 with D65 HDR Auto white-point values and factory fallback gamma tables.
-The V6 forced fallback and HDR Auto -> Game colour path must remain active.
+V7 retains the shared forced fallback and the separate HDR10 Auto static LUT path.
 """
 import json
 import struct

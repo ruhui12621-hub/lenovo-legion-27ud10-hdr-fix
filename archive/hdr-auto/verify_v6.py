@@ -1,5 +1,8 @@
-"""Comprehensive verification for firmware-v6 (gamma-v2 + v4 white point + v5 Game path,
-v3 colour-temperature patches at factory bytes)."""
+"""Check V6 panel initialization and the shared Gamma loader separately.
+
+The historical emulator_hdr_auto_equals_game key covers initialization only.
+For the LUT at detector return use research/verify_v6_gamma.py.
+"""
 import json
 import struct
 import sys
@@ -109,7 +112,7 @@ def emulator_auto_equals_game(original, base, candidate):
             n = sum(1 for k in set(f[m]) | set(f[3]) if f[m].get(k) != f[3].get(k))
             assert n == 0 and res[m]['wire'] == res[3]['wire'], (label, m, n)
         assert not any(r['hits'] for r in res.values()), "v3 instructions executed"
-        out[label] = "picture modes 0/1/2 identical to HDR Game; v3 instructions not executed"
+        out[label] = "Modes 0–3 match during panel initialization. Both v3 instructions were skipped."
     RESULTS["emulator_hdr_auto_equals_game"] = out
 
 

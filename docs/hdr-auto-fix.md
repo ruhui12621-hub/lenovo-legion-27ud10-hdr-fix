@@ -2,7 +2,9 @@
 
 [Back to the repair README](../README.md) · [Archived scripts](../archive/hdr-auto/README.md) · [V7 selectable release](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/hdrauto-v7) · [V6 release](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/hdrauto-v6)
 
-The HDR Auto picture mode showed a yellow cast on HDR content, and the highlights of PQ content looked compressed. This record covers the investigation of both, the firmware changes that fix the colour cast, the gamma curve that changes the highlights, and what was and was not verified. All addresses are AEON runtime addresses in the image loaded at `0x200000`.
+**V6 does not apply its highlight curve in ordinary HDR10 Auto.** The change intended to reduce the yellow cast also sends Auto to the original static RGB tables. The highlight curve is present in the shared fallback loader, including the tested Dolby Vision paths. [Compare the two paths in the emulator](#v6-hdr10-auto-comparison).
+
+Addresses below are AEON runtime addresses in the image loaded at `0x200000` unless marked as Flash offsets.
 
 ## Changes in the released firmware
 
@@ -11,13 +13,34 @@ The released image, `firmware-v6.bin` (SHA-256 `d6c0c57b2e11cbbbf89a8a8e104c5929
 | Change | Location | Factory behaviour | Released behaviour |
 | --- | --- | --- | --- |
 | Timed dimming and HDR Auto panel profile | `0x38190F`, `0x380D3F` | See [dual-v1.0.1](technical.md#repair-design) | Unchanged from dual-v1.0.1 |
-| Highlight gamma curve | Seven fallback tables at Flash `0x431F7` to `0x43984`; branch at `0x2935B9` | Uses the factory calibration record when it is valid | Always loads the fallback tables, which now hold the new curve |
+| Highlight gamma curve | Seven fallback tables starting at Flash offsets `0x431F7` through `0x43984`, branch at `0x2935B9` | The shared reader uses a valid calibration record if available | Calls to `0x293576` select the new fallback curve. HDR10 Auto bypasses this reader. |
 | HDR Auto white point in the colour-space table | `0x25D156`, `0x25D15A` (Flash `0x9D1D6`, `0x9D1DA`) | x, y = 0.3150, 0.3350 | x, y = 0.3265, 0.3310, the HDR Game value |
-| HDR Auto colour path | Call at `0x2956CE` | Calls the picture-mode test at `0x389D58` | Calls `0x29D4BC`, which returns 1, so HDR Auto takes the HDR Game path |
+| HDR Auto panel initialization | Call at `0x2956CE` | Calls the picture-mode test at `0x389D58` | Calls `0x29D4BC`, which returns 1. Auto uses the same static panel initialization as Game. Only Game reloads its preset in this comparison. |
 
 Compared with dual-v1.0.1, six 4 KiB sectors differ: `0x10000`, `0x43000`, `0x9D000`, `0xD0000`, `0xD1000`, and `0x1D0000`. From the factory firmware, `0x145000` is added for the dual patch, which gives seven sectors.
 
-Two colour-temperature instructions, at `0x3ABB60` and `0x293174`, were patched in an intermediate build to force neutral colour-temperature gain and colour-space mapping. They are at their factory bytes in the release. `verify_v3_revert.py` shows that neither instruction runs inside the HDR colour configuration routine and that neither function reads the picture mode, so removing them leaves HDR Auto equal to HDR Game.
+V6 restores the factory instructions at `0x3ABB60` and `0x293174`. The [V5/V6 comparison](../archive/hdr-auto/verify_v3_revert.out.txt) found no change in the outputs captured during panel initialization for picture modes 0–3.
+
+## V6 HDR10 Auto comparison
+
+Run `python research/verify_v6_gamma.py` from the repository root with Python 3.12. The [offline test](../research/verify_v6_gamma.py) verifies the V6 image hash and restores the seven factory fallback tables in a copy, recalculating both CRCs. The white point, branch instructions, brightness changes and static panel tables stay identical between the two images.
+
+The HDR10 test starts at `0x297497` with synthetic metadata, Auto selected (setting 0), cfg3, window 0 and mask 1. The dispatcher calls `0x37E825(win, 1)`. Whether the panel record is available or missing, `0x2952B4` loads the original tables at `0x20B5F0 / 0x20B730 / 0x20B870`. The test compares every write to `0xC23840` and the LUT in RAM when the detector returns.
+
+| Test | Entries changed after restoring the seven tables |
+| --- | ---: |
+| HDR10 Auto, valid panel record | 0 / 3,072 |
+| HDR10 Auto, panel record unavailable | 0 / 3,072 |
+| Dolby Vision mode `0xC` loader, cfg3, valid calibration, primary destination | 3,068 / 3,072 |
+
+| LUT input | HDR10 Auto RGB in both images | V6 mode `0xC` output per channel |
+| ---: | ---: | ---: |
+| 768 | 11785 / 11953 / 12284 | 12288 |
+| 896 | 13790 / 13995 / 14351 | 14856 |
+| 960 | 14771 / 14983 / 15364 | 15940 |
+| 1023 | 15727 / 15963 / 16304 | 16380 |
+
+Replacing only the static red slot at `0x20B5F0` with the shoulder in emulator RAM makes all 1,024 red entries follow that curve. Green and blue stay unchanged. With the original static slots, V6, V7 and V8 agree at all 3,072 HDR10 Auto entries. The white-point settings can still differ. [V9 and V10 change those static slots](v8-handoff.md#区分模式和写表路径).
 
 ## Root cause of the HDR Auto yellow cast
 
@@ -29,21 +52,23 @@ During panel initialization at `0x29532C`, `0x2953CF` first calls `0x293211` to 
 
 The reported monitor behaviour was consistent with a valid record. Changing the static descriptor alone left the cast unchanged. V6 also redirects the branch.
 
-Running the routine in the emulator for all four modes and comparing each with HDR Game gives:
+The [early comparison](../archive/hdr-auto/test_modes.out.txt) captured panel configuration with a simulated valid record. It stopped at `0x348627`, before preset reloads. The table describes only that stage.
 
 | Firmware | HDR Auto versus HDR Game | HDR Photo, HDR Movie versus HDR Game |
 | --- | --- | --- |
 | Factory | 930 bytes of output differ | Identical |
-| White point table corrected only | 12 bytes differ: the white point in the panel gamut table | Identical |
-| Released firmware | Identical, including the commands sent to the panel | Identical |
+| V5 branch change only | 12 bytes differ in the panel gamut table | Identical |
+| Full V5 with the white-point change | Identical, including the captured panel commands | Identical |
 
-The 12 remaining bytes in the second row are the white point in the panel gamut table at `0x26D290`: 0.315, 0.335 for HDR Auto against 0.3265, 0.331 for HDR Game. The table correction removes them.
+The remaining differences include the white point in the panel gamut table at `0x26D290`. Auto used (0.3150, 0.3350) and Game used (0.3265, 0.3310). V6 keeps both the branch and white-point changes.
+
+**Auto and Game finish with different LUTs.** In the full V6 HDR10 detector replay, both initially write the same 3,072 entries via `0x347B47`. Game then overwrites them via `0x347B81`. At input 512, Auto retains `7436 / 7524 / 7756` and Game ends at `7480 / 7480 / 7480`.
 
 ## Shared gamma loader tests
 
 [The loader tests](../archive/hdr-auto/verify_gamma_e2e.py) use synthetic calibration data and simulated I/O. They run the firmware CRC, selection, decoder and interpolation code and collect masked 14-bit writes. The table below covers the primary destination `0xC23840`. The alternate mode `0xC` test forces `0x294C75` to return 1 and verifies all 3,072 values at `0xC25040` while the primary region receives none.
 
-**Ordinary HDR10 Auto needs a separate test.** The mode `0xC` block starts after the dispatcher has compared the input mode with `0xC` at `0x37EE17`. The [V8 detector test](../src/v8/verify_gamma_v8.py) instead starts at `0x297497`. In that fixture, Auto is picture setting 0 and `0x37F0B9` calls `0x37E825(win, 1)`. V7 and V8 both write the same static LUTs. See the [trace and red-channel control](v8-handoff.md#区分模式和写表路径).
+The original test labelled `0x37EE40` as `hdr_auto`. Starting there skips the input-mode check at `0x37EE17` and enters the Dolby Vision `0xC` block directly. Both paths can write `0xC23840`. The [HDR10 detector test](../src/v8/verify_gamma_v8.py) preserves the mode decision.
 
 | Entry point | Used by | Calibration record | Factory firmware writes | Released firmware writes |
 | --- | --- | --- | --- | --- |
@@ -71,9 +96,9 @@ In Gamma V2, a valid gamut record can take HDR Auto through `0x295D89`. The forc
 
 ## The highlight gamma curve
 
-The curve follows the knee and Hermite shoulder of the ITU-R BT.2390 EETF. Input codes 0 to 768 are a straight line with output = 16 × input, identical to the factory fallback table. Codes 768 to 1023 form a cubic Hermite segment that starts with slope 16 and ends with slope 0 at 16380. The factory fallback table ends at 16368, so the maximum output is the same to within 12 of 16383 counts.
+This section compares the **shared fallback curve** with the **default linear fallback**. The [curve design](../archive/hdr-auto/curve.py) follows a BT.2390-style Hermite shoulder above input 768. Through 768, both curves give `16 × input`. At 1023, the new table ends 12 counts higher on the 14-bit scale. These are digital values. Peak luminance requires measurement.
 
-| Input code | Factory fallback table | New curve |
+| Input code | Default factory fallback | V6 fallback |
 | --- | ---: | ---: |
 | 256 | 4096 | 4096 |
 | 512 | 8192 | 8192 |
@@ -82,24 +107,22 @@ The curve follows the knee and Hermite shoulder of the ITU-R BT.2390 EETF. Input
 | 960 | 15360 | 15940 |
 | 1023 | 16368 | 16380 |
 
-Because the segment keeps the factory slope at its start and reaches the same end point with zero slope, it lies above the factory table between those two points. The curve therefore does not raise the peak. It redistributes the available output levels inside the top quarter of the input range.
+The table counts distinct codes after truncating the 14-bit output to 8 or 10 bits (right shifts of 6 or 4). This illustrates the trade-off in the fallback curve. It does not predict how many levels a physical panel will display.
 
-| Input codes | Output step per code, factory | Output step per code, new curve | Distinct levels on an 8-bit panel, factory → new | Distinct levels on a 10-bit panel, factory → new |
+| Input codes | Default step | V6 step range | Distinct 8-bit codes, default → V6 | Distinct 10-bit codes, default → V6 |
 | --- | ---: | ---: | ---: | ---: |
 | 768–896 | 16 | 16 to 22 | 33 → 41 | 129 → 129 |
-| 896–960 | 16 | 18 to 19, then falling | 17 → 18 | 65 → 63 |
-| 960–1023 | 16 | 8 falling to 0 | 16 → 7 | 64 → 28 |
+| 896–960 | 16 | 13 to 20 | 17 → 18 | 65 → 63 |
+| 960–1023 | 16 | 0 to 13 | 16 → 7 | 64 → 28 |
 
-- **Codes 768 to about 944 get more separation.** Highlight detail that falls in this range is spread over more panel levels.
-- **Codes above about 944 get less.** The last four codes share one output value, and the panel's bit depth decides how visible this is.
-- **The curve cannot separate values that were already equal before the LUT.** Decompilation of `0x37D24A` → `0x3AA72C` → `0x3A7ED8` shows that all static descriptors (`0x25D138`, `0x25D15E`) declare `MaxLum = 420` nits (and all `Pro 27UD-10` EDID blocks advertise `408.8` nits), and `0x3A7ED8` hard-clips content above `420` nits to `420` nits (`register 0x334 = 420`) before normalizing `[0..420 nits]` to the 10-bit LUT input `[0..1023]`. Thus codes `768..1023` cover highlights *within* `0..420` nits (~223–420 nits in a Gamma 2.2 driving domain), while content > 420 nits is already clipped to code `1023` before the LUT. Furthermore, in V6/V7/V8 ordinary HDR10, `0x2952B4` → `0x3A959C` writes `0x20B5F0 / 0x20B730 / 0x20B870` rather than the `0x293576` fallback tables.
+The last four inputs share one output value. A downstream LUT cannot recover detail already clipped upstream. The static descriptors `0x25D138` and `0x25D15E` specify `MaxLum = 420` nits. The HDR10 replay stubs tone processing at `0x3AA72C`, so it cannot establish the physical clipping threshold or map LUT inputs to measured luminance.
 
 ## Limits of these results
 
 - **The tests set the write mask explicitly.** At `0x29CE5C` the firmware reads a 16-bit mask at `0x564C4C + 0xAC × window + 0x2A`. It scans the bits by shifting at `0x29CF33`. Both `0x1` and `0x2` produced LUT writes in the shared-loader test. A zero mask produced no 14-bit values. Clearing the primary region and programming LUT values are separate operations. The active hardware path and mask on a physical display remain unverified.
 - **The released EXE has not been run on a monitor.** The white-point and branch changes were confirmed on one physical monitor in the build that preceded the release. The release differs from that build only by the two colour-temperature instructions at factory bytes.
 - **The calibration record on the tested monitor was modelled with test data.** Its validity follows from the branch that the monitor was observed to take. Its contents are unknown.
-- **Two functions were not executed.** The multi-table loader at `0x2938C0` depends on boot-time state that the emulator does not reproduce, so it was only read. The colour configuration routine stops in the emulator at `0x348627` with a memory access error for every firmware and mode, so code after that point was not compared.
+- **Test coverage differs by entry point.** The early configuration test stopped at `0x348627`. The newer HDR10 replay follows the detector through return with simulated I/O and system services. It does not cover later settings changes. The multi-table loader at `0x2938C0` was inspected statically.
 - **Call sites must be scanned byte by byte.** Scanning at two-byte steps missed instructions at odd addresses, including the gamma loader's call at `0x293665`.
 
 ## Release contents
@@ -122,8 +145,9 @@ The updater's self-test and `verify_v6.py` pass on the released build. [Build th
 
 | Area | V6 | V7 |
 | --- | --- | --- |
-| HDR Auto panel-native white-point description | x, y = 0.3265, 0.3310 | D65 values x, y = 0.3127, 0.3290 at `0x25D156` and `0x25D15A` |
+| Panel white-point parameter shared by Auto and TB400 | x, y = 0.3265, 0.3310 | D65 values x, y = 0.3127, 0.3290 at `0x25D156` and `0x25D15A` |
 | Seven fallback gamma tables | Highlight shoulder curve | Each table restored independently to its own factory bytes |
+| HDR10 Auto LUT at detector return | Original static panel tables | Same 3,072 values as V6 |
 | Fallback selection | Forced by the branch at `0x2935B9` | Same forced-fallback branch retained |
 | HDR Auto colour path | Retargeted call at `0x2956CE` to `0x29D4BC` | Same call handling retained |
 | HDR Game white point and fixed preset gamma | V6 behaviour | Unchanged |

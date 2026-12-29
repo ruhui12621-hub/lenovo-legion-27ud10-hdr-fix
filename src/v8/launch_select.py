@@ -140,7 +140,7 @@ def select_target(value=None):
         ("Bypass 40-min HDR dimming", "[x]", "[x]"),
         ("Use brighter profile (0) in HDR Auto", "[x]", "[x]"),
         ("Set HDR Auto white point to D65", "", "[x]"),
-        ("Use HDR Game colour path in HDR Auto", "", "[x]"),
+        ("Use static panel tables in HDR Auto", "", "[x]"),
         ("Force fallback in shared DV / mode C loader", "", "[x]"),
         ("Use linear fallback table for cfg3", "", "[x]"),
         ("Use linear fallback table for cfg4", "", "[x]"),

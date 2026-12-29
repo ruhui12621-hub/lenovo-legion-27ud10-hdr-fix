@@ -5,10 +5,10 @@ Patch set (on top of the released dual-patch image):
   A. Replace all 7 compressed fallback gamma tables (320 bytes each) with the
      new BT.2390-style shoulder curve. Covers default descriptor and both
      panel-conditional descriptors so every fallback path loads the new curve.
-  B. Force the calibration reader (0x293576) to always take the fallback
-     branch: the checksum compare `beq r3,r7` at 0x2935B9 becomes two b.nop,
-     so HDR Auto / Dolby Vision always load the firmware table instead of
-     unit calibration data.
+  B. Retarget the checksum branch at 0x2935B9 so both outcomes enter the
+     fallback copy at 0x2935BD. This only affects callers of 0x293576.
+     Gamma V2 can reach it in HDR10 Auto with a valid gamut record.
+     V6–V8 bypass it in HDR10 Auto and use static panel tables instead.
 """
 import struct, sys, zlib
 from pathlib import Path

@@ -1,4 +1,4 @@
-"""Flash plans for firmware-v5 (v4 + HDR Auto forced down the HDR Game colour path).
+"""Flash plans for firmware-v5 (v4 plus static panel initialization in HDR Auto).
 
 Five supported source baselines converge on one 8 MiB image.  All fingerprints are
 computed from the real images by gen_flash_v5.py.

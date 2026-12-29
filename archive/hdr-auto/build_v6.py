@@ -1,11 +1,12 @@
-"""Build firmware-v6: gamma-v2 + HDR Auto white point table (v4) + HDR Auto Game
-path (v5), with the two v3 colour-temperature patches left at their factory bytes.
+"""Build firmware-v6 with the v4 white point and v5 static panel selection.
 
 What is kept
-  * gamma-v2        balanced gamma tables, forced table fallback, no 40-min dimming,
-                    HDR Auto bright profile
+  * gamma-v2        shared fallback shoulder, no 40-min dimming, Auto bright profile
   * v4 (part)       HDR Auto white point table 0x25D138 set to the HDR Game values
-  * v5              call at 0x2956CE retargeted so HDR Auto takes the HDR Game path
+  * v5              call at 0x2956CE selects the original static panel LUTs
+
+Ordinary HDR10 Auto bypasses the seven fallback tables. The shoulder runs in
+the tested Dolby Vision loaders. See research/verify_v6_gamma.py.
 
 What is back to factory
   * v3 PATH A       0x3ABB60  colour-space mapping decision
@@ -13,8 +14,8 @@ What is back to factory
 
 Why this is safe for the v5 fix (verify_v3_revert.py): neither v3 instruction is
 executed inside the HDR configuration routine, neither function nor its call sites
-read the picture mode, and removing both leaves the routine's output byte-identical
-for picture modes 0-3 with HDR Auto still equal to HDR Game.
+read the picture mode, and removing both leaves the captured initialization
+output byte-identical for picture modes 0-3. Game later reloads its own preset.
 """
 import struct
 import sys
@@ -79,7 +80,7 @@ def build_v6(out_path=None):
         candidate[flash_off:flash_off + 4] = new
         print(f"{label}: applied at flash 0x{flash_off:06X}")
 
-    # v5: HDR Auto takes the HDR Game path
+    # v5: Auto uses static panel initialization and skips per-unit gain.
     retarget_call(candidate)
 
     result = finish(candidate)

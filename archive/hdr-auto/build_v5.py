@@ -1,4 +1,4 @@
-"""Build firmware-v5: v4 + force HDR Auto down the HDR Game colour path.
+"""Build firmware-v5 with static panel initialization for HDR Auto.
 
 Why v4 was not enough (found by running the whole HDR configuration routine in
 the emulator and diffing picture mode 0 against mode 3):
@@ -17,8 +17,8 @@ the emulator and diffing picture mode 0 against mode 3):
     point.  That is the yellow cast.
 
 The fix retargets the call at 0x2956CE from the predicate to a function that
-always returns 1, so HDR Auto takes exactly the HDR Game path.  The predicate's
-other caller (0x37EA60, six-axis colour setup for HDR Auto) is untouched.
+always returns 1. Auto shares initial panel setup with Game. The later mode
+check at 0x37EA60 still distinguishes Auto from the Game preset.
 
   runtime 0x2956CE:  e4 1e 8d 14  (jal 0x389D58)  ->  jal 0x29D4BC (movi r3,1; jr r9)
 

@@ -20,7 +20,7 @@ The 8 MiB candidate is bundled inside the single-file EXE. Supported sources:
 factory firmware, dual-v1.0.1, gamma-v2, v3, v4, or v5. All converge on the same
 image. Nothing is written until you type APPLY after a read-only audit.
 
-v6 = gamma-v2 + HDR Auto white point table (v4) + HDR Auto Game path (v5).
+V6 combines the shared Gamma fallback, v4 white point and v5 static panel setup.
 The two v3 colour-temperature instructions (0x3ABB60, 0x293174) hold their factory
 bytes again. Neither runs inside the HDR configuration routine and neither reads the
 picture mode, so the v5 fix is unaffected; the factory colour-temperature RGB gain
@@ -55,13 +55,13 @@ rep("update=plan.V4_UPDATE)", "update=plan.V5_UPDATE)")
 rep("version=f'Lenovo 27UD-10 HDR Auto Flasher {plan.VERSION}'",
     "version=f'Lenovo 27UD-10 HDR Auto Flasher v6 {plan.VERSION}'")
 rep("""    print(f'Lenovo 27UD-10 HDR Auto flasher {plan.VERSION}')
-    print('Fixes the HDR Auto yellow cast: HDR Auto now takes the HDR Game colour path')
-    print('(standard white point) even when factory calibration data is present.')
+    print('HDR Auto uses static panel tables and the same panel white point as Game.')
+    print('Auto keeps the panel LUT. Game later reloads its own Gamma preset.')
     print('Keeps the gamma-v2, v3 and v4 patches. Supported sources: factory, dual-v1.0.1,')
     print('gamma-v2, v3, or v4.')""",
     """    print(f'Lenovo 27UD-10 HDR Auto flasher v6 ({plan.VERSION})')
-    print('Keeps the HDR Auto fix: HDR Auto takes the HDR Game colour path (standard')
-    print('white point) even when factory calibration data is present.')
+    print('HDR10 Auto uses the original static panel LUTs and the Game panel white point.')
+    print('The highlight curve applies to shared fallback loaders including Dolby Vision.')
     print('The two v3 colour-temperature patches are returned to factory bytes.')
     print('Supported sources: factory, dual-v1.0.1, gamma-v2, v3, v4, or v5.')""")
 rep("already match the v5 update.", "already match the v6 update.")

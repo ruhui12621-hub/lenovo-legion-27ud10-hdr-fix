@@ -12,6 +12,7 @@ This directory contains the reference firmware, emulation scripts, and recorded 
 
 | Script | What it checks or produces |
 | --- | --- |
+| [`verify_v6_gamma.py`](verify_v6_gamma.py) | [V6 highlight curve](../docs/hdr-auto-fix.md#v6-hdr10-auto-comparison). Restore the seven factory fallback tables in memory, compare HDR10 Auto and Dolby Vision mode `0xC`, and check the Game reload and V6–V8 Auto LUTs. |
 | [`verify_mst9u6_lut.py`](verify_mst9u6_lut.py) | [Compare Lenovo and MSI static panel LUTs](../docs/mst9u6-comparison.md#reproduce-offline) with the MSI FW.033/120 ZIP. Export RGB values and red-only controls to CSV. Add `--decompile` for symbol-free MSI exports. |
 | [`verify_callback_discovery.py`](verify_callback_discovery.py) | Compare [symbol-free callback discovery](../tools/aeon-decompiler/README.md#无符号验证) with the 27UD-10 emulator. Check registration slots and two destinations at one call site. Add [`--sweep FILE`](../tools/aeon-decompiler/README.md#批量验证动态目标) to trace all 122 descriptor selectors. |
 | [`verify_dual_audit.py`](verify_dual_audit.py) | V10 release hashes, sector set, CRCs, code sites, LUT and AEON simulation. Add `--native-boot --self-test-negative` for native inflation and a broken control. Use `verify_dimming_auto.py` for standalone Dual. |

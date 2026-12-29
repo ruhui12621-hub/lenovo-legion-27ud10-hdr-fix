@@ -14,7 +14,7 @@ Each updater is a single Windows EXE file for 64-bit Windows. Nothing is written
 | Release | Windows EXE | Release notes and SHA-256 | Contents |
 | --- | --- | --- | --- |
 | **Selectable dual / V7** (latest) | [Lenovo-27UD10-HDR-Select-V7.exe](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/hdrauto-v7/Lenovo-27UD10-HDR-Select-V7.exe) | [hdrauto-v7](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/hdrauto-v7) | Choose the unchanged dual-v1.0.1 image or V7 with D65 white-point values and factory fallback gamma. Supports upgrades from V6 and switching in either direction. [What V7 changes](#selectable-dual--v7) |
-| HDR Auto Fix V6 | [Lenovo-27UD10-HDRAuto-Fix-V6.exe](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/hdrauto-v6/Lenovo-27UD10-HDRAuto-Fix-V6.exe) | [hdrauto-v6](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/hdrauto-v6) | Everything in dual-v1.0.1, plus the HDR Auto white-point fix and the highlight gamma curve. [What V6 changes](#hdr-auto-fix-v6) |
+| HDR Auto Fix V6 | [Lenovo-27UD10-HDRAuto-Fix-V6.exe](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/hdrauto-v6/Lenovo-27UD10-HDRAuto-Fix-V6.exe) | [hdrauto-v6](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/hdrauto-v6) | Dual v1.0.1 plus the HDR Auto panel calibration changes. The highlight curve applies to the shared fallback loader used by Dolby Vision. [What V6 changes](#hdr-auto-fix-v6) |
 | Dimming-Auto dual-v1.0.1 (original release) | [Lenovo-27UD10-HDR-Dimming-Auto.exe](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/dual-v1.0.1/Lenovo-27UD10-HDR-Dimming-Auto.exe) | [dual-v1.0.1](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.1) | Skips the HDR brightness drop at 40:01 and switches HDR Auto to the brighter panel profile |
 
 > [!CAUTION]
@@ -226,19 +226,20 @@ In the tested Dolby Vision path, `0x37D200` → `0x293655` → `0x34186D` → `0
 
 ## HDR Auto Fix V6
 
-The V6 release keeps both dual-v1.0.1 changes and adds a fix for the yellow cast of HDR Auto and a highlight gamma curve. [Research record](../docs/hdr-auto-fix.md) · [Source and tests](hdr-auto/README.md)
+**V6's highlight curve does not run in ordinary HDR10 Auto.** V6 keeps both Dual fixes and changes panel calibration to address the yellow cast. The original Gamma test entered Dolby Vision mode `0xC` after the input-mode decision. [Corrected V6 comparison](../docs/hdr-auto-fix.md#v6-hdr10-auto-comparison) · [Source and tests](hdr-auto/README.md)
 
 ### What V6 changes
 
 | Area | Factory firmware | V6 |
 | --- | --- | --- |
-| White point of HDR Auto | Warm. With valid factory calibration data, HDR Auto builds its colour tables from the panel calibration, and its colour-space table holds white point x, y = 0.315, 0.335 | Matches HDR Game: x, y = 0.3265, 0.331, and HDR Auto takes the same colour path as HDR Game |
+| HDR Auto panel white-point parameter | Uses valid unit data when available. The static descriptor specifies x, y = 0.3150, 0.3350. | Uses the same static panel white-point values as Game (0.3265, 0.3310). |
+| Panel LUT in HDR10 Auto | Follows the calibration decision | Uses the three original static tables selected at `0x2952B4`. Auto skips the Game preset reload. |
 | White point of HDR Photo, HDR Movie, and HDR Game | x, y = 0.3265, 0.331 | Unchanged |
 | Gamma in the shared DV / mode `0xC` loader | Factory calibration record when it is valid | The curve follows the default linear fallback through code 768, then rises to 16380 at code 1023 |
-| Gamma in HDR Photo, HDR Movie, HDR Game, and TB400 | Fixed preset tables | Unchanged |
+| Stored Gamma presets for HDR Photo, HDR Movie, HDR Game, and TB400 | Factory preset tables | Table bytes unchanged |
 | HDR brightness drop at 40:01 and HDR Auto panel profile | Drops to 578 at 41:51 | Unchanged from dual-v1.0.1: brightness holds at 1023 |
 
-Ordinary V6 HDR10 Auto uses the three static tables selected at `0x2952B4`. The following highlight curve applies to the shared fallback loader. It gives input codes 768 to about 944 more separate levels and codes above about 944 fewer, which moves visible detail from the very top of the range into the upper highlights. [Curve values and level distribution](../docs/hdr-auto-fix.md#the-highlight-gamma-curve)
+Restoring the seven factory fallback tables in a V6 control changed **0 of 3,072** HDR10 Auto entries and **3,068 of 3,072** entries in the Dolby Vision mode `0xC` test with cfg3. [Fallback curve values and level distribution](../docs/hdr-auto-fix.md#the-highlight-gamma-curve)
 
 ### Install V6
 
@@ -248,7 +249,7 @@ The updater accepts the factory firmware, dual-v1.0.1, and the earlier test buil
 
 ### Verification status
 
-- **Emulator checks pass for the released build.** HDR Auto and HDR Game produce identical colour output, the firmware's own boot-time inflater unpacks the image, and the shared loader writes the highlight curve for the tested calibration states with writing enabled.
+- **Emulator checks.** Auto and Game write the same initial panel LUT. Game then loads its own Gamma preset. The firmware's boot-time inflater unpacks the image, and the tested shared loaders write the highlight curve with mask 1.
 - **The HDR Auto white-point fix was confirmed on one physical monitor** with the build that preceded V6. V6 differs from it only in two colour-temperature instructions that are back at their factory bytes.
 - **V6 itself has not yet been flashed to a monitor.** The monitor's factory calibration data could not be read, so the difference between the highlight curve and the factory calibration curve is not measured.
 
@@ -263,7 +264,7 @@ The selectable updater contains two complete, independently verified targets. Op
 | `1` | Dimming-Auto dual-v1.0.1 (original release) | Exactly the original released image. It skips the 40:01 brightness drop and selects the brighter HDR Auto panel profile. |
 | `2` | HDR Auto Fix V7 | Based on V6. HDR Auto's panel-native white-point description is set to D65 x, y = 0.3127, 0.3290. All seven fallback gamma tables are restored individually to their own factory bytes, while V6's forced-fallback branch and HDR Auto colour-path call remain active. |
 
-The default factory fallback gamma table is linear: output code = 16 × input code for all 1,024 entries. The other six tables are panel-configuration-specific factory tables, not copies of that linear table. V7 restores each one separately.
+The default factory fallback table gives `16 × input` across all 1,024 entries. V7 restores the other six panel-specific tables separately. HDR10 Auto uses the same three static panel LUTs as V6.
 
 V7 does **not** change TMO, Hard Clip, Panel Peak, HDR Game's white point, or the fixed Photo/Movie/Game/TB400 gamma tables. D65 here describes the numeric firmware parameter; the final optical white point still requires instrument measurement.
 

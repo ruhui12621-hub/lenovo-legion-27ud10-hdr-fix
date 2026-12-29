@@ -5,7 +5,7 @@ The 8 MiB candidate is bundled inside the single-file EXE. Supported sources:
 factory firmware, dual-v1.0.1, gamma-v2, v3, v4, or v5. All converge on the same
 image. Nothing is written until you type APPLY after a read-only audit.
 
-v6 = gamma-v2 + HDR Auto white point table (v4) + HDR Auto Game path (v5).
+V6 combines the shared Gamma fallback, v4 white point and v5 static panel setup.
 The two v3 colour-temperature instructions (0x3ABB60, 0x293174) hold their factory
 bytes again. Neither runs inside the HDR configuration routine and neither reads the
 picture mode, so the v5 fix is unaffected; the factory colour-temperature RGB gain
@@ -153,8 +153,8 @@ def main(argv=None):
 
     repair.require(sys.platform == 'win32', 'Monitor access requires Windows with AMD ADL.')
     print(f'Lenovo 27UD-10 HDR Auto flasher v6 ({plan.VERSION})')
-    print('Keeps the HDR Auto fix: HDR Auto takes the HDR Game colour path (standard')
-    print('white point) even when factory calibration data is present.')
+    print('HDR10 Auto uses the original static panel LUTs and the Game panel white point.')
+    print('The highlight curve applies to shared fallback loaders including Dolby Vision.')
     print('The two v3 colour-temperature patches are returned to factory bytes.')
     print('Supported sources: factory, dual-v1.0.1, gamma-v2, v3, v4, or v5.')
     print('Use direct HDMI from the supported AMD GPU. Close HDRReset and other monitor tools.')
