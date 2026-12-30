@@ -2,6 +2,10 @@
 
 [AI 任务入口](../AGENTS.md) · [零 JDK 反编译器](../tools/aeon-decompiler/README.md) · [补丁引擎与驱动接口](../tools/aeon-patchkit/README.md)
 
+## 先判断是否需要修改固件
+
+分析固件行为时，先按[研究流程](firmware-analysis.md)查阅已有结论、失败对照和历史修订，再针对本次镜像实际运行反编译器，核对指令并模拟验证。仅分析时不生成补丁。研究隐藏菜单、工厂模式或 DDC/CI 阻止定时降亮时，先读[已测试方案](research-record.md#previously-tested-dimming-controls)和 [HDRReset 复现记录](research-record.md#hdrreset-vcp-and-alternative-leads)。
+
 ## 按改动选择工具
 
 | 任务 | 需要验证的内容 |

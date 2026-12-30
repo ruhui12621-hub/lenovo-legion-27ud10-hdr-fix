@@ -4,6 +4,8 @@
 
 ## Start here
 
+For investigations without flashing, read [previously tested dimming controls](#previously-tested-dimming-controls) and [HDRReset timing evidence](#hdrreset-vcp-and-alternative-leads) before following the [analysis workflow](firmware-analysis.md).
+
 This record covers the original dimming-only repair. For the current firmware, see the [V11 firmware options](../README.md#firmware-options) and [V10 verification](v10-handoff.md).
 
 The [MST9U6 comparison](mst9u6-comparison.md) traces the static panel LUT path on Lenovo factory, V10 and two MSI MAG 273QP QD-OLED X24 builds. It includes the address map, simulated outputs and open questions about MSI mode selection.
@@ -85,6 +87,34 @@ The boot harness starts at AEON reset entry `0x100` with a host inflater or at t
 | Candidate with decompressed length changed to 4,096 and both CRCs recomputed | The native inflater produced only 4,096 bytes, but the loader still handed off to `0x200100`. A jump or success return alone does not prove complete loading. |
 
 The emulator's normal single-image fixture can log a dual-image CRC failure while falling back to the original bank in all cases. The two known MStar CRC32 fields are verified independently by the repair builder. A boot log line alone is not proof of either field. The interrupted-Flash model is likewise a test of the known CRC32 invariants, not a prediction of the monitor's exact recovery behavior.
+
+## Previously tested dimming controls
+
+**The factory timer can restart. None of the controls below has been shown to disable it permanently.** This index covers the [reference image](../research/reference/README.md) at runtime base `0x200000`. It distinguishes replayable repository tests from supplemental offline observations. All VCP codes and values in the tables are hexadecimal. They describe emulator inputs. Unlisted values and factory controls can change saved settings.
+
+### Repository tests
+
+| Question | Prior result and source |
+| --- | --- |
+| Can [HDRReset](https://github.com/ruhui12621-hub/legionpro27ud10HDRReset) resend the current `0xEF` preset? | [Stable HDR10 replay](#hdrreset-vcp-and-alternative-leads) reset the counter in 10/10 cases. The next reduction followed the last reset by 40:01. See the [original conditional result](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/commit/5d480ddc63d4883237cc5482e243b38cd2b79881) and [timing correction](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/commit/2b3cbd3769e487bca85472e4b6f5869f11ef75ee). |
+| Does restoring full gain prove a reset? | No. [Invalid timing, alternate layout and one-shot skip](#how-to-tell-whether-the-timer-reset) all prevented a reset. The [`0x10` brightness control](../research/runtime_fixtures.py#L503) forced the availability check to pass and still left the timer running. |
+| Can one refresh after the ramp work indefinitely? | The [skipped-initialization case](../research/runtime_fixtures.py#L354) kept internal gain at 144. The [stable-input replay](../research/verify_hdrreset.py) restored 255 and restarted the cycle. Keep those conditions separate. |
+
+### Factory menu and other VCP paths
+
+The following supplemental observations use the same factory bytes and [AEON models](../research/runtime_fixtures.py). The standard `verify_hdrreset.py --long` covers the `0xEF` baseline above. These supplemental cases require separate tests. For static checks use the [decompiler commands](firmware-analysis.md#run-the-decompiler). For replay, use the conditions below and record the entry point and stubs.
+
+| Previously investigated path | Offline observation and limits |
+| --- | --- |
+| Hidden factory menu (隐藏菜单, 工厂菜单, `CheckFactoryKeyStatus`) | With boot reason `0x48ADD3 = 0` and settings `(+0x3D & 3) = 1`, `0x382779` calls `0x3897DE`. Six consecutive `0x80` samples set the factory and burn-in bits and request a settings save. Releasing on the last sample failed. In the menu model, raw `80 / 04 / 80` reached the seventh main item (index 6), then factory page `0x81` at Exit. Slot `0x22AFA8` supplies `0x38A928` at indirect call `0x36F8B8`. Exit alone left the bits set. Physical key timing remains unverified. |
+| `BrunIn` (firmware spelling), `EnergyMenu` and factory flag | Callbacks `0x396685` and `0x3965BA` toggle settings bits `+0x3D & 4` and `+0x41 & 0x40`. With `+0x3D` set to 1, 3, 5 or 7 and the energy bit clear or set, all eight cases still reduced gain from 255 to 254 at second 2,401. Moving focus to a color row could reload the picture and change color temperature. |
+| `0x14` followed by `0x72` | Sequence matters. For Photo on slot 2, `14/0001` or `14/000F` selected internal color field 3 or 4. A subsequent `72/7800` cleared that field and reached `0x39532F → 0x38DD99 → … → 0x37D2DE`. The timer went from 1,800 to 0. With `14/0006` it stayed at 1,800. Testing each command on a fresh fixture misses this dependency. Gamma also changed. |
+| `0xDC = 0x0002` and `0xEF = 0x0002` | Each reset the timer without changing the HDR preset in all ten stable cases. DC branches at `0x394FB0` to the call at `0x394FD4`, then `0x391DC6`. With the internal color field at 3 or 4, DC changed Gamma readback from `6400` to `7800`. Unlisted EF value 2 reached the reapply call at `0x3945E8`. The factory capability string omits DC and does not list 2 for EF. Neither is a validated device command for this purpose. |
+| Other settings and controls | `0C/0002` and the extended `7B/0031` request with extra byte `02` could reload color settings. In independent Photo cases `10/0064`, `12/0032`, `14/0006`, `72/7800`, `F9/0001`, `EA/0001`, `FA/00EF` and `FC/0000` left the counter at 1,800. This does not rule out other states or sequences. |
+
+For the supplemental DDC/CI cases the simulation started at `0x2A0AE3` with a decoded receive queue and modeled transport. The input was stable, single-window HDR10 with DDC/CI enabled unless testing a negative control. The [baseline](../research/verify_hdrreset.py) enters later at `0x393869`. Check settings and delayed save requests as well as timer RAM. Both DC and same-preset EF produced modeled EEPROM write requests. No monitor was contacted in these replays.
+
+**Open questions.** Physical key sampling, actual settings persistence, and measured luminance under controlled refresh schedules still need hardware evidence. To investigate another route, specify which gate, state change or side effect differs from these cases and test that difference.
 
 ## HDRReset, VCP and alternative leads
 

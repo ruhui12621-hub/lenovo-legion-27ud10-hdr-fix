@@ -18,7 +18,7 @@ Both firmware options skip the timed brightness drop at **40:01** of stable HDR 
 - **Check without writing.** Use `--check-full` to verify the entire firmware prefix on the monitor or `--check-backup` to inspect an existing backup offline.
 - **Display and driver checks.** V11 separates the [display driver](src/README.md#display-routes) from the Flash writer. After confirmation, V11 rechecks the connection, display identity and write plan. A mismatch stops the update.
 
-[Quick start](#quick-start) · [Firmware behavior](#what-changes-after-40-minutes) · [Verify the download](#integrity-and-verification) · [Build V11](docs/build-release.md#build-the-v11-selector)
+[Quick start](#quick-start) · [Firmware behavior](#what-changes-after-40-minutes) · [Verify the download](#integrity-and-verification) · [Build V11](docs/build-release.md#build-the-v11-selector) · [Firmware research and prior findings](#ai-development-tools)
 
 ## Quick start
 
@@ -191,7 +191,9 @@ Get-FileHash -Algorithm SHA256 .\Lenovo-27UD10-HDR-Select-V11.exe
 
 ## AI development tools
 
-Start with [AGENTS.md](AGENTS.md) and the [tool map](tools/README.md) to see which tools to reuse, configure or adapt for another firmware build, monitor or GPU driver. The [zero-JDK AEON R2 decompiler](tools/aeon-decompiler/README.md) works on decoded runtimes. [Patchkit](tools/aeon-patchkit/README.md) handles extraction, assembly, repacking, differential simulation and transport adapters. Relocate the [27UD-10 checkpoints](#function-chain-and-register) before applying them to another build.
+For firmware questions, start with [AGENTS.md](AGENTS.md) and the [analysis workflow](docs/firmware-analysis.md). The [factory menu and DDC/CI research index](docs/research-record.md#previously-tested-dimming-controls) lists prior results, side effects and open questions about timed dimming.
+
+Use the [tool map](tools/README.md) to choose components for another firmware build, monitor or GPU driver. The [zero-JDK AEON R2 decompiler](tools/aeon-decompiler/README.md) works on decoded runtimes. [Patchkit](tools/aeon-patchkit/README.md) handles extraction, assembly, repacking, differential simulation and transport adapters. Relocate the [27UD-10 checkpoints](#function-chain-and-register) before applying them to another build.
 
 [Lenovo and MSI MST9U6 comparison](docs/mst9u6-comparison.md) · [Porting and verification workflow](docs/dual-verification-workflow.md) · [Build the Windows updater](docs/build-release.md) · [Source and tests](src/README.md)
 

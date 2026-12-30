@@ -2,6 +2,8 @@
 
 `aeon_export.py` 用 pypcode 解析 AEON 指令，通过 Ghidra 12.2 的原生 `decompile.exe` 导出伪 C。运行时不启动 Java。输入是**解压并拼接后的运行时镜像**，不能直接传 8 MiB Flash 文件。
 
+分析固件行为前先[查阅已有研究](../../docs/firmware-analysis.md#establish-what-is-already-known)。27UD-10 原厂样本可直接使用[带哈希、导出状态和调用点检查的命令](../../docs/firmware-analysis.md#run-the-decompiler)。下方示例介绍参数用法。引用旧伪 C 时注明来源，只有实际执行导出并检查结果后才能说本次已反编译。
+
 ## 运行环境
 
 仓库提供脚本、协议 ID、已修复的 AEON SLEIGH 源码（[`sleigh/`](sleigh/)）和 27UD-10 符号预设。已有本地运行包时，把环境变量指向包含 `decompile.exe` 的目录即可，无需复制文件进仓库。
@@ -23,8 +25,8 @@ $env:AEON_RUNTIME = 'C:\path\to\runtime'
 ```powershell
 $dec = "tools/aeon-decompiler"
 python tools/aeon-patchkit/mstar_patch_engine.py -i research/reference/original-8m.bin --runtime-out work/before.bin
-python "$dec/aeon_export.py" -i work/before.bin -o work/full --symbols "$dec/presets/symbols_27ud10.json" --workers 6
-python "$dec/aeon_export.py" -i work/before.bin -o work/single --symbols "$dec/presets/symbols_27ud10.json" --only HDR_InitPanelColorConfig,0x3851FE --no-deep-scan
+python "$dec/aeon_export.py" -i work/before.bin -o work/full --symbols "$dec/presets/symbols_27ud10.json" --workers 6 --strict
+python "$dec/aeon_export.py" -i work/before.bin -o work/single --symbols "$dec/presets/symbols_27ud10.json" --only HDR_InitPanelColorConfig,0x3851FE --no-deep-scan --strict
 ```
 
 陌生版本先去掉 `--symbols`，根据实际布局指定 `--base` 和 `--ram`。已知地址可直接用 `--only 0x地址`。新构建使用 [Patchkit](../aeon-patchkit/README.md) 的 `--runtime-out` 输出修改后的镜像，再对照相同入口。

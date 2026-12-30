@@ -1,6 +1,6 @@
 # Offline firmware research
 
-This directory contains the reference firmware, emulation scripts, and recorded evidence for the Lenovo Legion Pro 27UD-10. For the investigation and step-by-step reproduction commands, start with the [research handoff](../docs/research-record.md#reproduce-the-offline-results).
+This directory contains the reference firmware, emulation scripts, and recorded evidence for the Lenovo Legion Pro 27UD-10. For a firmware question, follow the [analysis workflow](../docs/firmware-analysis.md). Check [prior menu and DDC/CI findings](../docs/research-record.md#previously-tested-dimming-controls) before testing another dimming workaround. The [original repair walkthrough](../docs/research-record.md#reproduce-the-offline-results) covers the archived dimming-only patch.
 
 ## Inputs and evidence
 
@@ -12,6 +12,7 @@ This directory contains the reference firmware, emulation scripts, and recorded 
 
 | Script | What it checks or produces |
 | --- | --- |
+| [`verify_hdrreset.py`](verify_hdrreset.py) | [Same-preset VCP `0xEF`](../docs/research-record.md#hdrreset-vcp-and-alternative-leads) on the factory image. Run `python research/verify_hdrreset.py --long` for stable HDR10, negative controls, post-ramp recovery and three schedules. Starts at the decoded handler. Other VCP values and factory-menu navigation require separate tests. |
 | [`verify_v6_gamma.py`](verify_v6_gamma.py) | [V6 highlight curve](../docs/hdr-auto-fix.md#v6-hdr10-auto-comparison). Restore the seven factory fallback tables in memory, compare HDR10 Auto and Dolby Vision mode `0xC`, and check the Game reload and V6–V8 Auto LUTs. |
 | [`verify_mst9u6_lut.py`](verify_mst9u6_lut.py) | [Compare Lenovo and MSI static panel LUTs](../docs/mst9u6-comparison.md#reproduce-offline) with the MSI FW.033/120 ZIP. Export RGB values and red-only controls to CSV. Add `--decompile` for symbol-free MSI exports. |
 | [`verify_callback_discovery.py`](verify_callback_discovery.py) | Compare [symbol-free callback discovery](../tools/aeon-decompiler/README.md#无符号验证) with the 27UD-10 emulator. Check registration slots and two destinations at one call site. Add [`--sweep FILE`](../tools/aeon-decompiler/README.md#批量验证动态目标) to trace all 122 descriptor selectors. |
