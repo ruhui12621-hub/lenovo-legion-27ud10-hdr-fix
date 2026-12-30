@@ -116,7 +116,7 @@ def test_same_preset_reset_to_panel():
     assert cpu.lb(SETTINGS + 0x9D) == 1
     assert cpu.lh(0x48ADC0) & 1
     assert wire_bytes == [0x60, 0, 0x5E, 3, 255]
-    print('Same-preset VCP 0xEF/0x09: ' + ' -> '.join(hex(address) for address in visited)
+    print('Same-preset VCP 0xEF/0x09 with 0x36A03A forced to 0 | ' + ' -> '.join(hex(address) for address in visited)
           + ' | first complete panel transaction ' + bytes(wire_bytes).hex(' '))
 
 
@@ -305,8 +305,8 @@ def test_temperature_waits():
 
 def apply_same_profile_reset(cpu, wire, edges):
     cpu.mem.extend(bytes(0x300000))
-    # Substitute input status and hardware register operations. Keep the
-    # DDC handler, HDR reapply, and panel gain setter in the original code.
+    # Force availability at 0x36A03A and model input status and hardware operations.
+    # This isolates reapply and panel writes. See verify_vcp_gates.py for admission.
     for address, result in (
         (0x384775, 1), (0x296074, 1), (0x359559, 0), (0x36A03A, 0),
         (0x347AFF, 0), (0x347AF3, 0), (0x29D246, 0),
@@ -501,6 +501,7 @@ def test_hdr_configuration():
 
 
 def test_brightness_command():
+    # Force acceptance to isolate the write. verify_vcp_gates.py checks the real HDR rejection.
     cpu, wire, edges = display_fixture()
     cpu.sh(SECONDS, 2400)
     cpu.r[15] = 0x480000
@@ -519,4 +520,4 @@ def test_brightness_command():
     edges.clear()
     run_sampled_second(cpu)
     assert gain_word(wire) == 1019
-    print('VCP 10 writes full panel gain in HDR. The original dimming event still follows.')
+    print('Forced 0x36A03A=0 for VCP 10. Full panel gain restored. Timer unchanged.')

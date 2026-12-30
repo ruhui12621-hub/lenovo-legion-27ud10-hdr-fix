@@ -14,12 +14,12 @@ For example, these searches cover several names for the same 27UD-10 questions. 
 
 ```powershell
 git rev-parse HEAD
-$terms = '隐藏菜单|工厂菜单|降亮|CheckFactory|FACTORY_MODE|BrunIn|BurnIn|EnergyMenu|HDRReset|DDC/?CI|VCP|3851fe|48418e|37d2de|38dd99|39532f|394fd4'
+$terms = '隐藏菜单|工厂菜单|降亮|HDR ?拦截|计时器清零|36a03a|36a2db|CheckFactory|FACTORY_MODE|BrunIn|BurnIn|EnergyMenu|HDRReset|DDC/?CI|VCP|3851fe|48418e|37d2de|38dd99|39532f|394fd4'
 git grep -n -I -i -E $terms -- '*.md' '*.py' '*.cpp' '*.json'
 git log --all -i --oneline -G $terms -- '*.md' '*.py' '*.cpp' '*.json'
 ```
 
-**Example baseline.** The [same-preset replay](research-record.md#hdrreset-vcp-and-alternative-leads) already establishes a conditional reset. For a different VCP request, ask whether it reaches the same store with the preset, color settings and input held constant. Separate a new path from a new effect.
+**Example baseline.** Check [HDR gating by command](research-record.md#hdr-gating-by-vcp-command) with `python research/verify_vcp_gates.py`. Reproduce the entry rejection of `0x10` and the later color rejection with a successful reset for `0xEF` before interpreting `0x36A03A` in a new caller. The [same-preset replay](research-record.md#hdrreset-vcp-and-alternative-leads) already establishes a conditional reset. For a different VCP request, ask whether it reaches the same store with the preset, color settings and input held constant. Separate a new path from a new effect.
 
 ## Run the decompiler
 

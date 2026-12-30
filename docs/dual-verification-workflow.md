@@ -4,7 +4,9 @@
 
 ## 先判断是否需要修改固件
 
-分析固件行为时，先按[研究流程](firmware-analysis.md)查阅已有结论、失败对照和历史修订，再针对本次镜像实际运行反编译器，核对指令并模拟验证。仅分析时不生成补丁。研究隐藏菜单、工厂模式或 DDC/CI 阻止定时降亮时，先读[已测试方案](research-record.md#previously-tested-dimming-controls)和 [HDRReset 复现记录](research-record.md#hdrreset-vcp-and-alternative-leads)。
+分析固件行为时，先按[研究流程](firmware-analysis.md)查阅已有结论、失败对照和历史修订，再针对本次镜像实际运行反编译器，核对指令并模拟验证。仅分析时不生成补丁。研究隐藏菜单、工厂模式或 DDC/CI 阻止定时降亮时，先读[已测试方案](research-record.md#previously-tested-dimming-controls)、[HDRReset 复现记录](research-record.md#hdrreset-vcp-and-alternative-leads)和[逐条命令的 HDR 拦截机制与计时器清零结果](research-record.md#hdr-gating-by-vcp-command)。
+
+用 `python research/verify_vcp_gates.py` 复核时，区分入口拒绝、写设置后跳过重载、重载中跳过颜色操作和未能重新启用 HDR。`0x36A03A` 返回 1 只说明当前调用所检查的操作被拒绝。要判断是否清零，还要追到 `0x37D2DE` 并核对 `0x48418E` 的前后值。
 
 ## 按改动选择工具
 
