@@ -6,7 +6,7 @@
 
 For investigations without flashing, read [previously tested dimming controls](#previously-tested-dimming-controls), [HDR gating by VCP command](#hdr-gating-by-vcp-command) and [HDRReset timing evidence](#hdrreset-vcp-and-alternative-leads) before following the [analysis workflow](firmware-analysis.md).
 
-This record covers the original dimming-only repair. For the current firmware, see the [V11 firmware options](../README.md#firmware-options) and [V10 verification](v10-handoff.md).
+This record covers the original dimming-only repair and subsequent factory-firmware tests. For the live connection, see [ISP entry and exit](isp.md). For the current firmware, see the [V11 firmware options](../README.md#firmware-options) and [V10 verification](v10-handoff.md).
 
 The [MST9U6 comparison](mst9u6-comparison.md) traces the static panel LUT path on Lenovo factory, V10 and two MSI MAG 273QP QD-OLED X24 builds. It includes the address map, simulated outputs and open questions about MSI mode selection.
 
@@ -18,7 +18,7 @@ The [reference directory](../research/reference/README.md) contains the exact or
 
 | Question | Evidence and conclusion |
 | --- | --- |
-| Where did the 40-minute event come from? | The original AEON tick and display callback ran in stable HDR Photo and TB400. The first panel write was `1019` at second `2401`. The last was `578` at second `2511`, a total of 111 writes to `0x005E` in each mode. See the [timeline](../README.md#gain-timeline) and [runtime harness](../research/verify_runtime.py). |
+| Where did the 40-minute event come from? | The original AEON tick and display callback ran in stable HDR Photo and TB400. The first panel write was `1019` at second `2401`. The last was `578` at second `2511`, a total of 111 writes to `0x005E` in each mode. See the [timeline](../README.md#gain-timeline), [runtime checkpoints](technical.md#function-chain-and-register) and [runtime harness](../research/verify_runtime.py). |
 | Did the patch change the rest of the runtime? | Whole-image decompression and comparison found a single four-byte instruction change. Both patched modes ran for 2,701 simulated seconds without timed dimming writes. Ordinary HDR/SDR gain, same-preset reset, low-power-preference, and selected maintenance paths were checked separately. |
 | Can the firmware's own loader read the candidate? | The original loader and its actual raw inflater ran in the AEON emulator with hardware models. Both original and candidate produced their full expected 2,054,576 decoded bytes before handing off. The trailer and short-size controls below explain the strength and limits of this conclusion. |
 | Did actual Flash change? | The initial audit matched the original image. Apply verified all three sectors as written. A separate read-only session read all ten audited sectors twice and matched the candidate. The three target sectors differed from the original and the seven guard sectors still matched it. The same EDID returned, and HDMI 240 Hz, 10-bit HDR and DDC/CI responded afterward. |
@@ -232,7 +232,7 @@ The [earlier runtime tests](../research/runtime_fixtures.py#L354) isolate the pa
 
 Before and after the flash, live DDC/CI spot checks were useful for confirming link and scaler responsiveness. They were not synchronized with a measured dimming event. In particular, a steady `VCP 0x10` value is not evidence that internal panel gain stayed fixed. The panel profile at `0x001E`, gain at `0x005E`, and the low-power setting at `0x00A0` are separate commands. Idle maintenance checks at 25, 30, 35, 40 and 45 minutes found no panel writes without an active maintenance event. Separate EL/OFF sensing tests showed temperature-related waits around 20 minutes at selected stages. Those waits do not identify the 40-minute path or establish the behavior of every OLED protection feature.
 
-The AMD HDMI MStar ISP bridge at 7-bit address `0x49` is the confirmed Flash transport. The SERDB investigation at `0x59` did not establish a working live RAM read or write for the timer or gain. An EDID response, an address probe, and a successful Flash read verify different things. No supported RAM-only bypass or recovery path has been demonstrated. The older probes and distinctions are recorded in the [archived acquisition notes](archive/KNOWN_STATUS.md).
+See [the ISP transaction table](isp.md#entry-and-read-transactions) for the confirmed AMD HDMI Flash path. The SERDB investigation at `0x59` did not establish a working live RAM read or write for the timer or gain. An EDID response, an address probe, and a successful Flash read verify different things. No supported RAM-only bypass or recovery path has been demonstrated. The older probes and distinctions are recorded in the [archived acquisition notes](archive/KNOWN_STATUS.md).
 
 The shipping writer uses AMD ADL only. NVIDIA has a possible Windows transport through [NVAPI I²C](https://docs.nvidia.com/nvapi/group__i2capi.html), but Nvidia/Intel Flash sessions were never verified. A future NVIDIA backend would first need to pass an ISP identity check, duplicate reads of the target ranges, and the read-only 128-byte transport test. Passing ordinary DDC/CI is insufficient. No NVIDIA or Intel support was added to the release.
 
@@ -240,7 +240,7 @@ Windows' user-mode monitor API exposes [DDC/CI VCP operations](https://learn.mic
 
 ## Reproduce the offline results
 
-For a fresh checkout, start with the [complete offline walkthrough](../archive/README-pre-v8.md#decompress-and-rebuild-offline). The commands below also cover the standalone Flash model and the additional boot control cases. The commands in this section reproduce the archived dimming-only firmware. For a live read-only audit of supported firmware, use `Lenovo-27UD10-HDR-Dimming-Auto.exe --check`.
+For a fresh checkout, start with the [complete offline walkthrough](../archive/README-pre-v8.md#decompress-and-rebuild-offline). The commands below also cover the standalone Flash model and the additional boot control cases. The commands in this section reproduce the archived dimming-only firmware. For current firmware use the [V11 offline procedure](reproduce.md) or the [read-only monitor checks](reproduce.md#check-your-monitor-without-writing).
 
 From the repository directory in PowerShell, build the offline candidate and run the simulated writer and encoder. Use new output paths if these files already exist.
 

@@ -1,12 +1,12 @@
 # Technical notes
 
-[Back to the download and quick start](../README.md)
+[Task index](../README.md#documentation) · [V11 sector changes](#deployed-changes-in-spi-flash) · [Standalone Dual](#building-the-patch) · [Image hashes](#image-hashes) · [Risks](#risks-and-recovery)
 
-For the investigation history, matched hardware audit results, and runnable AEON checks, see the [research handoff](research-record.md).
+**V11 is the selector version.** It installs Dual v1.0.1 or HDR Auto Fix V10. The addresses below refer to the [reference image](../research/reference/README.md) and its derived builds. [Release verification](reproduce.md) and [original dimming research](research-record.md) cover different generations.
 
 ## Supported hardware path
 
-The Windows executable uses AMD ADL over direct HDMI to reach the MStar ISP bridge. It uses fixed ADL indices `adapter=0` and `display=4`, as tested on one unit. The monitor EDID, Flash parameters, and the [verified Flash range](#image-hashes) must also match. The [optional backup guide](backup.md) documents source-image acquisition.
+See [connection support](reproduce.md#firmware-and-gpu-compatibility), [ISP entry and read transactions](isp.md#entry-and-read-transactions) and [backup acquisition](backup.md#read-an-original-backup). The Flash checks depend on the launcher used.
 
 ## Firmware timing
 
@@ -14,17 +14,69 @@ The periodic display handler at `0x3814E7` consumes a one-second timer event. Wi
 
 The [gain timeline](../README.md#gain-timeline) came from executing the firmware timer and display callbacks in an AEON simulator. It shows panel I²C gain commands under stable HDR in two presets. It does not measure light output or prescribe a gain for other brightness paths.
 
+### Function chain and register
+
+Use **AEON runtime addresses** for the code and RAM below. Results are from the 27UD-10 emulator fixtures.
+
+| Behavior | Entry and decision | What to check |
+| --- | --- | --- |
+| Timed dimming | Tick `0x397165` sets the one-second flag `0x48AD6F`. Handler `0x3814E7` reaches `0x38190F`. | Factory calls `0x3851FE`. Both options resume at `0x381913`. [Timed writes to `0x005E`](../README.md#gain-timeline) fall from 111 to 0 in the 45:01 test. |
+| Manual brightness | Setter `0x341E71` still reaches the shared panel writer `0x38142E`. | The [gain writer](research-record.md#firmware-map-and-patch) can still update `0x005E`. [VCP availability](research-record.md#commands-rejected-at-entry) is checked earlier. |
+| HDR Auto brightness profile | Selector `0x380CF6` branches at `0x380D3F`. Both options take `0x380D2E`. | [Panel register `0x001E`](../research/verify_dual_audit.py) changes from profile 1 to 0 for Auto. TB400 keeps profile 1. |
+| HDR10 Auto panel LUT | Start at `0x297497` with Auto selected (setting 0). Dispatcher `0x37EBB1` calls `0x37E825(win, 1)` at `0x37F0B9` for HDR10. | [Trace the RGB sources and writes](#hdr10-auto-trace). Option `2` matches the linear target at all 3,072 points in this test. |
+| White point | `0x37BE5E` selects a static descriptor by picture mode. `0x3AB62C` prepares the [two matrix inputs](../README.md#hdr10-picture-modes-with-hdr-auto-fix). | At `0x3ABDBC` inspect both the panel (`r4`) and mapping target (`r5`) passed to `0x3A8C11`. |
+| Preset Gamma reload | After panel setup, `0x37EA60` still calls `0x389D58`. Modes 1–3 call `0x38EDD1` at `0x37EB89`. | Track both `0x347B47` and `0x347B81`. [Read the LUT at detector return](../README.md#hdr10-picture-modes-with-hdr-auto-fix). |
+
+**Identify the input before tracing LUT writes.** Dolby Vision mode `0xC` can also write `0xC23840`. Start at `0x297497` to preserve the mode decision. The entry at `0x37EE40` is already on the Dolby Vision path.
+
+The [full gain trace](research-record.md#firmware-map-and-patch) covers gain RAM `0x48418A`, wrapper `0x341E4A`, scaling at `0x3DD694`, indirect dispatch through RAM `0x55018C` and the I²C transfer at `0x3503AF` to panel address `0x30`.
+
+## HDR10 Auto Fix
+
+### HDR10 Auto trace
+
+The [HDR10 Auto replay](../research/verify_hdr10_presets.py) starts at `0x297497` with synthetic HDR10 metadata, Auto selected, a valid panel record, cfg3, window 0, write mask 1 and inversion off.
+
+| Stage | Checkpoints in execution order |
+| --- | --- |
+| Select | `0x29532C` requests the record via `0x293211`. On success, `0x2956CE` calls `0x29D4BC`, which returns 1. Both success and failure reach the static path at `0x2953DB`. |
+| Load | `0x2952B4` reads R `0x20B5F0`, G `0x20B730` and B `0x20B870`. `0x3A88A6` receives the 960 bytes. |
+| Write | `0x3A959C` selects `0x29D2B3`. `0x29CE18` builds the values. Capture the `0x3FFF` masked writes at `0x347B47` to `0xC23840 + channel × 0x800 + 2 × x`. |
+
+The target is **`16 × x`** for each channel at every input code from 0 to 1023. The HDR Auto Fix builder copies 320 bytes from factory address `0x203177` into each RGB slot and sets the panel white-point descriptor to D65. At runtime the loader reads the three slots, producing `8192 / 8192 / 8192` at input 512 with **0 of 3,072** values outside target.
+
 ## Repair design
 
 ### V10 selectable updater
 
-The V10 selector double-reads 26 audit sectors. Before a write it verifies the full 1,908,736-byte prefix. The live tail is preserved. It writes the ordered differences between the matched source and selected target, verifies the immediate neighbors around each erase, reads each page and written sector back, then verifies all 26 audit sectors. For factory → V10 the order is `0x10000, 0x4B000, 0x9D000, 0xD1000, 0x145000, 0x1D0000`. See the [generated plans](../src/v10/flash_select.py).
+The current [V11 selector](../src/v10/README.md) uses the same two payloads as the historical V10 EXE. See [the live check and confirmation sequence](isp.md#what-v11-verifies) for V11. The [generated plans](../src/v10/flash_select.py) specify exact sector order for each source and target. For example, the selector writes `0x010000 → 0x145000 → 0x1D0000` for factory → Dual. The [standalone updater](#writing-and-verifying-flash) writes those sectors in a different order. Switching Dual ↔ V10 changes five sectors in either direction. [Source coverage](v10-handoff.md#兼容范围与扇区数)
 
-On main, the launcher binds confirmation to the checked EDID hash, source and target prefix hashes and sector order. A mismatch requires a fresh check. The quick check samples sectors. Use `--check-full` for read-only prefix verification. If a page journal write fails after erase, the writer attempts to finish and verify the current sector and stops before another erase. Hardware errors still stop immediately. If the device may be partially written, keep power and HDMI connected, preserve the journal and seek hardware assistance. Do not assume a retry can recover a mixed image.
+### Deployed changes in SPI Flash
+
+When updating from factory firmware to **option `2`**, V11 rewrites six 4 KiB sectors. These are **Flash offsets** for the reference image.
+
+| Sector | Contents |
+| --- | --- |
+| `0x010000` | Main image CRC32 at `0x010014` |
+| `0x04B000` | Three 320-byte static tables at `0x04B670–0x04BA2F` inclusive |
+| `0x09D000` | D65 coordinates at `0x09D1D6` (AEON `0x25D156` and `0x25D15A` in descriptor `0x25D138`) |
+| `0x0D1000` | Compressed code for the panel calibration decision |
+| `0x145000` | Compressed code for the two original Dual fixes |
+| `0x1D0000` | Package CRC32 at `0x1D0C40` |
+
+### Changes in the decompressed AEON code
+
+| Runtime address | Factory | HDR Auto Fix (option `2`) |
+| --- | --- | --- |
+| `0x38190F` | `E4 00 71 DE` calls the dimming routine | `80 01 80 01` resumes at `0x381913` |
+| `0x380D3F` | `20 C1 00` selects profile 1 for Auto | `20 C3 BC` selects profile 0 via `0x380D2E` |
+| `0x2956CE` | `E4 1E 8D 14` calls `0x389D58` | `E4 00 FB DC` calls `0x29D4BC` to select the static path |
+
+## Standalone Dual v1.0.1
 
 ### Building the patch
 
-The following byte ranges and 27-sector procedure describe the **standalone Dual v1.0.1 updater**.
+This section describes the **standalone Dual v1.0.1 updater**. Its sector order and 27-sector audit apply only to that launcher.
 
 The factory image builder checks the original SHA-256 and CRC32 values. At `0x38190F` it replaces the call to the timed dimming routine with two NOPs. At `0x380D3F` it redirects HDR Auto to the existing profile `0` branch. Both local DEFLATE rewrites preserve the stream length. The builder compares the complete decoded runtime with the expected result and recomputes the main image and package CRCs.
 
@@ -52,35 +104,7 @@ The update uses 128-byte programming chunks. A write interrupted before the cove
 
 ### AMD ADL read and write commands
 
-Read and program operations use `ADL2_Display_DDCBlockAccess_Get` in an open ISP session. The tested route uses adapter `0`, display `4`, and option `0x10` when receiving bytes or `0x00` for send-only calls. The frames start with `0x92`, the address byte for the MStar ISP bridge at 7-bit address `0x49`.
-
-```python
-self.transfer = self.dll.ADL2_Display_DDCBlockAccess_Get
-result = self.transfer(
-    self.context, 0, 4, 0x10 if size else 0, 0,
-    len(sent), tx, ct.byref(length), rx,
-)
-```
-
-**Read a 256-byte Flash page.** SPI command `0x03` takes a three-byte address. The bridge accepts the command with `0x10`, returns the data with `0x11`, and ends the transaction with `0x12`.
-
-```python
-try:
-    self._xfer(b'\x92\x10\x03' + address.to_bytes(3, 'big'))
-    page = self._xfer(b'\x92\x11', 256)
-finally:
-    self._xfer(b'\x92\x12')
-```
-
-**Program one 128-byte chunk.** After `APPLY` and the pre-write audit, the writer sends Write Enable (`0x06`) and checks the latch, sends SPI command `0x02`, and polls Flash status. The guarded `_write_spi` sends `b'\x92\x10' + command` and ends with `b'\x92\x12'`.
-
-```python
-self._enable_write()
-self._write_spi(b'\x02' + address.to_bytes(3, 'big') + data)
-self._finish_mutation(0.5)
-```
-
-[ADL adapter](../src/isp_adl.py) · [MStar protocol](../src/mstar_isp.py) · [Display and Flash checks](../src/mst9u6_hdr_repair.py) · [Guarded writer with erase and readback checks](../src/mst9u6_flash.py)
+The [ISP reference](isp.md) follows the calls from the launcher through the transport, including the [ADL byte sequence](isp.md#entry-and-read-transactions), [write guards](isp.md#what-v11-verifies) and [when the writer withholds reset](isp.md#exit-and-journal). The audit sizes above are specific to their launchers.
 
 ## Risks and recovery
 
@@ -138,7 +162,7 @@ The following checks cover the standalone Dual release and its predecessors. See
 
 ## Source and offline checks
 
-For V10, start with the [selector source and tests](../src/v10/README.md) and [offline audit](../README.md#decompress-and-rebuild-offline). The files below implement the original standalone Dual updater.
+For the V11 selector, see the [source map](../src/v10/README.md) and [offline checks](reproduce.md). The files below implement the original standalone Dual updater.
 
 | File | Role |
 | --- | --- |
@@ -150,7 +174,7 @@ For V10, start with the [selector source and tests](../src/v10/README.md) and [o
 
 ### Image hashes
 
-| Image | Full reference SHA-256 | First 1.82 MiB SHA-256 |
+| Image | Full reference SHA-256 | Prefix SHA-256 (1,908,736 bytes) |
 | --- | --- | --- |
 | Factory firmware | `aa4284d0e4117760b77be1b2447a08244858262a7c9475f52fe966c3dab3fafc` | `0a02409349783d462e7c4322992d3d214d182a975d85e4c7edf702a3716568e1` |
 | Dimming-only repair | `1c18c9a00f2d1a3386bd41a1b46f1622ed48a5df7d299559647c4a819423df46` | `bcc54ee1062883af4eae55e8f94f87eb624b0625cf3437dc4b3277ca6f17d06f` |
@@ -158,7 +182,7 @@ For V10, start with the [selector source and tests](../src/v10/README.md) and [o
 | Dual v1.0.1 | `3ddc94372232237d466ed7c3fd57b6e36434af39ef1a95662ee50ccc8cd15ae6` | `7aafea577c2f75589505fd8634d5ea29b07bfbc1133aed98161d1614401a1438` |
 | HDR Auto Fix V10 | `3070ade705f88d7451c37a04b7c0d4426cbd122a654c0cb4d0f27bb366af7f92` | `fbea4e15f33fd2fd77901e17ce51c2e82825fc0d5b4af10882c8749ce4de5c1b` |
 
-The full reference hash includes bytes outside the verified write range. The live updater matches the first 1.82 MiB and leaves the remaining Flash bytes alone. Run the standalone Dual verifier from the repository root with Python 3.12.
+The full reference hash includes bytes outside the verified write range. The full check and pre-write audit match the first 1,908,736 bytes. The remaining bytes are preserved. The selector's [complete source list](../src/v10/flash_select.py) also covers intermediate releases. Run the standalone Dual verifier from the repository root with Python 3.12.
 
 ```powershell
 py -3.12 research/verify_dimming_auto.py

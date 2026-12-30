@@ -1,6 +1,8 @@
 # Previous versions and research
 
-The official downloads are on the [main page](../README.md). This directory holds earlier versions and their research. The historical Git tags retain the original checkout layout and published binaries.
+For current procedures use the [task index](../README.md#documentation). For builds after V7, see the [V8](../docs/v8-handoff.md), [V9](../docs/v9-handoff.md) and [V10](../docs/v10-handoff.md) handoffs and [V11 release build](../docs/build-release.md#build-the-v11-selector). This directory holds earlier versions and their research. The historical Git tags retain the original checkout layout and published binaries.
+
+Keep the archived builders, calibration data and simulated SPI device when [reproducing selector images](../docs/reproduce.md#generate-both-targets-and-all-sources). Historical installer instructions and command-line options apply to their original versions.
 
 | Version or material | Location |
 | --- | --- |

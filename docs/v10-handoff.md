@@ -1,5 +1,7 @@
 # V10 技术交接
 
+本文记录 V10 固件和当时的 Windows 发布包。当前 [V11 选择器](../README.md#firmware-options)沿用两份原始固件。核对可执行文件时请使用[对应版本的哈希](../README.md#integrity-and-verification)。
+
 V10 在 V9 的基础上，将 HDR Auto 和 TB400 共用的面板白点描述符 `0x25D138`（`0x25D156/0x25D15A`）改为标准 **D65 `(0.3127, 0.3290)`**。可选刷写器提供两项：菜单 `1` 为原版 Dual v1.0.1，菜单 `2` 为 V10。
 
 ## V10 固件变化
@@ -37,7 +39,7 @@ V10 在 V9 的基础上，将 HDR Auto 和 TB400 共用的面板白点描述符 
 
 ## HDR10 Auto replay
 
-[主页路径索引](../README.md#function-chain-and-register)中的 HDR10 Auto 结果来自同一组输入下的连续执行。按[离线构建步骤](reproduce.md#reproduce-the-published-images-offline)运行 `py -3.12 src/v10/gen_flash_select.py` 后，在仓库根目录用 PowerShell 执行以下对照。它复用[检测夹具](../src/v8/verify_gamma_v8.py)，从 `0x297497` 运行到返回，核对 `0x37E825(0, 1)` 和写表结果。最后一次只在模拟器内存中恢复原厂红表。
+[运行时路径索引](technical.md#function-chain-and-register)中的 HDR10 Auto 结果来自同一组输入下的连续执行。按[离线构建步骤](reproduce.md#reproduce-the-published-images-offline)运行 `py -3.12 src/v10/gen_flash_select.py` 后，在仓库根目录用 PowerShell 执行以下对照。它复用[检测夹具](../src/v8/verify_gamma_v8.py)，从 `0x297497` 运行到返回，核对 `0x37E825(0, 1)` 和写表结果。最后一次只在模拟器内存中恢复原厂红表。
 
 ```powershell
 @'

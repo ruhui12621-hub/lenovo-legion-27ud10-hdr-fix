@@ -48,12 +48,8 @@
 
 ## 传输层
 
-MStar ISP 使用 I²C 七位地址 `0x49`。Patchkit 传输接口收发的是负载，AMD ADL 在后端加 `0x92`，Linux 通过 `I2C_RDWR` 单独传地址。新驱动先确认目标路由与分帧规则。短读、分包和复位行为需要在真实设备上核实。默认重复读取 4 KiB 只用于连通性测试。
+[进入 ISP 与逐帧对照](isp.md#entry-and-read-transactions) · [显卡和接口支持范围](reproduce.md#firmware-and-gpu-compatibility) · [适配新驱动](isp.md#porting-a-driver) · [异常退出与日志](isp.md#exit-and-journal)
 
-| 平台 | 仓库状态 |
-| --- | --- |
-| Windows AMD ADL | 现有发布工具使用直连 HDMI，固定 adapter 0、display 4。 |
-| Linux i2c-dev | 有传输实现，尚未在本机型完成实机验证。 |
-| Windows NVIDIA NVAPI / Intel IGCL | 可按同一传输接口适配，当前没有已验证的后端。 |
+先区分 EDID 识别、DDC/CI 控制和 ISP 读 Flash。当前工具在同一路由验证 EDID 后自动发送 `MSTAR`，再通过芯片响应核实通信。历史记录中的 D6 待机实验不属于当前操作流程。命令结束符 `12` 与会话退出命令 `24` 用途不同。刷写可能未完成时，程序会保留现场并抑制复位。
 
-现有刷写器只适用于已知布局和来源。新布局需要独立的差异扇区计划及校验范围。外部 SPI 编程器走独立的硬件路径，本机型的板级恢复尚未验证。参见[备份说明](backup.md)。
+更换显卡或系统时先核对[传输模拟测试](../src/README.md#testing-a-driver-change)。更换固件布局时另行验证扇区计划和校验范围。板级恢复仍未实机验证。

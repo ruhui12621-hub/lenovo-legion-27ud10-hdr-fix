@@ -18,6 +18,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Check local documentation links
+        run: python tools/check_docs.py
       - run: python tools/aeon-patchkit/aeon_asm.py --self-test
       - run: python tools/aeon-patchkit/test_patchkit.py
       - name: Check display routes and the standalone ADL transaction trace

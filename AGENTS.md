@@ -12,6 +12,10 @@ For **27UD-10 HDR dimming and DDC/CI (HDR 拦截、计时器清零)**, read the 
 
 A summary of published findings can cite its sources directly. Documentation-only edits, transport-only changes and release reproduction follow their respective scope. Investigating a new behavior during any of these tasks still requires the steps above.
 
+## Keep the documentation connected
+
+Use the [task index](README.md#documentation) to find the page that owns a procedure. Update it in place and link to it from related pages. Keep working section links and label historical limitations. The V11 launcher packages Dual v1.0.1 and HDR Auto Fix V10. Use the [offline procedure](docs/reproduce.md) for images and the [tagged build](docs/build-release.md) for the EXE. For documentation changes, stage new files and run `python tools/check_docs.py` to check local links and anchors.
+
 ## Choose a task
 
 Choose the rows that match **what changed**. The [tool map](tools/README.md) labels components `GENERIC` (reuse), `CONFIGURABLE` (supply target values), `TARGET-SPECIFIC` (re-analyze for a new target) or `ADAPTER` (implement missing support).
@@ -23,7 +27,7 @@ Choose the rows that match **what changed**. The [tool map](tools/README.md) lab
 | New firmware version, same monitor | AEON R2 tools and compatible MStar format support | Check the layout and RAM map. Relocate functions, data, hardware stubs and test inputs, even if the model name matches. |
 | Different monitor or controller | Components whose ISA, image format or ISP protocol matches | Identify the CPU and image format first. See the [Lenovo and MSI offline comparison](docs/mst9u6-comparison.md). For device access, check the display route, bridge, Flash geometry and writer assumptions separately. |
 | Only the GPU, OS or driver changed | The same firmware, edits and sector plan on the same device | [Port the transport](#driver-only). No decompilation or firmware rebuild is needed. |
-| Reproduce a historical release | [V10 reproduction](docs/reproduce.md) | Use the matching build, hashes and release tests. Those expectations belong to that release. |
+| Reproduce a historical release | [Image reproduction](docs/reproduce.md) and [release builds](docs/build-release.md) | Use the matching build, hashes and release tests. Those expectations belong to that release. |
 
 ## Offline firmware work
 
@@ -56,4 +60,4 @@ if ($LASTEXITCODE) { throw "After export failed" }
 
 ## Driver only
 
-Select an existing [transport or adapter](tools/README.md#device-access) for the actual display route. For a missing backend, implement `IspTransport.open()`, `close()`, `xfer(tx, rx_len)` and same-route `read_edid()`. Register a [display route](src/isp_route.py) and run [the launcher tests](src/test_isp_routes.py). Exercise the framing with the [model](tools/aeon-patchkit/test_patchkit.py). On the intended device, verify the route, chip and repeatable reads. Reuse `flash_link` only when the existing writer's geometry and prefix assumptions match. Device writes need a matching source and an approved sector plan.
+Read [ISP entry, evidence and safe exit](docs/isp.md) before interpreting handshake results. Check the [supported route](docs/reproduce.md#firmware-and-gpu-compatibility), [adapter contract](docs/isp.md#porting-a-driver) and [mock tests](src/README.md#testing-a-driver-change). Keep EDID, DDC/CI, ISP Flash and runtime RAM evidence separate. Early standby probes in the archive are historical. For live work, verify device identity, geometry, repeated reads and payload size on the actual route. Device writes need a matching source and an approved sector plan.

@@ -1,32 +1,36 @@
 # Optional Flash backup
 
-[Back to the repair quick start](../README.md) · [Research handoff](research-record.md)
+[Task index](../README.md#documentation) · [Read an original backup](#read-an-original-backup) · [Check the HDMI route](#check-the-hdmi-route) · [ISP stages and journal](isp.md)
 
-The current repair app verifies live Flash against built-in fingerprints and runs without a backup file. This guide is for optionally saving the original 8 MiB `.bin` before flashing or using it for offline research. The app has no recovery function. [Verify an existing backup](#verify-an-existing-backup) · [Read an original backup](#read-an-original-backup)
-
-To reproduce the published analysis, use the [included original firmware sample](../research/reference/README.md). Use the reader below to save a backup from your own monitor.
+**Save your own unit's 8 MiB dump before updating.** The V11 selector verifies live Flash independently. It has no backup or factory-restore function. For offline reproduction use the [bundled reference](../research/reference/README.md). A sample from another unit cannot replace your backup.
 
 ## Verify an existing backup
 
-In PowerShell, open the folder containing the downloaded EXE. If your backup is in the same folder, replace `original-backup.bin` with its filename. You can also use its full path in quotes.
+In PowerShell, run one command from the V11 download folder. Replace `original-backup.bin` with your path. Both commands work offline. Choose the intended target with `--target v10` or `--target dual`.
 
 ```powershell
-.\Lenovo-27UD10-HDR-Dimming-Auto.exe --verify-reference '.\original-backup.bin'
+.\Lenovo-27UD10-HDR-Select-V11.exe --target v10 --check-backup '.\original-backup.bin'
 ```
 
-For the current V10 source build use `Lenovo-27UD10-HDR-Select-V10.exe --target v10 --check-backup original-backup.bin` to check prefix compatibility offline. The command reports exact 8 MiB identity separately. Tail differences can occur outside the live write range. Use `--verify-reference` when an exact reference match is required. Neither command connects to a display.
+`--check-backup` requires an 8 MiB file, valid known checksums and a recognized prefix. `First 1,908,736 bytes only` means the remaining bytes differ from the reference. V11 leaves those bytes untouched. Keep the entire original file.
 
-For the standalone Dual command above, look for `Offline candidate verified.` This optional command checks the file and candidate hash locally. The normal repair checks the monitor's live Flash in its own sessions. Keep the backup even after a successful repair.
+```powershell
+.\Lenovo-27UD10-HDR-Select-V11.exe --target dual --verify-reference '.\original-backup.bin'
+```
+
+`--verify-reference` also requires an exact full-file match with a known source. `Exact 8 MiB image` identifies that source. If a change is needed, the selector checks the resulting candidate. Neither command tests a cable or the live device.
+
+For the historical standalone Dual EXE use [its verification command](build-release.md#verify-locally-without-a-monitor).
 
 ## Read an original backup
 
-The [full Flash reader](../tools/ADLMstarFullFirmwareReader.cpp) is the tool used to acquire the reference image. It enters MStar ISP, reads the Flash twice, and compares the two passes. ISP exit may briefly reinitialize the display. The reader only sends Flash identification and read commands.
+Use the [current reader source](../tools/ADLMstarFullFirmwareReader.cpp) for a new backup. It enters MStar ISP, reads the Flash twice, and compares the two passes. ISP exit may briefly reinitialize the display. Its SPI operations identify and read the chip. The bridge handshake and exit are separate operations.
 
 The [reference files page](../research/reference/README.md) includes a prebuilt Windows x64 reader and its SHA-256. The prebuilt reader predates the safety checks on main. Build the current reader below to enforce EDID validation before ISP, the shared ISP lock, rejection of all-zero/all-FF dumps and finalization only after both passes agree. The older binary can create a .bin after only one pass. Never use a partial file or a uniform dump.
 
 ### Check the HDMI route
 
-The reader and repair EXE both use fixed AMD ADL indices `adapter=0`, `display=4`. These indices can differ from the display numbers shown in Windows Settings. On a PC with multiple monitors of this model, disconnect the others before the route check so the model match identifies your intended monitor. Use the same connections for the route check and the reader.
+The current reader and V11 Windows selector both use fixed AMD ADL indices `adapter=0`, `display=4`. These indices can differ from the display numbers shown in Windows Settings. On a PC with multiple monitors of this model, disconnect the others before the route check so the model match identifies your intended monitor. Use the same connections for the route check and the reader.
 
 From the repository root, with Python installed, run the [EDID-only route check](../tools/check_adl_route.py).
 
@@ -34,7 +38,7 @@ From the repository root, with Python installed, run the [EDID-only route check]
 python tools/check_adl_route.py
 ```
 
-Continue only if it reports `ADL route matched` for your monitor. It checks the model and EDID checksum on that exact route without entering ISP or reading Flash. If the check fails, confirm the direct AMD HDMI connection and retry. A setup requiring different ADL indices needs a different build. The reader identifies the Flash chip after entering ISP, and the repair EXE verifies the live Flash contents independently.
+Continue only if it reports `ADL route matched` for your monitor. It checks the model and EDID checksum on that exact route without entering ISP or reading Flash. If the check fails, confirm the direct AMD HDMI connection and retry. A setup requiring different ADL indices needs a different build. The [ISP handshake and device checks](isp.md#entry-and-read-transactions) occur later, inside the reader or selector.
 
 ### Build the Windows reader
 

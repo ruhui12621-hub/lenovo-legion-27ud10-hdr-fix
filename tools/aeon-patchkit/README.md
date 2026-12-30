@@ -48,10 +48,6 @@ python research/verify_hdr10_modes.py
 
 ## Adapt a driver
 
-Implement `open()`, `close()` and `xfer(tx, rx_len)` on [IspTransport](../../src/mstar_isp.py). [isp_transport.py](isp_transport.py) re-exports the shared client and adapters for existing scripts. Send the payload to I²C address `0x49`. Return exactly `rx_len` bytes, including `b""` for send-only. The Windows AMD adapter adds the address byte. Linux passes the address separately.
+[`isp_transport.py`](isp_transport.py) re-exports the shared MStar client and adapters. Its `flash_link` helper connects an open transport to the 27UD-10 writer. Follow the [adapter contract and route registration](../../docs/isp.md#porting-a-driver) for new backends. The [ISP transaction table](../../docs/isp.md#entry-and-read-transactions) shows which layer adds the address.
 
-For a live launcher, implement `read_edid()` on the same open handle. Return the raw 128-byte base block. Register a stable route name, a fresh transport factory and a host guard in [isp_route.py](../../src/isp_route.py). Routes default to read-only. Test [confirmation and reconnection](../../src/README.md#testing-a-driver-change) before enabling writes. The selector and standalone updater share this path.
-
-Use `MstarIspClient` for readback. On an open ISP session, `verify_readonly_transport(client, probe_size=...)` compares two reads of the requested range, default 4 KiB. A probe only checks that range. For the existing 27UD-10 writer, `flash_link(open_transport, read_edid, update)` connects the same-route EDID callback and a matching update plan to the shared SPI implementation. The caller manages the transport, session lock and user confirmation. The published EXE still uses its original AMD route.
-
-Run `python tools/aeon-patchkit/test_patchkit.py` for a synthetic alternate layout and a simulated driver. No hardware is accessed.
+Run `python tools/aeon-patchkit/test_patchkit.py` for a synthetic layout and simulated driver. See [launcher and reconnect tests](../../src/README.md#testing-a-driver-change) for the next checks. Neither test needs a monitor.

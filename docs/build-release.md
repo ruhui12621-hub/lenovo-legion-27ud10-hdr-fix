@@ -1,6 +1,6 @@
 # Build the official Windows releases
 
-[Back to the repair README](../README.md) · [Dual-patch release](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.1)
+[Task index](../README.md#documentation) · [Rebuild just the firmware images](reproduce.md) · [Historical standalone Dual build](#historical-standalone-release) · [Dual-patch release](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.1)
 
 ## Build the V11 selector
 
@@ -18,7 +18,7 @@ Get-FileHash -Algorithm SHA256 ./src/v10/dist/Lenovo-27UD10-HDR-Select-V11.exe
 
 Compare the result with the [release checksum](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/hdrauto-v11/SHA256SUMS.txt). The local build uses no release binaries. To additionally compare the packaged firmware with the published V10 EXE, pass `-CompareV10` followed by its absolute path. The comparison checks the historical EXE hash and reads its archive without running it.
 
-The [build script](../release/build-v11.ps1) extracts the SHA-256-pinned [CPython 3.12.10 x64 NuGet package](https://www.nuget.org/packages/python/3.12.10) under `work/` and installs [locked wheels](../release/requirements.txt). It rebuilds both images from the bundled reference and uses the reviewed sector plans. The [spec](../src/v10/selector.spec) takes native dependencies from that toolchain and relies on the [system UCRT](https://learn.microsoft.com/en-us/cpp/windows/universal-crt-deployment) in Windows 10/11. The packaging process fixes the Python hash seed and PE timestamp. See [all firmware checks](../src/v10/README.md#build-and-verify) to regenerate every historical input and run the extended suite.
+The [build script](../release/build-v11.ps1) extracts the SHA-256-pinned [CPython 3.12.10 x64 NuGet package](https://www.nuget.org/packages/python/3.12.10) under `work/` and installs [locked wheels](../release/requirements.txt). It rebuilds both images from the bundled reference and uses the reviewed sector plans. The [spec](../src/v10/selector.spec) takes native dependencies from that toolchain and relies on the [system UCRT](https://learn.microsoft.com/en-us/cpp/windows/universal-crt-deployment) in Windows 10/11. The packaging process fixes the Python hash seed and PE timestamp. See [all firmware checks](reproduce.md#reproduce-the-published-images-offline) to regenerate every historical input and run the extended suite.
 
 The [GitHub Actions workflow](../.github/workflows/release-v11.yml) runs on the `hdrauto-v11` tag. A Windows job builds the EXE and compares both embedded images byte for byte with the verified original V10 release. A separate publish job checks the artifact checksum and tag commit and publishes the EXE and checksum. When refreshing V11, it saves the previous files and notes, updates the existing release and downloads both files again for byte comparison.
 
