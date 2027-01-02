@@ -115,7 +115,7 @@ The table counts distinct codes after truncating the 14-bit output to 8 or 10 bi
 | 896–960 | 16 | 13 to 20 | 17 → 18 | 65 → 63 |
 | 960–1023 | 16 | 0 to 13 | 16 → 7 | 64 → 28 |
 
-The last four inputs share one output value. A downstream LUT cannot recover detail already clipped upstream. The static descriptors `0x25D138` and `0x25D15E` specify `MaxLum = 420` nits. The HDR10 replay stubs tone processing at `0x3AA72C`, so it cannot establish the physical clipping threshold or map LUT inputs to measured luminance.
+The last four input codes share one output in this fallback LUT. A downstream LUT cannot recover detail already lost upstream. The V6 HDR10 replay skips tone processing at `0x3AA72C`, so it cannot establish where clipping occurs. The [factory and V10 MaxLum tests](#hdr10-maxlum-and-hard-clip) follow the two curve generators separately.
 
 ## Limits of these results
 
@@ -124,6 +124,77 @@ The last four inputs share one output value. A downstream LUT cannot recover det
 - **The calibration record on the tested monitor was modelled with test data.** Its validity follows from the branch that the monitor was observed to take. Its contents are unknown.
 - **Test coverage differs by entry point.** The early configuration test stopped at `0x348627`. The newer HDR10 replay follows the detector through return with simulated I/O and system services. It does not cover later settings changes. The multi-table loader at `0x2938C0` was inspected statically.
 - **Call sites must be scanned byte by byte.** Scanning at two-byte steps missed instructions at odd addresses, including the gamma loader's call at `0x293665`.
+
+## HDR10 MaxLum and Hard Clip
+
+**420 nits is the default tone-mapping target in both static descriptors.** A picture mode selects one descriptor. The selected value supplies both the comparison reference and the curve target. In the tested HDR10 path the Hard Clip function takes that target as an argument. The replay found no independent 420-nit clamp in either generator.
+
+An [earlier interpretation](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/commit/f3273c4315dd2b14f45ebb9b3f90f1f24f099395) treated every input above 420 as clipped. The [V6 correction](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/commit/c1c72a5e15536c311880be993d5de10131b93da8) withdrew that inference because the LUT test skipped tone processing. The separate [MaxLum replay](../research/verify_hdr10_maxlum.py) below runs that code on the **factory reference and V10**.
+
+### Where the value comes from
+
+| Picture modes | Descriptor at runtime | MaxLum at runtime | Flash offset | Factory and V10 |
+| --- | --- | --- | --- | --- |
+| A — 0 Auto, 4 TB400 | `0x25D138` | `0x25D13C` | `0x09D1BC` | 420 |
+| B — 1 Photo, 2 Movie, 3 Game | `0x25D15E` | `0x25D162` | `0x09D1E2` | 420 |
+
+On the static path, `0x37BE5E` reads `settings[0x9D]` and copies one 38-byte descriptor. Its 16-bit little-endian field at `+4` contains `A4 01`. Flash offset `0x40080` maps to runtime `0x200000` in this uncompressed prefix. Both fields lie in Flash sector `0x09D000`. The white-point coordinates occupy different fields.
+
+**Calibration can change the source.** With the record unavailable, all five presets used the table above on both builds. With a valid synthetic record specifying 600 and only the Auto/TB400 field raised to 1000 in emulator memory, factory Auto and TB400 used 600. V10 used 1000 because its [selection branch](v10-handoff.md#hdr10-mode-evidence) forces the static path. Photo kept 420 on both builds. The tested monitor's actual calibration value is unknown.
+
+### How the curve is chosen
+
+1. `0x29532C` passes the selected maximum through `0x3A98D4` to `0x3A73ED`, which sets the comparison reference at `0x26D280` (double).
+2. `0x37E825` reads it via `0x3A745B` and calls `0x37D24A`. The configuration copied by `0x3A7E7C` holds the curve target at `0x5786F4 + 0x12 = 0x578706` (16 bits).
+3. `0x3AA72C` processes mastering peak and MaxCLL via `0x3A83CB`. In the tested branch, `0x3AA861` compares this processed peak with the reference. At or below the reference, `0x3AAA88` calls `0x3A7ED8` (Hard Clip). Above it, `0x3AA887` calls `0x3A812F` (highlight compression). Both receive the target in `r5`.
+
+MaxCLL describes the brightest content reported in the metadata. The comparison selects a curve for that content. Individual pixel levels are then mapped by the curve. Holding the V10 Auto target at 420 and the mastering peak at 4000 gave these results.
+
+| MaxCLL | Curve | Last four control points (input → output) |
+| ---: | --- | --- |
+| 400 | Hard Clip | 182 → 182, 290 → 290, 420 → 420, 10000 → 420 |
+| 1000 | Highlight compression | 365 → 275, 655 → 343, 1000 → 377, 10000 → 420 |
+
+On the first curve, the last segment is flat. On the second, inputs 655 and 1000 still have distinct outputs even though both exceed 420. When both metadata fields were zero, neither generator ran in the tested V10 Auto cases.
+
+### Boundary and isolation tests
+
+With V10 Auto, no calibration record and mastering peak 4000, changing only the selected MaxLum field moved both the branch boundary and the plateau. The other descriptor stayed at 420. The generator instructions were unchanged.
+
+| Selected MaxLum | MaxCLL giving Hard Clip | Last two points on that curve | MaxCLL giving compression |
+| ---: | ---: | --- | ---: |
+| 420 | 420 | 420 → 420, 10000 → 420 | 421 |
+| 600 | 600 | 600 → 600, 10000 → 600 | 601 |
+| 1000 | 1000 | 1000 → 1000, 10000 → 1000 | 1001 |
+
+With mastering peak and MaxCLL both 1000, forcing only the reference to 1000 at `0x3AA72C` selected Hard Clip but left its plateau at 420. Forcing only the target to 1000 kept compression with a 1000 endpoint. Changing the upstream field to 1000 moved both together. These split-value tests are artificial controls.
+
+### Reproduce the MaxLum tests
+
+Run `python research/verify_hdr10_maxlum.py` from the repository root with Python 3.12 and assertions enabled. The 65 cases start at `0x297497`, restore execution of `0x380CF6`, `0x33FE2E` and `0x3AA72C` in the [detector fixture](../src/v8/verify_gamma_v8.py), and check the generated points against the simulated buffer at return. Buffer offset `0x334` also holds the last Y coordinate. Seeing 420 there twice does not establish two clipping stages.
+
+The script labels the two descriptor values `A/B` in the order shown above. Its local CPU model tracks carry and borrow for the floating-point helpers. The replay models the panel bus, calibration, metadata, driver state and some services, including `0x3A8FCB` and `0x3AAECA`. Changing MaxLum alone left the simulated panel command unchanged within each preset. These are firmware coordinates. Measuring panel luminance, identifying hardware clipping and validating any Peak 1000 or Boost mode require separate evidence.
+
+<details>
+<summary>Native decompiler evidence for the factory and V10 traces</summary>
+
+The targeted exports used the [analysis tools at 4b58e26](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/tree/4b58e26da28ef66a76044b9c12e6814f395bd06d/tools/aeon-decompiler). Both runs returned 0 and decompiled all 21 requested entries. The native `decompile.exe` SHA-256 was `fddb1ad04e88917b7282e887054d30016bc3659894ec5006258c65eca09c6799`.
+
+| SHA-256 | Factory | V10 |
+| --- | --- | --- |
+| Flash image | `aa4284d0e4117760b77be1b2447a08244858262a7c9475f52fe966c3dab3fafc` | `3070ade705f88d7451c37a04b7c0d4426cbd122a654c0cb4d0f27bb366af7f92` |
+| Decoded runtime | `8ad48510160590fbfce80f96da9030bad7d8aa61e150606281eb31f962728ea2` | `d1b6c1346623d5b9d13ad17599c2de03f30062f9233665b5876832f3aa2f7df3` |
+| Exported `all_functions.c` | `6a9b8ae278c6849591c82b2ca09fe042a38cc0be388379aafe6f79637cc672db` | `4dfb652441da2d5450f7088ad1f80b95ae156dcbed2654c262a76ae6ad301e48` |
+
+The commands below assume the [decoded runtimes](firmware-analysis.md#run-the-decompiler) in the working directory and the repository in `repo/`. Check the calls in each export's `xrefs.json` against the instruction addresses above. The replay checks which branches actually ran.
+
+```powershell
+$only = "0x3AA72C,0x3A83CB,0x3A7ED8,0x3A812F,0x3B83D8,0x37D24A,0x3A73ED,0x3AB62C,0x37E825,0x3A7E7C,0x380CF6,0x297497,0x3a8fcb,0x3aaeca,0x37be5e,0x29532c,0x3a98d4,0x294d36,0x296400,0x3a745b,0x3b6978"
+python -u repo/tools/aeon-decompiler/aeon_export.py -i factory.rt -o max_factory --base 0x200000 --workers 4 --strict --only $only
+python -u repo/tools/aeon-decompiler/aeon_export.py -i V10.rt -o max_V10 --base 0x200000 --workers 4 --strict --only $only
+```
+
+</details>
 
 ## Release contents
 
