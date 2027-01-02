@@ -32,6 +32,7 @@ For the V11 selector's two payloads follow the [offline build and tests](../docs
 | [`verify_hdr10_modes.py`](verify_hdr10_modes.py) | [Branch controls](../tools/aeon-patchkit/README.md#compare-behavior) for Auto and TB400 with a valid calibration record. Compares factory selection, Auto-only and forced static selection. |
 | [`verify_v6_gamma.py`](verify_v6_gamma.py) | [V6 highlight curve](../docs/hdr-auto-fix.md#v6-hdr10-auto-comparison). Restore the seven factory fallback tables in memory, compare HDR10 Auto and Dolby Vision mode `0xC`, and check the Game reload and V6–V8 Auto LUTs. |
 | [`verify_mst9u6_lut.py`](verify_mst9u6_lut.py) | [Compare Lenovo and MSI static panel LUTs](../docs/mst9u6-comparison.md#reproduce-offline) with the MSI FW.033/120 ZIP. Export RGB values and red-only controls to CSV. Add `--decompile` for symbol-free MSI exports. |
+| [`verify_msi_boost.py`](verify_msi_boost.py) and [`msi_boost_model.py`](msi_boost_model.py) | [Replay the three MSI DisplayHDR modes](../docs/mst9u6-comparison.md#peak-1000-and-eotf-boost) with the same ZIP. Check both numeric presets, compare the HDR10 points and verify the model against all 1,024 submitted codes per update. [Recorded results](msi_boost) |
 
 ### Image and loader checks
 

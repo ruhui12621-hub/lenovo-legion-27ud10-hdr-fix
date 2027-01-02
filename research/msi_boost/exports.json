@@ -1,0 +1,273 @@
+{
+  "note": "Full strict exports on Windows. Paths in commands are relative to the parent of the checkout (repo/). The revision is the tool baseline. The MSI presets were supplied locally, with SHA-256 of the LF files below. Hashes identify these runs, not a reproducibility guarantee across platforms.",
+  "builds": {
+    "033": {
+      "raw": {
+        "entry": "MSI_MAG_273QP_QD_OLED_X24_FW033_C955.bin",
+        "zip_sha256": "07e5425d34b582aa280e156f199d269678df4f02d8c2dd312b503fb94008e719",
+        "revision": "17fd1022fb65161a68454063f5d952a29fa27111",
+        "image_sha256": "7ece5d07e3b8b0f528c7d5fbae2566162d5f4924ba5df18aeab0c278468ebe14",
+        "runtime_sha256": "6454b86ff8c3017e4264fa56680d31f3709faf4900fb3d95bfe1554b0dd56ed5",
+        "decompiler_sha256": "fddb1ad04e88917b7282e887054d30016bc3659894ec5006258c65eca09c6799",
+        "preset_sha256": null,
+        "command": "python -u repo/tools/aeon-decompiler/aeon_export.py -i boost\\033.rt -o boost\\raw033 --base 0x200000 --workers 6 --strict --timeout 30 --ram ,",
+        "exit_code": 0,
+        "scope": {
+          "discovered": 5774,
+          "requested": 5774,
+          "decompiled": 5774
+        },
+        "outputs": {
+          "all_functions.c": "eee6552e229e402621dc2106b6db91760f84ad74cc5a669950d624c43191ff1e",
+          "functions_index.txt": "e258566e466c0ef1a962b21a70459e36cc1871e5482d47cb1d60e23275b71ab2",
+          "xrefs.json": "cae032c9930f7f5f0b8ec2fc8aedcd37db0c8f673e9ac193429fcc374e0c883e"
+        },
+        "counts": {
+          "entries": 5774,
+          "direct": 35842,
+          "indirect": 387,
+          "candidates": 200,
+          "tables": 192,
+          "unaff_r4": 0,
+          "unaff_r5": 0,
+          "unaff_either": 0,
+          "warning": 777,
+          "bad": 0
+        }
+      },
+      "typed": {
+        "entry": "MSI_MAG_273QP_QD_OLED_X24_FW033_C955.bin",
+        "zip_sha256": "07e5425d34b582aa280e156f199d269678df4f02d8c2dd312b503fb94008e719",
+        "revision": "17fd1022fb65161a68454063f5d952a29fa27111",
+        "image_sha256": "7ece5d07e3b8b0f528c7d5fbae2566162d5f4924ba5df18aeab0c278468ebe14",
+        "runtime_sha256": "6454b86ff8c3017e4264fa56680d31f3709faf4900fb3d95bfe1554b0dd56ed5",
+        "decompiler_sha256": "fddb1ad04e88917b7282e887054d30016bc3659894ec5006258c65eca09c6799",
+        "preset_sha256": "9c75973f37ba10126d8b4c13ca488adc8123c5936cfc50997b8c95adaecebfff",
+        "command": "python -u repo/tools/aeon-decompiler/aeon_export.py -i boost\\033.rt -o boost\\typed033 --base 0x200000 --workers 6 --strict --timeout 30 --symbols repo\\tools\\aeon-decompiler\\presets\\symbols_msi_273qp_x24_033.json",
+        "exit_code": 0,
+        "scope": {
+          "discovered": 5774,
+          "requested": 5774,
+          "decompiled": 5774
+        },
+        "outputs": {
+          "all_functions.c": "f5686a8ae73f3146cc1d9be19a09903f5820f1a187df336579292b9e8e9dabae",
+          "functions_index.txt": "8bc638cf316ba64c6474877b5c477beb59521772dc4dbd59c9d694a4430aa4ba",
+          "xrefs.json": "65207e18686bb57e075b206a6cf439243af801f86ff83d1c9107e680c8d837fa",
+          "named_functions.c": "b5655f9deeeb1a202339a5c33198ab9f893dab53dd93d04fc33173638dc2a4e9"
+        },
+        "counts": {
+          "entries": 5774,
+          "direct": 35842,
+          "indirect": 387,
+          "candidates": 200,
+          "tables": 192,
+          "unaff_r4": 0,
+          "unaff_r5": 0,
+          "unaff_either": 0,
+          "warning": 777,
+          "bad": 0
+        }
+      },
+      "checks": {
+        "function_entries_identical": true,
+        "call_sites_identical": true,
+        "jump_tables_identical": true,
+        "indirect_calls_identical": true,
+        "matched_names": 57,
+        "matched_prototypes": 35,
+        "direct_calls": {
+          "0x41e764": {
+            "instruction": "b.jal",
+            "target": "0x41dc7f",
+            "bytes": "e7 ff ea 36"
+          },
+          "0x41dcbb": {
+            "instruction": "b.jal",
+            "target": "0x41db8a",
+            "bytes": "e7 ff fd 9e"
+          },
+          "0x41e488": {
+            "instruction": "b.jal",
+            "target": "0x41d9d4",
+            "bytes": "e7 ff ea 98"
+          },
+          "0x41e5f9": {
+            "instruction": "b.jal",
+            "target": "0x41db37",
+            "bytes": "e7 ff ea 7c"
+          },
+          "0x3f530b": {
+            "instruction": "b.jal",
+            "target": "0x3f4481",
+            "bytes": "e7 ff e2 ec"
+          },
+          "0x3f468a": {
+            "instruction": "b.jal",
+            "target": "0x3f1eaf",
+            "bytes": "e7 ff b0 4a"
+          },
+          "0x3f471a": {
+            "instruction": "b.jal",
+            "target": "0x3f1c58",
+            "bytes": "e7 ff aa 7c"
+          },
+          "0x3d617f": {
+            "instruction": "b.jal",
+            "target": "0x2df36a",
+            "bytes": "e7 e1 23 d6"
+          },
+          "0x2dfed0": {
+            "instruction": "b.jal",
+            "target": "0x2dd7e1",
+            "bytes": "e7 ff b2 22"
+          },
+          "0x2df35c": {
+            "instruction": "b.jal",
+            "target": "0x3f2608",
+            "bytes": "e4 22 65 58"
+          },
+          "0x2dfed9": {
+            "instruction": "b.jal",
+            "target": "0x3f2608",
+            "bytes": "e4 22 4e 5e"
+          }
+        }
+      }
+    },
+    "120": {
+      "raw": {
+        "entry": "MSI_MAG_273QP_QD_OLED_X24_FW120_8452.bin",
+        "zip_sha256": "07e5425d34b582aa280e156f199d269678df4f02d8c2dd312b503fb94008e719",
+        "revision": "17fd1022fb65161a68454063f5d952a29fa27111",
+        "image_sha256": "b5f93752dbe94d04937d26bb68302e121f4f0bd78d34f1361a988da730e0e7c6",
+        "runtime_sha256": "39c2879acd2597e07ef1eb2165d4154cff77fb5b8e5063d11ead16924eb34531",
+        "decompiler_sha256": "fddb1ad04e88917b7282e887054d30016bc3659894ec5006258c65eca09c6799",
+        "preset_sha256": null,
+        "command": "python -u repo/tools/aeon-decompiler/aeon_export.py -i boost\\120.rt -o boost\\raw120 --base 0x200000 --workers 6 --strict --timeout 30 --ram ,",
+        "exit_code": 0,
+        "scope": {
+          "discovered": 5774,
+          "requested": 5774,
+          "decompiled": 5774
+        },
+        "outputs": {
+          "all_functions.c": "f5057173d059fb40252da5531e40c51789160f0e1fcbc801d92dd35877f4f4c7",
+          "functions_index.txt": "b0df5502457e41abfe6bdf320d191d0da17e722a38af1a7dad066887634c772c",
+          "xrefs.json": "07d680dfe4f8dbce5f4ee80e40ae48587c949b57e03508a982d5b702958c88e3"
+        },
+        "counts": {
+          "entries": 5774,
+          "direct": 35844,
+          "indirect": 387,
+          "candidates": 200,
+          "tables": 192,
+          "unaff_r4": 0,
+          "unaff_r5": 0,
+          "unaff_either": 0,
+          "warning": 777,
+          "bad": 0
+        }
+      },
+      "typed": {
+        "entry": "MSI_MAG_273QP_QD_OLED_X24_FW120_8452.bin",
+        "zip_sha256": "07e5425d34b582aa280e156f199d269678df4f02d8c2dd312b503fb94008e719",
+        "revision": "17fd1022fb65161a68454063f5d952a29fa27111",
+        "image_sha256": "b5f93752dbe94d04937d26bb68302e121f4f0bd78d34f1361a988da730e0e7c6",
+        "runtime_sha256": "39c2879acd2597e07ef1eb2165d4154cff77fb5b8e5063d11ead16924eb34531",
+        "decompiler_sha256": "fddb1ad04e88917b7282e887054d30016bc3659894ec5006258c65eca09c6799",
+        "preset_sha256": "28cfa30e08c6b70d292f97f19b0e9be1304f585d3a6e1c5c3f243a06c911cbe4",
+        "command": "python -u repo/tools/aeon-decompiler/aeon_export.py -i boost\\120.rt -o boost\\typed120 --base 0x200000 --workers 6 --strict --timeout 30 --symbols repo\\tools\\aeon-decompiler\\presets\\symbols_msi_273qp_x24_120.json",
+        "exit_code": 0,
+        "scope": {
+          "discovered": 5774,
+          "requested": 5774,
+          "decompiled": 5774
+        },
+        "outputs": {
+          "all_functions.c": "772b9c42b197b65099178a2fc7a386e97e18be56f051016058eaf86b44030f34",
+          "functions_index.txt": "2a559fffe36b7e23c14b72b90a228ea15387eaee380efdfc973945f1f0f85c37",
+          "xrefs.json": "713dd2261e8136b2335234ed6fa7b35872210b66398717be16cc43e885d7ba48",
+          "named_functions.c": "87fd2f6d8535e71266a40a719035c6df5ab273078015c2a8bb4e9f17692311bf"
+        },
+        "counts": {
+          "entries": 5774,
+          "direct": 35844,
+          "indirect": 387,
+          "candidates": 200,
+          "tables": 192,
+          "unaff_r4": 0,
+          "unaff_r5": 0,
+          "unaff_either": 0,
+          "warning": 777,
+          "bad": 0
+        }
+      },
+      "checks": {
+        "function_entries_identical": true,
+        "call_sites_identical": true,
+        "jump_tables_identical": true,
+        "indirect_calls_identical": true,
+        "matched_names": 57,
+        "matched_prototypes": 35,
+        "direct_calls": {
+          "0x41e7ce": {
+            "instruction": "b.jal",
+            "target": "0x41dce9",
+            "bytes": "e7 ff ea 36"
+          },
+          "0x41dd25": {
+            "instruction": "b.jal",
+            "target": "0x41dbf4",
+            "bytes": "e7 ff fd 9e"
+          },
+          "0x41e4f2": {
+            "instruction": "b.jal",
+            "target": "0x41da3e",
+            "bytes": "e7 ff ea 98"
+          },
+          "0x41e663": {
+            "instruction": "b.jal",
+            "target": "0x41dba1",
+            "bytes": "e7 ff ea 7c"
+          },
+          "0x3f5375": {
+            "instruction": "b.jal",
+            "target": "0x3f44eb",
+            "bytes": "e7 ff e2 ec"
+          },
+          "0x3f46f4": {
+            "instruction": "b.jal",
+            "target": "0x3f1f19",
+            "bytes": "e7 ff b0 4a"
+          },
+          "0x3f4784": {
+            "instruction": "b.jal",
+            "target": "0x3f1cc2",
+            "bytes": "e7 ff aa 7c"
+          },
+          "0x3d61fd": {
+            "instruction": "b.jal",
+            "target": "0x2df36a",
+            "bytes": "e7 e1 22 da"
+          },
+          "0x2dfed0": {
+            "instruction": "b.jal",
+            "target": "0x2dd7e1",
+            "bytes": "e7 ff b2 22"
+          },
+          "0x2df35c": {
+            "instruction": "b.jal",
+            "target": "0x3f2672",
+            "bytes": "e4 22 66 2c"
+          },
+          "0x2dfed9": {
+            "instruction": "b.jal",
+            "target": "0x3f2672",
+            "bytes": "e4 22 4f 32"
+          }
+        }
+      }
+    }
+  }
+}

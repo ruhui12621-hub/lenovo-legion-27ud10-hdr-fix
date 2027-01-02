@@ -35,6 +35,8 @@ python "$dec/aeon_export.py" -i work/before.bin -o work/single --symbols "$dec/p
 
 扫描先从复位入口沿控制流解码，再处理预设和手动地址。可以指定函数内部的合法指令起点。若预设入口与已解码指令重叠，默认警告并跳过。显式请求该入口或使用 `--strict` 会报错并返回非零状态。`--strict` 也会报告导出失败。边界检查只覆盖已经解码的代码，无法证明孤立地址一定是函数入口。
 
+微星 MAG 273QP QD-OLED X24 请分别使用 [FW.033](presets/symbols_msi_273qp_x24_033.json) 和 [FW.120](presets/symbols_msi_273qp_x24_120.json) 的预设。两版的菜单、查找表和浮点函数地址偏移各不相同。参见[完整导出与回放命令](../../docs/mst9u6-comparison.md#reproduce-offline)和 [Boost 计算模型](../../research/msi_boost_model.py)。
+
 ## 调用约定与函数原型
 
 通用 [SLEIGH 语义](sleigh/aeon_ORBIS32.sinc) 将算术进借位 `CY`、有符号溢出 `OV` 和比较标志 `F` 分开。普通加减和立即数加法产生标志，`bn.addc`、`bn.subb` 和 `bg.addic` 先读旧的 `CY` 再生成新值，`bn.clz` 计算 32 位前导零个数。[调用约定](sleigh/aeon.cspec) 使用 r3 至 r8 传参，调用可以改写这六个寄存器。64 位返回值的低字在 r3，高字在 r4。上述规则即使不加载预设也生效。

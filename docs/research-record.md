@@ -8,7 +8,7 @@ For investigations without flashing, read [previously tested dimming controls](#
 
 This record covers the original dimming-only repair and subsequent factory-firmware tests. For the live connection, see [ISP entry and exit](isp.md). For the current firmware, see the [V11 firmware options](../README.md#firmware-options) and [V10 verification](v10-handoff.md).
 
-The [MST9U6 comparison](mst9u6-comparison.md) traces the static panel LUT path on Lenovo factory, V10 and two MSI MAG 273QP QD-OLED X24 builds. It includes the address map, simulated outputs and open questions about MSI mode selection.
+The [MST9U6 comparison](mst9u6-comparison.md) traces the static panel LUT path on Lenovo factory, V10 and two MSI MAG 273QP QD-OLED X24 builds. The [MSI mode replay](mst9u6-comparison.md#peak-1000-and-eotf-boost) compares True Black 400, Peak 1000 and EOTF Boost through HDR10 curve generation and the separate statistics update, including a synthetic 420 control.
 
 This investigation concerns one 8 MiB SPI Flash image from a Lenovo Legion Pro 27UD-10. The symptom was a visible loss of HDR brightness after approximately 30–40 minutes. The original observation was timing by eye. Firmware execution in an AEON simulator established a specific dimming path that starts at 40:01 in stable HDR. A 30-byte Flash patch disables that call. It was applied to one monitor, then confirmed in a second ISP session.
 

@@ -2,7 +2,7 @@
 
 MSI MAG 273QP QD-OLED X24 firmware FW.033 and FW.120 contain the same three **static panel LUTs** as the Lenovo Legion Pro 27UD-10 V10 patch. In both MSI builds, all 3,072 values in simulated LUT RAM match V10 after the static load and apply routines run. Lenovo factory firmware contains the same linear reference table but uses different RGB tables on this path.
 
-**Scope.** This experiment calls two functions directly. It leaves open which MSI picture modes select the static path and what later processing does to the result. For Lenovo mode selection and subsequent preset writes, see the [HDR10 detector tests](../research/verify_hdr10_presets.py) and [HDR Auto analysis](hdr-auto-fix.md).
+**[Peak 1000 and EOTF Boost](#peak-1000-and-eotf-boost)** share the same HDR10 target in the MSI tests. Boost adds a statistics-driven LUT. The original static comparison calls two functions directly. The follow-up starts at the MSI menu callbacks and traces both calibration paths. For Lenovo mode selection and subsequent preset writes, see the [HDR10 detector tests](../research/verify_hdr10_presets.py) and [HDR Auto analysis](hdr-auto-fix.md).
 
 ## Samples and layout
 
@@ -35,7 +35,7 @@ All addresses below are runtime addresses. Each RGB source holds 320 bytes per c
 | Window 0 write mask | `0x564C76` | `0x5B3FBE` | `0x5B3FBE` |
 | Simulated status read | `0x347C74` | `0x38B1F8` | `0x38B228` |
 
-On both MSI builds, `0x2DFB60` calls the static loader. Its call at `0x2DF35C` passes the assembled RGB buffer in `r4` to the setter. **A second call at `0x2DFED9` passes a stack buffer at `r1 + 0x7E`.** Trace its producer and the branch in `0x2DF36A` before drawing conclusions about MSI HDR Auto. Check the instructions at both call sites since pseudo-C can omit the register argument.
+On both MSI builds, `0x2DFB60` calls the static loader. Its call at `0x2DF35C` passes the assembled RGB buffer in `r4` to the setter. The [mode replay](#where-420-enters-the-calculation) observed this path in all three DisplayHDR modes without a calibration record. With the valid synthetic record, `0x2DFED0` in the initialization path calls `0x2DD7E1` to populate a stack buffer. The call at `0x2DFED9` passes `r4 = r1 + 0x7E`, past an eight-byte header. The replay marks the first byte of the synthetic RGB payload and checks all 960 bytes at both setter invocations per run.
 
 The fixture supplies window 0, write mask 1, zero-initialized extra memory and a simulated status pulse. It maps the high address alias and runs the firmware copy, decode, interpolation and writes. It checks the 960-byte setter input, each decoder input and coverage of all 6,144 bytes at `0xC23840–0xC2503F`. The table shows final 16-bit RGB values.
 
@@ -48,6 +48,95 @@ The fixture supplies window 0, write mask 1, zero-initialized extra memory and a
 
 Replacing only the MSI red source in emulator memory with the Lenovo factory red table changed 1,023 red entries in each build. All 1,024 red values then matched Lenovo factory. Green and blue retained all 2,048 original values. This isolates the static source. Matching panel LUTs alone cannot establish equal EOTF, white point, brightness or physical panel output.
 
+## Peak 1000 and EOTF Boost
+
+**The two modes produced identical HDR10 control points in every matched test.** EOTF Boost also used the image statistics to generate a second, 1,024-entry lookup table (LUT) and requested a hardware load. Peak 1000 sent no such request on the same update. Both firmware versions agreed.
+
+**中文结论**　两版微星固件中，无校准记录时 TB400 的 HDR10 目标为 417，Peak 1000 和 EOTF Boost 均为 1010。给三种模式同一份目标为 420 的合成校准记录后，三者的 12 对控制点完全一致。此时只有 Boost 继续提交动态表，HDR10 终点仍为 420。因此不能指望移植这段动态表算法就自动提高联想的 MaxLum。下文数值来自固件仿真，实际亮度还需实测。
+
+MSI describes EOTF Boost as a software algorithm for improving brightness at a given average picture level (APL). [MSI's mode comparison](https://www.msi.com/blog/not-sure-which-hdr-mode-to-use-on-your-msi-oled-monitor-true-black-peak-1000-nits-or-eotf-boost) and [supported models](https://www.msi.com/faq/11210). The observations below identify a mechanism that can raise intermediate codes. They do not quantify light output or establish the order of the hardware processing stages.
+
+### What changes with the menu selection
+
+The [replay](../research/verify_msi_boost.py) reads the three entries at `0x238CC0` (stride `0x38`). It calls each label function at offset `+0x0C`, decodes the English text and invokes the selection callback at `+0x14`. A change returns 1 and writes the index at offset `+0x1419` in the settings structure pointed to by `0x223990`. Selecting the same option again returns 0.
+
+| Index and decoded label | English resource | Static MaxLum at +4 | Panel command `0x001E` | Additional LUT request |
+| --- | --- | ---: | ---: | --- |
+| 0 · True Black 400 | `0x26F123` | 417 | 1 | No |
+| 1 · Peak 1000 nits | `0x26F32B` | 1010 | 0 | No |
+| 2 · EOTF Boost | `0x2A7B44` | 1010 | 0 | Yes |
+
+The panel column gives the value at the simulated bus boundary with HDR active and settings byte `+0xC9` set to 1. Both invocations through the callback registered at `0x5A11EC` agreed. The fixture starts at the menu callback, runs HDR dispatch on the same CPU through the return of the HDR10 curve builder, then invokes the statistics update explicitly. It models metadata, peripheral registers, the panel bus, storage and statistics. It skips unrelated services and the final static LUT apply, which the [separate static test](#static-panel-lut-path) covers. It does not simulate boot, button navigation, persistent saves or the full display pipeline.
+
+### Where 420 enters the calculation
+
+With the mastering peak held at 4000, the following rows summarize [all 24 dispatch runs and the 12 pairs per run](../research/msi_boost/hdr10.csv). Each row gave the same results on both builds. Each run began from fresh state. The last two columns are points 10 and 11, counting from zero.
+
+| Mode | Calibration record | MaxCLL | HDR10 target | Generator | Point 10 | Point 11 |
+| --- | --- | ---: | ---: | --- | --- | --- |
+| TB400 | Absent | 417 | 417 | Hard Clip | (417, 417) | (10000, 417) |
+| TB400 | Absent | 418 | 417 | Compress | (418, 375) | (10000, 417) |
+| TB400 | Absent | 1000 | 417 | Compress | (1000, 375) | (10000, 417) |
+| Peak and Boost | Absent | 1000 or 1010 | 1010 | Hard Clip | (1010, 1010) | (10000, 1010) |
+| Peak and Boost | Absent | 1011 | 1010 | Compress | (1011, 979) | (10000, 1010) |
+| All three | Synthetic 420 | 1000 | 420 | Compress | (1000, 377) | (10000, 420) |
+
+The transition from 1010 to 1011 changes the generator selected by **input metadata**. A 1010 target alone cannot tell us how an individual pixel is mapped. The replay checks the target at `0x5C7D66`, X at `0x5C7D68`, Y at `0x5C7D80` and the copied points 1–11 in the controller buffer ending at `0x80C4A334`.
+
+The synthetic record is a control with checksums computed by the firmware. It leaves the static descriptors intact. Even with a 420 target, the first Boost update at statistics (64, 160) submitted code **8194** at index 512 while the HDR10 target stayed at 420. This separates dynamic compensation from target selection. The [Lenovo MaxLum tests](hdr-auto-fix.md#hdr10-maxlum-and-hard-clip) trace the 27UD-10's two default 420 fields separately. The MSI results give no evidence that copying the compensation routine alone would raise either target, drive a Lenovo panel safely or reproduce MSI brightness.
+
+### From statistics to a curve
+
+The [numerical model](../research/msi_boost_model.py) follows the floating-point helpers and integer interpolation. These equations omit intermediate single-precision rounding. The variable names describe the reconstruction.
+
+1. **Read the image statistics.** Each 16-bit cell contributes its low byte to a mean `m` and its high byte to a maximum `p`. Two cells (32, 160) and (96, 120) gave the same table as one cell (64, 160). Here `A = 100m/255`, so 64 gives 25.10 on this scale. The mapping from real images to these bytes remains unmeasured.
+2. **Normalize by the peak.** For positive statistics use `W = A × 255/p`. If `A < 10` and byte `0x4CA163` holds a weight `w` from 1 to 12, replace W with `((12 − w)W + wA)/12`. Define `E = W × (p/255)^2.2`.
+3. **Search the reference table.** Boost copies 101 floats from `0x2B6690` to `0x504430` and sets reference `R = 975.0` at `0x2D9240`. This constant serves a different calculation from MaxLum. Start with `s = W`. When `E > 3` and `W ≥ 0.25`, search in steps of 0.25 from 0.25 through W for the smallest `abs(T(s) − R × E/s)`. Lookup T uses `int(s)` and `int(s + 0.5)` as indices, so a quarter step stays on the lower entry. The index caps at 100.
+4. **Calculate the gains.** Compute `g = (s/W)^(1/2.2) × 255/p`. When `E ≤ 3` or `g < 1`, reset both g and s to 1. Cap g at 7.9. The other gain is `h = (R/min(T(s), R))^(1/2.2)`. The replay reads both back at `0x2D9250` and `0x2D9248`.
+5. **Construct the target.** When the gains differ by less than 0.02 or the adjusted breakpoints coincide, a linear ramp reaches 16383 near `floor(1023/g)`. Otherwise the firmware adjusts breakpoints derived from `1023/h` and `1023p/255`, samples a sigmoid at five positions and interpolates with integers. It enforces nondecreasing output and fixes entry 1023 at 16383.
+
+| Mean / peak | E | Effective s | g / h | Target at 512 | Curve |
+| --- | ---: | ---: | --- | ---: | --- |
+| 13 / 160 | 2.914 | 1 | 1.000 / 1.001 | 8199 | Low-energy fallback |
+| 14 / 160 | 3.138 | 3.25 | 1.016 / 1.000 | 8338 | Ramp |
+| 32 / 128 | 5.488 | 12.75 | 1.467 / 1.462 | 12034 | Ramp |
+| 32 / 200 | 9.376 | 16 | 1.275 / 1.500 | 12290 | Five samples between 612 and 802 |
+| 64 / 160 | 14.346 | 40 | 1.594 / 1.593 | 13085 | Ramp |
+| 64 / 255 | 25.098 | 1 | 1.000 / 1.001 | 8199 | Gain fallback |
+
+These are **unsmoothed Boost targets** with weight zero. Changing the peak alone can change the result at the same mean. At (14, 160), setting the weight to 6 lowered E to 2.554 and the target to 8199. Another boundary occurs at (51, 255) and (52, 255). The first keeps `g = 1` with `s = 20` and gives 12618. The second falls below the gain threshold and resets s to 1, giving 8199. No optical discontinuity can be inferred from these synthetic inputs.
+
+### What the firmware actually submits
+
+The history at `0x504858` starts at `16 × x`. With the configured step byte `0x2D9135 = 1`, the tested updates follow `min(target[x], previous[x] + 2)` for indices 0–1022. Entry 1023 is fixed at 16383.
+
+- **Normal updates.** With (64, 160), entry 512 starts at 8192 and moves to 8194, then 8196. The update interval on a monitor is unknown.
+- **Diagnostic control.** Setting the step byte to zero only in emulator RAM exposes the target of 13085. Restoring 1 and switching to (64, 255) reduces it to 8199 in one update. The upward limit did not constrain that decrease.
+- **Negative controls.** With the ready flag clear or with a black (0, 0) input, the test saw no new Boost LUT request. A missing request tells us nothing about the contents of an already active table.
+
+The [56 LUT comparisons](../research/msi_boost/boost.csv) retain execution order. Each row compares both gains and all 1,024 entries against the model, checks the three RGB copies and records the SHA-256 of one submitted channel as little-endian 16-bit words. The `target` phase isolates the curve in RAM. The `normal` and `restore` phases use the firmware's step setting. The rows cover selected inputs, including repeated updates. Code values cannot be converted directly to nits or to a percentage increase over Peak 1000.
+
+### Firmware entry points and decompiler checks
+
+| Operation | FW.033 | FW.120 |
+| --- | --- | --- |
+| Menu callback | `0x3D614C` | `0x3D61CA` |
+| Static descriptor / HDR dispatch | `0x3C1EB3 / 0x3C44E9` | `0x3C1F31 / 0x3C4567` |
+| Panel profile / bus callback | `0x3C6FA9 / 0x3C7762` | `0x3C7027 / 0x3C77E0` |
+| Build HDR10 curve | `0x3F4481` | `0x3F44EB` |
+| Hard Clip / Compress | `0x3F1C58 / 0x3F1EAF` | `0x3F1CC2 / 0x3F1F19` |
+| Boost initialization / configuration | `0x383B70 / 0x3CD4BD` | `0x383B9D / 0x3CD53B` |
+| Statistics update / compensation dispatch | `0x383C87 / 0x41E72C` | `0x383CB4 / 0x41E796` |
+| Read statistics / reference lookup | `0x41DB8A / 0x41D9D4` | `0x41DBF4 / 0x41DA3E` |
+| Generate LUT / integer interpolation | `0x41DC7F / 0x41DAC6` | `0x41DCE9 / 0x41DB30` |
+| Request load | `0x41DB37` | `0x41DBA1` |
+
+Mode 2 sets both enables at `0x4D041C` and `0x4D041E` in the replay. With ready byte `0x4D0627 = 1` and the other gates satisfied, the statistics handler checks the mode. Compensation dispatch sees `0x5045C4 = 1`, calls the generator and returns before the generic gain path. In FW.033 the direct calls at `0x41E764` and `0x41E5F9` enter generation and load respectively. FW.120 moves both calls by `+0x6A`. The RGB copies start at `0xC25040`, `0xC25840` and `0xC26040`, separate from the static panel RAM. The load request writes `0xC25040 >> 5` to `0x67902F24` and sets bit 0 at `0x67902F22`. Hardware consumption remains unverified.
+
+The [export records](../research/msi_boost/exports.json) cover four fresh full runs with [decompiler revision 17fd102](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/commit/17fd1022fb65161a68454063f5d952a29fa27111), including input and output hashes, commands, exit codes and 11 direct calls per build checked against the instructions and `xrefs.json`. Each run exported **5,774/5,774** discovered entries. Within each build, adding the preset preserved function addresses, direct calls, jump tables and indirect call candidates. There were 35,842 direct sites in FW.033 and 35,844 in FW.120. Each had 192 jump tables, 387 indirect sites and 777 functions with decompiler warnings. Counts do not establish reachability.
+
+The [FW.033 preset](../tools/aeon-decompiler/presets/symbols_msi_273qp_x24_033.json) and [FW.120 preset](../tools/aeon-decompiler/presets/symbols_msi_273qp_x24_120.json) each supply 57 inferred names and 35 prototypes. All matched the emitted declarations. The replay calls 29 numeric helpers in each binary on known operands, including double-precision power and unordered comparisons, plus the integer interpolator. These tests check selected values and register conventions. The names are research annotations. Address shifts differ by routine group, so use the matching preset only.
+
 ## Reproduce offline
 
 Use Python 3.12 with assertions enabled from the repository root. Download the [official FW.033 and FW.120 ZIP](https://download.msi.com/archive/frm_exe/monitor/MAG_273QP_QD-OLED-X24-Firmware_v033_v120.zip) and pass its path to the script. It rebuilds V10 in memory and reads the two BIN members directly from the ZIP.
@@ -57,13 +146,33 @@ $zip = "$HOME/Downloads/MAG_273QP_QD-OLED-X24-Firmware_v033_v120.zip"
 python research/verify_mst9u6_lut.py $zip
 ```
 
-The output `work/mst9u6/mst9u6_lut.csv` contains all 1,024 input codes, four RGB results and both red-only controls. To also export MSI pseudo-C, configure the [decompiler runtime](../tools/aeon-decompiler/README.md) and add `--decompile` to the command.
+The output `work/mst9u6/mst9u6_lut.csv` contains all 1,024 input codes, four RGB results and both red-only controls.
 
-With [tool revision f7e5ad5](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/commit/f7e5ad5376cfa97d80629be4ac956d0fddef2074), strict export succeeded for 5,774 of 5,774 discovered entries in each MSI runtime, without a symbol file or Lenovo extra RAM ranges. The Lenovo reference exported 5,981 of 5,981 entries without symbols. These counts measure export completion. Function discovery and inferred signatures remain heuristic. Inspect `033/xrefs.json` and `120/xrefs.json` under the output directory for the setter's `call_sites`.
+The [mode replay](../research/verify_msi_boost.py) uses the same ZIP, the matching presets and the bundled emulator. It can run independently of the native decompiler. Compare the two output files with [the recorded rows](../research/msi_boost) in order. A zero in `synthetic_record` means no record. The `submitted` flag reports an additional Boost load request.
+
+```powershell
+python research/verify_msi_boost.py $zip
+# Expected totals in work/msi-boost/ are 24 HDR10 rows and 56 Boost rows.
+```
+
+For full exports, configure the [native runtime](../tools/aeon-decompiler/README.md) and use fresh output directories. The first command below writes both decoded runtimes and the symbol-free exports. The loop adds the version-specific prototypes without importing Lenovo RAM ranges.
+
+```powershell
+python research/verify_mst9u6_lut.py $zip --decompile
+if ($LASTEXITCODE) { throw "Static replay or export failed" }
+$dec = "tools/aeon-decompiler"
+foreach ($fw in "033", "120") {
+    $preset = "$dec/presets/symbols_msi_273qp_x24_$fw.json"
+    python "$dec/aeon_export.py" -i "work/mst9u6/$fw.rt" -o "work/msi-boost/typed$fw" --base 0x200000 --symbols $preset --strict --workers 6 --timeout 30
+    if ($LASTEXITCODE) { throw "MSI FW.$fw export failed" }
+}
+```
+
+**Earlier baseline.** With [tool revision f7e5ad5](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/commit/f7e5ad5376cfa97d80629be4ac956d0fddef2074), strict export succeeded for 5,774 of 5,774 discovered entries in each MSI runtime, without a symbol file or Lenovo extra RAM ranges. The Lenovo reference exported 5,981 of 5,981 entries without symbols. These counts measure export completion. Function discovery and inferred signatures remain heuristic. Inspect `033/xrefs.json` and `120/xrefs.json` under the output directory for the setter's `call_sites`.
 
 ## OLED menu leads
 
-Both MSI runtimes contain the following ASCII strings. The addresses point to text. Menu availability, callbacks, protection behavior and equivalent Lenovo features remain unverified.
+Both MSI runtimes contain the following ASCII strings. The addresses point to text. For these protection strings, menu availability, callbacks, protection behavior and equivalent Lenovo features remain unverified.
 
 | String | FW.033 | FW.120 |
 | --- | --- | --- |

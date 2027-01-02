@@ -23,7 +23,7 @@ Both firmware options skip the timed brightness drop at **40:01** of stable HDR 
 | Trace firmware behavior | [Technical notes](docs/technical.md) · [Factory image](research/reference/README.md) | [Research scripts by topic](research/README.md) · [HDR10 模式对照](docs/v10-handoff.md#hdr10-mode-evidence) · [HDR Auto color path](docs/hdr-auto-fix.md#root-cause-of-the-hdr-auto-yellow-cast) |
 | Understand the 420-nit setting | [HDR10 MaxLum and Hard Clip](docs/hdr-auto-fix.md#hdr10-maxlum-and-hard-clip) · [参数来源与曲线选择](docs/v10-handoff.md#maxlum-与-hard-clip) | [Offline curve tests](research/verify_hdr10_maxlum.py) |
 | Rebuild or verify a release | [Reproduce the images offline](docs/reproduce.md) · [Build V11](docs/build-release.md#build-the-v11-selector) | [Source map](src/README.md) · [Earlier releases](archive/README.md) |
-| Adapt to a new GPU or firmware | [Driver interface](docs/isp.md#porting-a-driver) · [Tool map](tools/README.md) | [移植与交叉验证](docs/dual-verification-workflow.md) · [Lenovo and MSI comparison](docs/mst9u6-comparison.md) |
+| Adapt to a new GPU or firmware | [Driver interface](docs/isp.md#porting-a-driver) · [Tool map](tools/README.md) | [移植与交叉验证](docs/dual-verification-workflow.md) · [Lenovo and MSI comparison](docs/mst9u6-comparison.md) · [Peak 1000 与 EOTF Boost](docs/mst9u6-comparison.md#peak-1000-and-eotf-boost) |
 
 ## What’s new in V11
 
