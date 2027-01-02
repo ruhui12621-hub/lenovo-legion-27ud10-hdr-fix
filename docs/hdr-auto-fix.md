@@ -44,13 +44,42 @@ Replacing only the static red slot at `0x20B5F0` with the shoulder in emulator R
 
 ## Root cause of the HDR Auto yellow cast
 
-During panel initialization at `0x29532C`, `0x2953CF` first calls `0x293211` to read the per-unit gamut and luminance record. Failure leads directly to `0x2953DB`. On success, factory code calls `0x389D58` at `0x2956CE` and branches at `0x2956D2`. V5 through V10 redirect the call to `0x29D4BC`, which always returns 1. They still request the record but use the static path.
+During panel initialization at `0x29532C`, `0x2953CF` first calls `0x293211` to read the per-unit gamut and luminance record from EEPROM (`0x1273 + 0x1B1E + 0x3CA = 0x315B`). Failure leads directly to `0x2953DB`. On success, factory code calls `0x389D58` at `0x2956CE` and branches at `0x2956D2`. V5 through V10 redirect that single call to `0x29D4BC`, which always returns 1, sending HDR Auto and TB400 into the static path at `0x2953DB`.
 
-- **Picture modes 1 to 3** (HDR Photo, Movie and Game) use the static path at `0x2953DB`. They read the gamut descriptor `0x25D15E` (`W = 0.3265, 0.3310`), load the three compressed panel LUTs via `0x2952B4` and skip per-unit RGB gain. The original tables at `0x20B5F0 / 0x20B730 / 0x20B870` decode to `15727 / 15963 / 16304` at x = 1023, or 96.08%, 97.53% and 99.61% of `16368`. V9 and V10 replace the contents of those three tables. The panel LUTs and the fixed picture presets are separate.
-- **Picture modes 0 and 4** (HDR Auto and TB400) fall outside the factory preset range of 1 to 3. With a valid record the factory test returns 0. The calibration path (`0x2956D6` → `0x295D85`) processes the gamut and luminance record already requested at `0x293211`, loads the panel LUT via `0x2935E3` → `0x3A88A6` and sets per-unit RGB gain via `0x2931E4` → `0x3A8851`. The gain is applied later by `0x3A8B04` → `0x3AD384` → `0x29D69A`.
-- **Static fallback white point**: if any of the 10 measured gamut/luminance fields is out of range, mode 0 falls back to `0x25D138` (`W = 0.3150, 0.3350`), whose 3×3 matrix weights (`R: 0.965, G: 0.950, B: 1.000`) also cut far less Red than HDR Game's `0x25D15E`. The primaries in both tables are identical.
+- **Picture modes 1 to 3** (HDR Photo, Movie and Game) take the static path at `0x2953DB`. They read gamut descriptor `0x25D15E` (`W = 0.3265, 0.3310`), load the three static panel 1D LUTs at `0x20B5F0 / 0x20B730 / 0x20B870` via `0x2952B4`, and never call `0x2931E4` / `0x3A8851`. Later in `0x37E825`, `0x37EB89` calls `0x38EDD1` to overwrite `0xC23840` with each mode's fixed preset LUT (for Game, `0x26A410 / 0x26AC10 / 0x26B410`, where `R = G = B = 7480` at x = 512).
+- **Picture modes 0 and 4** (HDR Auto and TB400) fall outside `1..3`, so factory code returns 0 at `0x2956CE` and takes the calibration path (`0x2956D6` → `0x295D85`). When all 10 fields from `0x293211` are in range, this branch **bypasses `0x37BE5E` and `0x25D138` completely**, passing the per-unit record's own `(MinLum, MaxLum, Rx, Ry, Gx, Gy, Bx, By, Wx, Wy)` to `0x3A98D4` → `0x26D290`. It then loads the per-unit EEPROM 1D LUT via `0x2935E3` → `0x293576` → `0x3A88A6` (or the fallback table in V4) and populates RAM RGB-gain state via `0x2931E4` → `0x3A8851` (`0x48DF08 = 1`, `0x48DF09..0B`).
+- **Per-unit RGB gain is gated off in ordinary HDR10**: `0x3A8B04` (`HDR_ApplyPanelRGBGainIfEnabled`) has only two call sites in the entire firmware (`0x3AC222` for HDR10 and `0x3AC240` for Dolby Vision `0xC`, both inside `0x3AB62C`), and both are gated by `0x5787B9 != 0` (`0x3AB8D2: b.lbz r7, 0xc5(r12); b.bnei r7, 0x0, 0x3ac216`). `0x37D24A` explicitly clears `0x5787B9` to 0 at `0x37D3FE` (`b.sb 0x1bb(r1), r0`), and no other caller of `0x3A7E7C` sets it nonzero. In ordinary HDR10 Auto, `0x3A8B04` → `0x3AD384` → `0x29D69A` never executes; per-unit RGB gain is not written to hardware and is not a cause of the HDR Auto yellow cast.
 
-The reported monitor behaviour was consistent with a valid record. Changing the static descriptor alone left the cast unchanged. V6 also redirects the branch.
+### Why V4 stayed yellow while V5 removed the yellow cast
+
+V5 differs from V4 by only the four-byte call target at `0x2956CE`. Switching HDR Auto from `0x2956D6` (V4) to `0x2953DB` (V5) changed **three** things in the color pipeline (one white-point bypass and two non-white-point factors):
+
+1. **V4's static white-point edit never ran until V5.** Because a valid calibration record bypasses `0x37BE5E`, V4's `(0.3265, 0.3310)` edit at `0x25D156/0x25D15A` was dead code on hardware. In `0x3A8C11`, `0x3A74A6` builds `XYZ → RGB` matrices and multiplies `M_panel × inv(M_target)` (normalized by max row sum) against the D65 target `(0.3127, 0.3290)`. Declaring a warmer panel white point makes the 3×3 matrix cut Red to pull output back to D65. Once V5 routed Auto through `0x2953DB`, V4's `(0.3265, 0.3310)` took effect and cut Red by 14.0% in the 3×3 matrix (`0x3AD1BE`, Q10 fixed-point):
+
+| Build / panel white (`0x26D290`) | Target (`0x48DFA1`) | 3×3 white row sums (R / G / B) | `R / B` | `G / B` |
+| --- | --- | --- | ---: | ---: |
+| V10 Auto / D65 `(0.3127, 0.3290)` | D65 | `0.9990 / 1.0000 / 0.9980` | 1.0010 | 1.0020 |
+| Factory fallback / V9 `(0.3150, 0.3350)` | D65 | `0.9629 / 0.9502 / 0.9980` | 0.9648 | 0.9521 |
+| Factory Game / V5 / V6 `(0.3265, 0.3310)` | D65 | `0.8584 / 0.9766 / 0.9980` | 0.8601 | 0.9785 |
+
+2. **Non-white-point difference — factory static 1D LUT (`0xC23840`) attenuates Red and Green.** On `0x2956D6`, factory Auto loads the per-unit EEPROM 1D LUT and V4 forced Gamma V2's strictly RGB-equal `new_table.bin` (`8192 / 8192 / 8192` at x = 512, `R/B = 1.000, G/B = 1.000`). On `0x2953DB`, `0x2952B4` loads the three factory static tables `0x20B5F0 / 0x20B730 / 0x20B870`, which are **not** RGB-equal: at x = 512 they decode to `7436 / 7524 / 7756` (`R/B = 0.9587`, **−4.1% Red**; `G/B = 0.9701`, **−3.0% Green**), and at x = 1023 to `15727 / 15963 / 16304` (`R/B = 0.9646`, **−3.5% Red**; `G/B = 0.9791`, **−2.1% Green**). Unlike HDR Game, HDR Auto does **not** run the second-pass preset overwrite at `0x37EB89`, so V5–V8 Auto retained that anti-yellow 1D LUT tilt in `0xC23840` on top of the 3×3 matrix. Even in a control where V4's simulated calibration white point equals HDR Game's `(0.3265, 0.3310)` (identical 3×3 matrices), V5's 1D LUT still cuts Red by 4.1% and Green by 3.0% relative to Blue. V9 and V10 later replaced those three static tables with linear `16 × x` copies (`R = G = B`).
+3. **Non-white-point difference — per-unit panel primaries `(Rx, Ry, Gx, Gy, Bx, By)`.** On the calibration path, `0x293211` supplies all eight chromaticity coordinates (not only white xy), which change all nine entries of the 3×3 gamut matrix (`0x3A8C11`) and the panel metadata stored by `0x3B69B8` at `0x2708D0..0x2708EC`.
+
+Downstream of `0x29532C`, the mode color table (`0x38EE5E`) uses four identical 16-byte slots at `0x472365` for both Auto and Game, while six-axis saturation/hue (`0x38DA6F`) uses user settings (default neutral 50) in Auto versus fixed boosted saturation `[95, 50, 62, 60, 60, 99]` and hue axis-0 `48` in Game. Neither changes between V4 and V5.
+
+Run `python research/verify_hdr10_color_path.py` from the repository root with Python 3.12 to reproduce the `0x5787B9` disassembly and gate controls (including forcing `0x5787B9 = 1` as a positive control), the Q10 3×3 matrix weights, and the V4 vs V5, Factory Game, V9 and V10 comparisons.
+
+<details>
+<summary>Native decompiler evidence for the color-path and 0x5787B9 gate verification</summary>
+
+Full strict export of the factory reference runtime (`8ad48510160590fbfce80f96da9030bad7d8aa61e150606281eb31f962728ea2` from `aa4284d0e4117760b77be1b2447a08244858262a7c9475f52fe966c3dab3fafc`) at repository revision `17fd1022fb65161a68454063f5d952a29fa27111` using `decompile.exe` SHA-256 `fddb1ad04e88917b7282e887054d30016bc3659894ec5006258c65eca09c6799`:
+
+- Command: `py -3.12 -u tools/aeon-decompiler/aeon_export.py -i work/factory.bin -o work/factory_full/out --base 0x200000 --symbols tools/aeon-decompiler/presets/symbols_27ud10.json --workers 6 --strict`
+- Exit status: `0`, decompiled **5,983 / 5,983** functions (`0` failed).
+- Output SHA-256: `all_functions.c` `1b4b7d87b4b39ee6a7918e6b24fe417eb04f568caeeed6cb67db644e04b60ea3`, `functions_index.txt` `da0b0da3f82b49b8cc3f960590251e34962e06e961943b9016d72372fdbd9e27`, `xrefs.json` `0fd861c6a90d57cad1142b11885041d8921f282f89dc84a535f3a9a8ff8e3e43`.
+- Verified `xrefs.json` call sites: `0x003A8B04` has only `0x003AC222` and `0x003AC240`; `0x003A7E7C` has `0x00294DBC`, `0x00294EB2`, `0x00296528`, `0x00296595`, `0x0037D327`, `0x003AAD33`, `0x003AAE15` (none sets `+0xC5` / `0x5787B9` nonzero).
+
+</details>
 
 The [early comparison](../archive/hdr-auto/test_modes.out.txt) captured panel configuration with a simulated valid record. It stopped at `0x348627`, before preset reloads. The table describes only that stage.
 

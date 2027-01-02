@@ -27,6 +27,7 @@ For the V11 selector's two payloads follow the [offline build and tests](../docs
 | Script | What it checks or produces |
 | --- | --- |
 | [`verify_hdr10_presets.py`](verify_hdr10_presets.py) | [Five-mode replay](../docs/v10-handoff.md#hdr10-mode-evidence) from HDR10 detection through both rounds of LUT writes. Compares factory and V10, white points and detector-return memory. |
+| [`verify_hdr10_color_path.py`](verify_hdr10_color_path.py) | [HDR Auto color path and `0x5787B9` RGB-gain gate](../docs/hdr-auto-fix.md#root-cause-of-the-hdr-auto-yellow-cast). Checks `0x37D3FE`/`0x3AB8D2` disassembly, `0x5787B9` positive/negative controls, Q10 3×3 matrix weights, static 1D LUT RGB ratios and V4 vs V5/Game/V9/V10 controls. |
 | [`verify_hdr10_maxlum.py`](verify_hdr10_maxlum.py) | [MaxLum and Hard Clip](../docs/hdr-auto-fix.md#hdr10-maxlum-and-hard-clip) on factory and V10. Run `python research/verify_hdr10_maxlum.py` for descriptor selection, calibration, metadata boundaries and independent controls on the comparison reference and curve target. |
 | [`verify_hdr10_modes.py`](verify_hdr10_modes.py) | [Branch controls](../tools/aeon-patchkit/README.md#compare-behavior) for Auto and TB400 with a valid calibration record. Compares factory selection, Auto-only and forced static selection. |
 | [`verify_v6_gamma.py`](verify_v6_gamma.py) | [V6 highlight curve](../docs/hdr-auto-fix.md#v6-hdr10-auto-comparison). Restore the seven factory fallback tables in memory, compare HDR10 Auto and Dolby Vision mode `0xC`, and check the Game reload and V6–V8 Auto LUTs. |

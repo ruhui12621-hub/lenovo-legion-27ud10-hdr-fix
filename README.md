@@ -20,7 +20,7 @@ Both firmware options skip the timed brightness drop at **40:01** of stable HDR 
 | --- | --- | --- |
 | Check a monitor or backup | [Compatibility](docs/reproduce.md#firmware-and-gpu-compatibility) · [Backup guide](docs/backup.md) | [Entering ISP / 进入 ISP](docs/isp.md) · [Interpret the journal](docs/isp.md#exit-and-journal) |
 | Investigate dimming without flashing | [Factory menu and prior tests](docs/research-record.md#previously-tested-dimming-controls) | [HDR 拦截与计时器清零](docs/research-record.md#hdr-gating-by-vcp-command) · [HDRReset timing](docs/research-record.md#hdrreset-vcp-and-alternative-leads) |
-| Trace firmware behavior | [Technical notes](docs/technical.md) · [Factory image](research/reference/README.md) | [Research scripts by topic](research/README.md) · [HDR10 模式对照](docs/v10-handoff.md#hdr10-mode-evidence) |
+| Trace firmware behavior | [Technical notes](docs/technical.md) · [Factory image](research/reference/README.md) | [Research scripts by topic](research/README.md) · [HDR10 模式对照](docs/v10-handoff.md#hdr10-mode-evidence) · [HDR Auto color path](docs/hdr-auto-fix.md#root-cause-of-the-hdr-auto-yellow-cast) |
 | Understand the 420-nit setting | [HDR10 MaxLum and Hard Clip](docs/hdr-auto-fix.md#hdr10-maxlum-and-hard-clip) · [参数来源与曲线选择](docs/v10-handoff.md#maxlum-与-hard-clip) | [Offline curve tests](research/verify_hdr10_maxlum.py) |
 | Rebuild or verify a release | [Reproduce the images offline](docs/reproduce.md) · [Build V11](docs/build-release.md#build-the-v11-selector) | [Source map](src/README.md) · [Earlier releases](archive/README.md) |
 | Adapt to a new GPU or firmware | [Driver interface](docs/isp.md#porting-a-driver) · [Tool map](tools/README.md) | [移植与交叉验证](docs/dual-verification-workflow.md) · [Lenovo and MSI comparison](docs/mst9u6-comparison.md) |
@@ -56,14 +56,14 @@ Both live checks may briefly interrupt the display. If a check fails, see [ISP s
 | --- | --- | --- |
 | Timed HDR dimming | Skips the gain reduction at 40:01 | Same as Dual |
 | HDR Auto brightness | Uses panel profile `0` instead of `1` | Same as Dual |
-| Panel calibration in HDR10 Auto | Keeps factory selection based on the panel record | Selects static gamut and 1D LUT data and skips per-unit RGB gain |
+| Panel calibration in HDR10 Auto | Keeps factory selection based on the panel record | Selects static gamut and 1D LUT data (skips calibration RAM load; per-unit RGB gain is already gated off by `0x5787B9 == 0` in ordinary HDR10) |
 | HDR Auto panel white point | Uses a valid panel record or the factory fallback | Sets the panel descriptor to **D65 (0.3127, 0.3290)** |
 | HDR10 Auto panel LUT | Keeps factory tables | Uses three linear table copies (`16 × x`) |
 | Dolby Vision calibration and fallback | Keeps factory behavior | Keeps factory behavior |
 
 The [standalone Dual v1.0.1 updater](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.1) remains available. Use V11 to switch between the two options.
 
-**TB400 shares the panel initialization path with HDR Auto.** With option `2`, HDR Auto Fix preserves TB400's brightness profile `1` and fixed preset Gamma tables. With a valid simulated panel record, TB400 switches from per-unit calibration to the static panel LUT and skips per-unit RGB gain. [Mode comparison](#hdr10-picture-modes-with-hdr-auto-fix) · [Branch control experiment](research/verify_hdr10_modes.py)
+**TB400 shares the panel initialization path with HDR Auto.** With option `2`, HDR Auto Fix preserves TB400's brightness profile `1` and fixed preset Gamma tables. With a valid simulated panel record, TB400 switches from per-unit calibration to the static gamut descriptor and static panel LUT (per-unit RGB gain is already gated off in ordinary HDR10 by `0x5787B9 == 0`). [Mode comparison](#hdr10-picture-modes-with-hdr-auto-fix) · [Color path and gate analysis](docs/hdr-auto-fix.md#root-cause-of-the-hdr-auto-yellow-cast) · [Branch control experiment](research/verify_hdr10_modes.py)
 
 These results describe firmware settings and simulated writes. Measuring the panel’s actual white point, peak luminance, EOTF and sustained brightness requires instruments.
 
