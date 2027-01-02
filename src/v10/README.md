@@ -1,6 +1,8 @@
-# V11 selector for HDR Auto Fix V10
+# Historical V11 selector for HDR Auto Fix V10
 
-The [V11 build](../../docs/build-release.md#build-the-v11-selector) keeps the two firmware images from the original V10 release. This directory follows the firmware version.
+> Superseded by [V12 (`src/v12/`)](../v12/README.md). Retained so older builders and `src/test_isp_routes.py` remain reproducible.
+
+The historical [V11 release](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/hdrauto-v11) kept the two firmware images from the original V10 release. This directory follows the firmware version.
 
 1. **Dimming-Auto dual-v1.0.1** (original release)
 2. **HDR Auto Fix V10** (strictly linear HDR10 1D LUT + D65 `0x25D138` white point + factory Dolby Vision / `0x293576` behavior)
@@ -18,8 +20,8 @@ The [V11 build](../../docs/build-release.md#build-the-v11-selector) keeps the tw
 ### Build and verify
 
 1. Follow [the offline procedure](../../docs/reproduce.md#reproduce-the-published-images-offline) at the repository root. It covers the clean-tree audit, image generation, selector self-test, hashes and full regression suite. Generate before testing transitions. Keep the archived builders and models in place.
-2. Use [the pinned V11 build](../../docs/build-release.md#build-the-v11-selector) for independent release reproduction. To package a development build with Windows x64 and PyInstaller after generation, use the commands below.
-3. For live checks see [V11 command scope](../../README.md#supported-sources-and-switching) and [confirmation and exit](../../docs/isp.md#what-v11-verifies). For saved files see [prefix versus exact identity](../../docs/backup.md#verify-an-existing-backup).
+2. Use [`release/build-v11.ps1`](../../release/build-v11.ps1) for historical V11 reproduction, or [build V12](../../docs/build-release.md#build-the-v12-selector) for the current release. To package a local V11 build with Windows x64 and PyInstaller after generation, use the commands below.
+3. For current live checks see [V12 command scope](../../README.md#supported-sources-and-switching) and [confirmation and exit](../../docs/isp.md#what-v12-verifies). For saved files see [prefix versus exact identity](../../docs/backup.md#verify-an-existing-backup).
 
 ```powershell
 python src/v10/build_exe_select.py

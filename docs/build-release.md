@@ -2,25 +2,27 @@
 
 [Task index](../README.md#documentation) · [Rebuild just the firmware images](reproduce.md) · [Historical standalone Dual build](#historical-standalone-release) · [Dual-patch release](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/dual-v1.0.1)
 
-## Build the V11 selector
+## Build the V12 selector
 
-V11 is the updater version. The menu still offers Dual v1.0.1 and HDR Auto Fix V10. Their 8 MiB payload hashes are [pinned to the V10 release](v10-handoff.md#交付与验证). A matching installed target skips writing.
+V12 supersedes V11 as both the selector and firmware version (V11 was a selector-only update shipping V10 firmware). Its two menu options are Dual v1.0.1 and HDR Auto Fix V12. Their 8 MiB payload hashes are [pinned in the V12 handoff](v12-handoff.md#交付与验证). A matching installed target skips writing.
 
 Use PowerShell 7 x64 on Windows 10 or 11 with Git and network access. Start with a fresh checkout. The build runs offline device simulations and package self-tests. It does not access a monitor.
 
 ```powershell
-git clone --branch hdrauto-v11 --single-branch https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix.git 27ud10-v11
-Set-Location 27ud10-v11
-pwsh -NoProfile -File ./release/build-v11.ps1
-if ($LASTEXITCODE) { throw 'V11 build failed' }
-Get-FileHash -Algorithm SHA256 ./src/v10/dist/Lenovo-27UD10-HDR-Select-V11.exe
+git clone --branch hdrauto-v12 --single-branch https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix.git 27ud10-v12
+Set-Location 27ud10-v12
+pwsh -NoProfile -File ./release/build-v12.ps1
+if ($LASTEXITCODE) { throw 'V12 build failed' }
+Get-FileHash -Algorithm SHA256 ./src/v12/dist/Lenovo-27UD10-HDR-Select-V12.exe
 ```
 
-Compare the result with the [release checksum](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/hdrauto-v11/SHA256SUMS.txt). The local build uses no release binaries. To additionally compare the packaged firmware with the published V10 EXE, pass `-CompareV10` followed by its absolute path. The comparison checks the historical EXE hash and reads its archive without running it.
+Compare the result with the [release checksum](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/download/hdrauto-v12/SHA256SUMS.txt). The local build uses no release binaries.
 
-The [build script](../release/build-v11.ps1) extracts the SHA-256-pinned [CPython 3.12.10 x64 NuGet package](https://www.nuget.org/packages/python/3.12.10) under `work/` and installs [locked wheels](../release/requirements.txt). It rebuilds both images from the bundled reference and uses the reviewed sector plans. The [spec](../src/v10/selector.spec) takes native dependencies from that toolchain and relies on the [system UCRT](https://learn.microsoft.com/en-us/cpp/windows/universal-crt-deployment) in Windows 10/11. The packaging process fixes the Python hash seed and PE timestamp. See [all firmware checks](reproduce.md#reproduce-the-published-images-offline) to regenerate every historical input and run the extended suite.
+The [build script](../release/build-v12.ps1) extracts the SHA-256-pinned [CPython 3.12.10 x64 NuGet package](https://www.nuget.org/packages/python/3.12.10) under `work/` and installs [locked wheels](../release/requirements.txt). It rebuilds Dual v1.0.1, V10, and V12 from the bundled reference and uses the reviewed sector plans under [`src/v12/`](../src/v12/README.md). The [spec](../src/v12/selector.spec) takes native dependencies from that toolchain and relies on the [system UCRT](https://learn.microsoft.com/en-us/cpp/windows/universal-crt-deployment) in Windows 10/11. The packaging process fixes the Python hash seed and PE timestamp. See [all firmware checks](reproduce.md#reproduce-the-published-images-offline) to regenerate every historical input and run the extended suite.
 
-The [GitHub Actions workflow](../.github/workflows/release-v11.yml) runs on the `hdrauto-v11` tag. A Windows job builds the EXE and compares both embedded images byte for byte with the verified original V10 release. A separate publish job checks the artifact checksum and tag commit and publishes the EXE and checksum. When refreshing V11, it saves the previous files and notes, updates the existing release and downloads both files again for byte comparison.
+The [GitHub Actions workflow](../.github/workflows/release-v12.yml) runs on the `hdrauto-v12` tag. A Windows job builds the EXE and checks the embedded Dual v1.0.1 and V12 payloads. A separate publish job checks the artifact checksum and tag commit and publishes the EXE and checksum.
+
+The previous V11 selector build (`src/v10/` shipping Dual v1.0.1 and V10) remains preserved in [`release/build-v11.ps1`](../release/build-v11.ps1) and [tag `hdrauto-v11`](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/releases/tag/hdrauto-v11).
 
 ## Historical standalone release
 

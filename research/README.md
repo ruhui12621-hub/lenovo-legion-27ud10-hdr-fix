@@ -12,7 +12,7 @@ This directory contains the reference firmware, emulation scripts, and recorded 
 
 [Timer and DDC controls](#timer-and-ddc-controls) · [Color and mode selection](#color-and-mode-selection) · [Image and loader checks](#image-and-loader-checks)
 
-For the V11 selector's two payloads follow the [offline build and tests](../docs/reproduce.md#reproduce-the-published-images-offline). Use the scripts below to isolate one firmware question. Run from the repository root with Python 3.12 and assertions enabled.
+For the V12 selector's two payloads follow the [offline build and tests](../docs/reproduce.md#reproduce-the-published-images-offline). Use the scripts below to isolate one firmware question. Run from the repository root with Python 3.12 and assertions enabled.
 
 ### Timer and DDC controls
 
@@ -26,6 +26,7 @@ For the V11 selector's two payloads follow the [offline build and tests](../docs
 
 | Script | What it checks or produces |
 | --- | --- |
+| [`verify_hdr10_black_level.py`](verify_hdr10_black_level.py) | [HDR10 black-level lift root cause and V12 fix](../docs/hdr-black-level.md). Checks static `SC_BK1A` tables (`[18, 24, ...]` vs neutral `[8, 24, ...]`), `0x38EE5E` disassembly, eliminated suspects (`MinLum=0.1f` dead store, `0x485EDC==0`, full un-stubbed CFD `0x3A8FCB` replay), 5-mode Factory/V10/V12 replay and non-HDR10/DV branch controls. |
 | [`verify_hdr10_presets.py`](verify_hdr10_presets.py) | [Five-mode replay](../docs/v10-handoff.md#hdr10-mode-evidence) from HDR10 detection through both rounds of LUT writes. Compares factory and V10, white points and detector-return memory. |
 | [`verify_hdr10_color_path.py`](verify_hdr10_color_path.py) | [HDR Auto color path and `0x5787B9` RGB-gain gate](../docs/hdr-auto-fix.md#root-cause-of-the-hdr-auto-yellow-cast). Checks `0x37D3FE`/`0x3AB8D2` disassembly, `0x5787B9` positive/negative controls, Q10 3×3 matrix weights, static 1D LUT RGB ratios and V4 vs V5/Game/V9/V10 controls. |
 | [`verify_hdr10_maxlum.py`](verify_hdr10_maxlum.py) | [MaxLum and Hard Clip](../docs/hdr-auto-fix.md#hdr10-maxlum-and-hard-clip) on factory and V10. Run `python research/verify_hdr10_maxlum.py` for descriptor selection, calibration, metadata boundaries and independent controls on the comparison reference and curve target. |

@@ -24,6 +24,38 @@ jobs:
       - run: python tools/aeon-patchkit/test_patchkit.py
       - name: Check display routes and the standalone ADL transaction trace
         run: python src/test_isp_routes.py
+      - name: Check HDR10 black-level root cause and V12 fix (fast)
+        run: python research/verify_hdr10_black_level.py --skip-cfd
+
+  v12:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Full HDR10 black-level verification (including un-stubbed CFD)
+        run: python research/verify_hdr10_black_level.py
+      - name: Generate all V12 images and plans
+        run: python src/v12/gen_flash_select.py
+      - name: Reject unexpected changes to tracked files
+        run: git diff --exit-code
+      - name: Check both V12 bundled targets
+        run: python src/v12/launch_select.py --self-test
+      - name: Verify V12 firmware and native boot
+        run: python src/v12/verify_v12.py --native-boot
+      - name: Test V12 transitions and repeated switching
+        run: python src/v12/verify_flash_select.py
+      - name: Test V12 SPI transactions and faults
+        run: python src/v12/verify_isp.py
+      - name: Test V12 confirmation and audit failures
+        run: python src/v12/test_guards.py
 
   v10:
     if: github.event_name == 'workflow_dispatch'

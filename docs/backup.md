@@ -2,20 +2,20 @@
 
 [Task index](../README.md#documentation) · [Read an original backup](#read-an-original-backup) · [Check the HDMI route](#check-the-hdmi-route) · [ISP stages and journal](isp.md)
 
-**Save your own unit's 8 MiB dump before updating.** The V11 selector verifies live Flash independently. It has no backup or factory-restore function. For offline reproduction use the [bundled reference](../research/reference/README.md). A sample from another unit cannot replace your backup.
+**Save your own unit's 8 MiB dump before updating.** The V12 selector verifies live Flash independently. It has no backup or factory-restore function. For offline reproduction use the [bundled reference](../research/reference/README.md). A sample from another unit cannot replace your backup.
 
 ## Verify an existing backup
 
-In PowerShell, run one command from the V11 download folder. Replace `original-backup.bin` with your path. Both commands work offline. Choose the intended target with `--target v10` or `--target dual`.
+In PowerShell, run one command from the V12 download folder. Replace `original-backup.bin` with your path. Both commands work offline. Choose the intended target with `--target v12` or `--target dual`.
 
 ```powershell
-.\Lenovo-27UD10-HDR-Select-V11.exe --target v10 --check-backup '.\original-backup.bin'
+.\Lenovo-27UD10-HDR-Select-V12.exe --target v12 --check-backup '.\original-backup.bin'
 ```
 
-`--check-backup` requires an 8 MiB file, valid known checksums and a recognized prefix. `First 1,908,736 bytes only` means the remaining bytes differ from the reference. V11 leaves those bytes untouched. Keep the entire original file.
+`--check-backup` requires an 8 MiB file, valid known checksums and a recognized prefix. `First 1,908,736 bytes only` means the remaining bytes differ from the reference. V12 leaves those bytes untouched. Keep the entire original file.
 
 ```powershell
-.\Lenovo-27UD10-HDR-Select-V11.exe --target dual --verify-reference '.\original-backup.bin'
+.\Lenovo-27UD10-HDR-Select-V12.exe --target dual --verify-reference '.\original-backup.bin'
 ```
 
 `--verify-reference` also requires an exact full-file match with a known source. `Exact 8 MiB image` identifies that source. If a change is needed, the selector checks the resulting candidate. Neither command tests a cable or the live device.
@@ -30,7 +30,7 @@ The [reference files page](../research/reference/README.md) includes a prebuilt 
 
 ### Check the HDMI route
 
-The current reader and V11 Windows selector both use fixed AMD ADL indices `adapter=0`, `display=4`. These indices can differ from the display numbers shown in Windows Settings. On a PC with multiple monitors of this model, disconnect the others before the route check so the model match identifies your intended monitor. Use the same connections for the route check and the reader.
+The current reader and V12 Windows selector both use fixed AMD ADL indices `adapter=0`, `display=4`. These indices can differ from the display numbers shown in Windows Settings. On a PC with multiple monitors of this model, disconnect the others before the route check so the model match identifies your intended monitor. Use the same connections for the route check and the reader.
 
 From the repository root, with Python installed, run the [EDID-only route check](../tools/check_adl_route.py).
 

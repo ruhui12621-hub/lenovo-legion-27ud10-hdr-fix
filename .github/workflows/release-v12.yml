@@ -1,0 +1,91 @@
+name: Build and publish V12
+on:
+  push:
+    tags: [hdrauto-v12]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-hdrauto-v12
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build V12 from source and run offline verification
+        shell: pwsh
+        run: |
+          ./release/build-v12.ps1
+          $menu = @('', '') | & ./src/v12/dist/Lenovo-27UD10-HDR-Select-V12.exe
+          if ($LASTEXITCODE -or ($menu -join "\n") -notmatch 'HDR Auto Fix V12') {
+            throw 'Expected the V12 selector menu.'
+          }
+          $menu
+          git diff --exit-code
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: selector-v12
+          path: |
+            src/v12/dist/Lenovo-27UD10-HDR-Select-V12.exe
+            src/v12/dist/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: selector-v12
+          path: dist
+      - name: Verify the exact artifact and publish it with its checksum
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+          exe=Lenovo-27UD10-HDR-Select-V12.exe
+          (cd dist && sha256sum "$exe" | cmp - SHA256SUMS.txt)
+          cp release/v12.md "$RUNNER_TEMP/notes.md"
+          printf '\n### Windows EXE SHA-256\n\n~~~text\n%s\n~~~\n' "$(cat dist/SHA256SUMS.txt)" >> "$RUNNER_TEMP/notes.md"
+          # Only replace assets after the fresh Windows build matches the documented hash.
+          digest=$(cut -d' ' -f1 dist/SHA256SUMS.txt)
+          grep -F "Windows selector EXE" README.md | grep -F "$digest"
+          tag="$GITHUB_REF_NAME"
+          if gh release view "$tag" >/dev/null; then
+            backup="$RUNNER_TEMP/previous"
+            mkdir -p "$backup"
+            gh release download "$tag" --dir "$backup" --pattern "$exe" --pattern SHA256SUMS.txt
+            (cd "$backup" && sha256sum "$exe" | cmp - SHA256SUMS.txt)
+            gh release view "$tag" --json body --jq .body > "$backup/notes.md"
+            restore() {
+              gh release upload "$tag" "$backup/$exe" "$backup/SHA256SUMS.txt" --clobber
+              gh release edit "$tag" --notes-file "$backup/notes.md"
+            }
+            trap restore ERR
+            gh release upload "$tag" "dist/$exe" dist/SHA256SUMS.txt --clobber
+            gh release edit "$tag" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            gh release create "$tag" "dist/$exe" dist/SHA256SUMS.txt \
+              --verify-tag --latest --title "HDR Firmware Selector V12 (Dual v1.0.1 / V12 True Black)" \
+              --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+          gh release download "$tag" --dir "$RUNNER_TEMP/published" --pattern "$exe" --pattern SHA256SUMS.txt
+          cmp "dist/$exe" "$RUNNER_TEMP/published/$exe"
+          cmp dist/SHA256SUMS.txt "$RUNNER_TEMP/published/SHA256SUMS.txt"
+          trap - ERR

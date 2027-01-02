@@ -4,9 +4,9 @@
 
 | Change | Start here |
 | --- | --- |
-| V11 selector menu and options | [`v10/launch_select.py`](v10/launch_select.py) and [selector file map](v10/README.md). The directory follows the newest payload, HDR Auto Fix V10. |
-| Firmware inputs and update plans | [`gen_flash_select.py`](v10/gen_flash_select.py) rebuilds the 12 sources and generates [`flash_select.py`](v10/flash_select.py). Keep [V8](v8/README.md), [V9](v9/README.md), [historical builders](../archive/hdr-auto/) and the [SPI model](../archive/legacy-patches/mst9u6_test_flash.py) in place. |
-| Standalone Dual v1.0.1 | [Launcher](launch_mst9u6_dimming_auto.py) and [builder](mst9u6_hdr_dimming_auto.py). The [audit count depends on the launcher](../docs/isp.md#what-v11-verifies). |
+| V12 selector menu and options | [`v12/launch_select.py`](v12/launch_select.py) and [selector file map](v12/README.md). Supersedes V11 ([`v10/`](v10/README.md)). |
+| Firmware inputs and update plans | [`gen_flash_select.py`](v12/gen_flash_select.py) rebuilds the 13 sources and generates [`flash_select.py`](v12/flash_select.py). Keep [V8](v8/README.md), [V9](v9/README.md), [V10](v10/README.md), [historical builders](../archive/hdr-auto/) and the [SPI model](../archive/legacy-patches/mst9u6_test_flash.py) in place. |
+| Standalone Dual v1.0.1 | [Launcher](launch_mst9u6_dimming_auto.py) and [builder](mst9u6_hdr_dimming_auto.py). The [audit count depends on the launcher](../docs/isp.md#what-v12-verifies). |
 | Shared device access | [Route selection](isp_route.py) → [host guard](isp_host.py) → [protocol](mstar_isp.py) → [EDID and reads](mst9u6_hdr_repair.py) → [session and guarded writer](mst9u6_flash.py) |
 
 ## Display routes
@@ -18,7 +18,7 @@ The launchers select one [`DisplayRoute`](isp_route.py) for the entire operation
 For Linux source checks, [generate the images](../docs/reproduce.md#generate-both-targets-and-all-sources) first. Replace `N` with the verified bus number. This enters ISP and can interrupt the picture. Only the simulated Linux path has been tested.
 
 ```sh
-python3 src/v10/launch_select.py --target v10 --backend linux-i2c --bus N --check
+python3 src/v12/launch_select.py --target v12 --backend linux-i2c --bus N --check
 ```
 
 ## Testing a driver change
