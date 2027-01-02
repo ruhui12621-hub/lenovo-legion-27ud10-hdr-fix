@@ -70,17 +70,13 @@
           <register name="r3" />
         </pentry>
         <pentry minsize="5" maxsize="8">
-          <addr space="join" piece1="r3" piece2="r4" />
+          <addr space="join" piece1="r4" piece2="r3" />
         </pentry>
       </output>
       <unaffected>
         <register name="r0" />
         <register name="r1" />
         <register name="r2" />
-        
-        <register name="r4" />
-        <register name="r5" />
-
         <register name="r9" />
         <register name="r10" />
         <register name="r11" />
@@ -106,11 +102,15 @@
       </unaffected>
       <killedbycall>
         <register name="r3" />
-        
+        <register name="r4" />
+        <register name="r5" />
         <register name="r6" />
         <register name="r7" />
         <register name="r8" />
         <register name="r31" />
+        <register name="CY" />
+        <register name="OV" />
+        <register name="F" />
       </killedbycall>
     </prototype>
   </default_proto>

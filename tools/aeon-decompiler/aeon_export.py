@@ -74,6 +74,8 @@ TYPECODE_UNSIGNEDINT = 4
 TYPECODE_ADDRESSSPACE = 5
 TYPECODE_SPECIALSPACE = 6
 TYPECODE_STRING = 7
+SPECIAL_STACK = 0
+SPECIAL_JOIN = 1
 
 
 # ==================== PackedEncode / PackedDecode ====================
@@ -135,6 +137,10 @@ class PackedEncoder:
         self._write_header(ATTRIBUTE, attr_id)
         self._write_integer(TYPECODE_ADDRESSSPACE << TYPECODE_SHIFT, space_idx)
 
+    def write_special_space(self, attr_id: int, kind: int):
+        self._write_header(ATTRIBUTE, attr_id)
+        self.buf.append((TYPECODE_SPECIALSPACE << TYPECODE_SHIFT) | kind)
+
     def write_opcode(self, attr_id: int, opcode: int):
         self._write_header(ATTRIBUTE, attr_id)
         self._write_integer(TYPECODE_SIGNEDINT_POSITIVE << TYPECODE_SHIFT, opcode)
@@ -149,6 +155,123 @@ class PackedEncoder:
 
     def get_bytes(self) -> bytes:
         return bytes(self.buf)
+
+
+# Only explicitly specified scalar, register-only signatures. The AEON general
+# registers form a low-word-first sequence, including unaligned register pairs.
+_TYPES = {
+    "int": ("int", 4), "uint": ("uint", 4), "float": ("float", 4),
+    "double": ("float", 8), "longlong": ("int", 8), "ulonglong": ("uint", 8),
+    "void*": ("ptr", 4),
+}
+
+
+class Prototype(NamedTuple):
+    result: str
+    params: Tuple[str, ...]
+
+
+def parse_prototypes(raw, functions, base, length):
+    """Reject unsupported storage rather than silently truncating a signature."""
+    if not isinstance(raw, dict):
+        raise ValueError("prototypes must be an address map")
+    parsed = {}
+    for key, desc in raw.items():
+        addr = int(key, 0)
+        if addr in parsed or addr not in functions or not base <= addr < base + length:
+            raise ValueError(f"Duplicate, unnamed or out-of-image prototype at {key}")
+        if not isinstance(desc, dict) or set(desc) != {"return", "params"}:
+            raise ValueError(f"Expected return and params at {key}")
+        result, params = desc["return"], desc["params"]
+        if (not isinstance(params, list) or not isinstance(result, str)
+                or (result != "void" and result not in _TYPES)
+                or any(not isinstance(t, str) or t not in _TYPES for t in params)):
+            raise ValueError(f"Invalid prototype types at {key}")
+        if sum(_TYPES[t][1] for t in params) > 24:
+            raise ValueError(f"Prototype at {key} exceeds r3-r8")
+        parsed[addr] = Prototype(result, tuple(params))
+    return parsed
+
+
+def _encode_type(enc, name):
+    if name == "void":
+        enc.open_element(ELEM["ELEM_VOID"])
+        enc.close_element(ELEM["ELEM_VOID"])
+        return
+    meta, size = _TYPES[name]
+    enc.open_element(ELEM["ELEM_TYPE"])
+    enc.write_string(ATTR["ATTRIB_NAME"], "" if meta == "ptr" else name)
+    enc.write_signed(ATTR["ATTRIB_SIZE"], size)
+    enc.write_string(ATTR["ATTRIB_METATYPE"], meta)
+    if meta == "ptr":
+        _encode_type(enc, "void")
+    enc.close_element(ELEM["ELEM_TYPE"])
+
+
+def _encode_storage(enc, registers, name, reg):
+    if name == "void":
+        enc.open_element(ELEM["ELEM_ADDR"])
+        enc.close_element(ELEM["ELEM_ADDR"])
+    elif _TYPES[name][1] == 4:
+        enc.write_addr(SPC_REGISTER, *registers[f"r{reg}"])
+    else:
+        # JoinSpace consumes the most significant piece first.
+        enc.open_element(ELEM["ELEM_ADDR"])
+        enc.write_special_space(ATTR["ATTRIB_SPACE"], SPECIAL_JOIN)
+        enc.write_string(ATTR["ATTRIB_PIECE"], f"r{reg + 1}")
+        enc.write_string(ATTR["ATTRIB_PIECE"] + 1, f"r{reg}")
+        enc.close_element(ELEM["ELEM_ADDR"])
+
+
+def _encode_prototype(enc, registers, addr, proto):
+    # The one-byte map claims only the entry, not a guessed function extent.
+    # Ghidra Funcdata stores inputs as category-zero local symbols. Their
+    # usepoint is the byte before entry, even for variable-length instructions.
+    enc.write_signed(ATTR["ATTRIB_SIZE"], 1)
+    enc.write_addr(SPC_RAM, addr)
+    enc.open_element(ELEM["ELEM_LOCALDB"])
+    enc.write_bool(ATTR["ATTRIB_LOCK"], False)
+    enc.write_special_space(ATTR["ATTRIB_MAIN"], SPECIAL_STACK)
+    enc.open_element(ELEM["ELEM_SCOPE"])
+    enc.open_element(ELEM["ELEM_PARENT"])
+    enc.write_unsigned(ATTR["ATTRIB_ID"], 0)
+    enc.close_element(ELEM["ELEM_PARENT"])
+    enc.open_element(ELEM["ELEM_RANGELIST"])
+    enc.close_element(ELEM["ELEM_RANGELIST"])
+    enc.open_element(ELEM["ELEM_SYMBOLLIST"])
+    reg = 3
+    for i, name in enumerate(proto.params):
+        enc.open_element(ELEM["ELEM_MAPSYM"])
+        enc.open_element(ELEM["ELEM_SYMBOL"])
+        enc.write_string(ATTR["ATTRIB_NAME"], f"param_{i + 1}")
+        enc.write_bool(ATTR["ATTRIB_TYPELOCK"], True)
+        enc.write_signed(ATTR["ATTRIB_CAT"], 0)
+        enc.write_unsigned(ATTR["ATTRIB_INDEX"], i)
+        _encode_type(enc, name)
+        enc.close_element(ELEM["ELEM_SYMBOL"])
+        _encode_storage(enc, registers, name, reg)
+        reg += _TYPES[name][1] // 4
+        enc.open_element(ELEM["ELEM_RANGELIST"])
+        enc.open_element(ELEM["ELEM_RANGE"])
+        enc.write_space(ATTR["ATTRIB_SPACE"], SPC_RAM)
+        enc.write_unsigned(ATTR["ATTRIB_FIRST"], (addr - 1) & 0xffffffff)
+        enc.write_unsigned(ATTR["ATTRIB_LAST"], (addr - 1) & 0xffffffff)
+        enc.close_element(ELEM["ELEM_RANGE"])
+        enc.close_element(ELEM["ELEM_RANGELIST"])
+        enc.close_element(ELEM["ELEM_MAPSYM"])
+    enc.close_element(ELEM["ELEM_SYMBOLLIST"])
+    enc.close_element(ELEM["ELEM_SCOPE"])
+    enc.close_element(ELEM["ELEM_LOCALDB"])
+    enc.open_element(ELEM["ELEM_PROTOTYPE"])
+    enc.write_string(ATTR["ATTRIB_MODEL"], "default")
+    enc.write_bool(ATTR["ATTRIB_CUSTOM"], True)
+    enc.write_bool(ATTR["ATTRIB_VOIDLOCK"], not proto.params)
+    enc.open_element(ELEM["ELEM_RETURNSYM"])
+    enc.write_bool(ATTR["ATTRIB_TYPELOCK"], True)
+    _encode_storage(enc, registers, proto.result, 3)
+    _encode_type(enc, proto.result)
+    enc.close_element(ELEM["ELEM_RETURNSYM"])
+    enc.close_element(ELEM["ELEM_PROTOTYPE"])
 
 
 class PackedNode:
@@ -376,6 +499,10 @@ def _switch_cases(ctx, fw, base, guard, fallthrough, prev, state):
             continue
         if out is None:
             return None
+        # Ordinary adds/subtracts also set CY and OV. A read of a flag later
+        # still fails the affine proof, so carry-dependent indices stay unknown.
+        if out.space.name == "register" and out.size == 1 and out.getRegisterName() in ("CY", "OV"):
+            continue
         if code == op.LOAD:
             stride, table = read(args[1]) or (0, 0)
             if width or stride != out.size or stride not in (1, 2, 4):
@@ -1111,6 +1238,7 @@ class ZeroJDKDecompilerWorker:
         functions: Dict[int, str],
         data_labels: Dict[int, str],
         strings: Optional[Dict[int, Tuple[str, bytes]]] = None,
+        prototypes: Optional[Dict[int, Prototype]] = None,
     ):
         self.fw = fw
         self.base_addr = base_addr
@@ -1119,6 +1247,7 @@ class ZeroJDKDecompilerWorker:
         self.functions = functions
         self.data_labels = data_labels
         self.strings = strings or {}
+        self.prototypes = prototypes or {}
 
         self.ctx = new_context()
         self.reg_by_name: Dict[str, Tuple[int, int]] = {}
@@ -1148,15 +1277,22 @@ class ZeroJDKDecompilerWorker:
             env=env,
             bufsize=0,
         )
-        self._register_aeon()
+        try:
+            self._register_aeon()
+        except Exception:
+            self._kill_process()
+            raise
 
     def _kill_process(self):
         if self.proc is not None:
             try:
                 self.proc.kill()
                 self.proc.wait(timeout=3)
-            except Exception:
+            except (OSError, subprocess.TimeoutExpired):
                 pass
+            for pipe in (self.proc.stdin, self.proc.stdout, self.proc.stderr):
+                if pipe is not None:
+                    pipe.close()
             self.proc = None
 
     def _write(self, data: bytes):
@@ -1482,11 +1618,15 @@ class ZeroJDKDecompilerWorker:
                 enc.open_element(ELEM["ELEM_SCOPE"])
                 enc.write_unsigned(ATTR["ATTRIB_ID"], 0)
                 enc.open_element(ELEM["ELEM_MAPSYM"])
-                enc.open_element(ELEM["ELEM_FUNCTIONSHELL"])
+                proto = self.prototypes.get(addr)
+                tag = ELEM["ELEM_FUNCTION"] if proto else ELEM["ELEM_FUNCTIONSHELL"]
+                enc.open_element(tag)
                 enc.write_string(ATTR["ATTRIB_NAME"], fname)
                 enc.write_string(ATTR["ATTRIB_LABEL"], fname)
                 enc.write_unsigned(ATTR["ATTRIB_ID"], self._sym_id_counter)
-                enc.close_element(ELEM["ELEM_FUNCTIONSHELL"])
+                if proto:
+                    _encode_prototype(enc, self.reg_by_name, addr, proto)
+                enc.close_element(tag)
                 enc.write_addr(SPC_RAM, addr)
                 enc.open_element(ELEM["ELEM_RANGELIST"])
                 enc.close_element(ELEM["ELEM_RANGELIST"])
@@ -1676,10 +1816,10 @@ class ZeroJDKDecompilerWorker:
 # ==================== Parallel Worker Entrypoint ====================
 
 def _worker_batch(args):
-    fw_path, base_addr, ram_regions, all_funcs, data_labels, strings, target_addrs, timeout_sec = args
+    fw_path, base_addr, ram_regions, all_funcs, data_labels, strings, prototypes, target_addrs, timeout_sec = args
     with open(fw_path, "rb") as f:
         fw = f.read()
-    worker = ZeroJDKDecompilerWorker(fw, base_addr, ram_regions, all_funcs, data_labels, strings)
+    worker = ZeroJDKDecompilerWorker(fw, base_addr, ram_regions, all_funcs, data_labels, strings, prototypes)
     results = []
     for idx, addr in enumerate(target_addrs):
         if idx > 0 and idx % 200 == 0:
@@ -1782,8 +1922,9 @@ def main():
     seed_funcs: Dict[int, str] = {}
     data_labels: Dict[int, str] = {}
 
+    sym = {}
     if args.symbols:
-        with open(args.symbols, "r", encoding="utf-8") as f:
+        with open(args.symbols, "r", encoding="utf-8-sig") as f:
             sym = json.load(f)
         if "base_addr" in sym:
             base_addr = int(sym["base_addr"], 0)
@@ -1807,6 +1948,11 @@ def main():
 
     print(f"[AEON-NoJDK] Loaded {args.input} ({len(fw):,} bytes @ 0x{base_addr:08X})")
     print(f"[AEON-NoJDK] Runtime: {DECOMPILE_EXE} (ZERO JDK)")
+
+    try:
+        prototypes = parse_prototypes(sym.get("prototypes", {}), seed_funcs, base_addr, len(fw))
+    except ValueError as exc:
+        parser.error(str(exc))
 
     # Step 1: Function discovery + ASCII string scan
     t0 = time.time()
@@ -1880,7 +2026,7 @@ def main():
     chunk_size = max(1, min(120, (len(target_addrs) + n_workers - 1) // n_workers))
     chunks = [target_addrs[i:i + chunk_size] for i in range(0, len(target_addrs), chunk_size)]
     tasks = [
-        (args.input, base_addr, ram_regions, all_funcs, data_labels, strings, ch, args.timeout)
+        (args.input, base_addr, ram_regions, all_funcs, data_labels, strings, prototypes, ch, args.timeout)
         for ch in chunks
     ]
 

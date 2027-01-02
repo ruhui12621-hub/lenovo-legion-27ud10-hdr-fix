@@ -48,11 +48,12 @@ def _run_emu(code: bytes, pc: int, init_regs: Dict[int, int], init_mem: Dict[int
     return regs, mem_out
 
 
-def _eval_pcode(ctx, code: bytes, pc: int, init_regs: Dict[int, int], init_mem: Dict[int, bytes], *, branch=False):
+def _eval_pcode(ctx, code: bytes, pc: int, init_regs: Dict[int, int], init_mem: Dict[int, bytes], *, branch=False, flags=None):
     """Minimal concrete P-code evaluator for AEON R2 straight-line/load/store/ALU ops."""
     import pypcode
 
-    reg_bytes = bytearray(0x2000)
+    # Status flags live above the GPR bank in the SLEIGH register space.
+    reg_bytes = bytearray(ctx.registers["OV"].offset + 1)
     for r, v in init_regs.items():
         struct.pack_into("<I", reg_bytes, 0x1000 + r * 4, v & 0xFFFFFFFF)
     unique_bytes: Dict[int, int] = {}
@@ -113,6 +114,23 @@ def _eval_pcode(ctx, code: bytes, pc: int, init_regs: Dict[int, int], init_mem: 
             if v & (1 << (bits - 1)):
                 v -= 1 << bits
             write_vn(op.output, v)
+        elif oc == Op.LZCOUNT:
+            src = op.inputs[0]
+            write_vn(op.output, 8 * src.size - read_vn(src).bit_length())
+        elif oc in (Op.INT_CARRY, Op.INT_SCARRY, Op.INT_SBORROW):
+            a, b = map(read_vn, op.inputs)
+            bits = 8 * op.inputs[0].size
+            if oc == Op.INT_CARRY:
+                flag = a + b >= (1 << bits)
+            else:
+                sign = 1 << (bits - 1)
+                a, b = ((v ^ sign) - sign for v in (a, b))
+                result = a + b if oc == Op.INT_SCARRY else a - b
+                flag = not -sign <= result < sign
+            write_vn(op.output, flag)
+        elif oc in (Op.BOOL_OR, Op.BOOL_XOR):
+            a, b = map(read_vn, op.inputs)
+            write_vn(op.output, (a | b) if oc == Op.BOOL_OR else (a ^ b))
         elif oc == Op.INT_ADD:
             write_vn(op.output, read_vn(op.inputs[0]) + read_vn(op.inputs[1]))
         elif oc == Op.INT_SUB:
@@ -146,9 +164,63 @@ def _eval_pcode(ctx, code: bytes, pc: int, init_regs: Dict[int, int], init_mem: 
         else:
             raise NotImplementedError(f"P-code op {oc.name} not needed for straight-line tests")
 
+    if flags is not None:
+        flags.update({name: read_vn(ctx.registers[name]) for name in ("CY", "OV", "F")})
     regs = {i: struct.unpack_from("<I", reg_bytes, 0x1000 + i * 4)[0] for i in range(32)}
     mem_out = {addr: int.from_bytes(bytes(mem_map[addr + k] for k in range(len(blob))), "little") for addr, blob in init_mem.items()}
     return regs, mem_out
+
+
+def _arithmetic(ctx):
+    """Check carry chains against wide Python arithmetic, including aliased sources."""
+    pc = 0x200100
+    mask = 0xffffffff
+    count = 0
+    # r3 = r3 op r4, r5 = r5 op r6 +/- CY, r7 = 0 + CY.
+    # Read out the last carry with addic, so stale or dropped flags are visible.
+    for subtract in (False, True):
+        first = "406325" if subtract else "406324"
+        second = "40a536" if subtract else "40a537"
+        code = bytes.fromhex(first + second + "dce00000")
+        flags = {}
+        for low, rhs in ((0, 0), (mask, 1), (0, 1), (0x80000000, 0x80000000)):
+            for high in (0, 1, 0x7fffffff, 0x80000000, mask):
+                for other in (0, 1, 0x7fffffff, 0x80000000, mask):
+                    a, b = (high << 32) | low, (other << 32) | rhs
+                    result = a - b if subtract else a + b
+                    regs, _ = _eval_pcode(ctx, code, pc, {3: low, 4: rhs, 5: high, 6: other}, {})
+                    got = regs[3], regs[5], regs[7]
+                    expected = result & mask, (result >> 32) & mask, int(not 0 <= result < 2**64)
+                    assert got == expected, (subtract, hex(a), hex(b), got, expected)
+                    _eval_pcode(ctx, code[:-4], pc, {3: low, 4: rhs, 5: high, 6: other}, {}, flags=flags)
+                    sign = 1 << 63
+                    sa, sb = (a ^ sign) - sign, (b ^ sign) - sign
+                    signed = sa - sb if subtract else sa + sb
+                    assert flags["CY"] == expected[2]
+                    assert flags["OV"] == int(not -sign <= signed < sign), (sa, sb, flags)
+                    count += 1
+
+    # Carry from each short/long encoding, a negative immediate, rD == rB,
+    # carry consumed and re-created by addic, and an intervening comparison.
+    for raw, initial, expected in (
+        ("8c64 dc630000", {3: mask, 4: 1}, {3: 1}),
+        ("9c7f dc630000", {3: 1}, {3: 1}),
+        ("1c63ff dc630000", {3: 0}, {3: mask}),
+        ("fc63ffff dc630000", {3: 1}, {3: 1}),
+        ("406324 40c537", {3: mask, 4: 1, 5: 2, 6: 3}, {6: 6}),
+        ("406325 40c536", {3: 0, 4: 1, 5: 2, 6: 3}, {6: mask - 1}),
+        ("406324 dca5ffff dce00000", {3: mask, 4: 1, 5: 0}, {5: 0, 7: 1}),
+        ("406324 5c8501 dce00000", {3: mask, 4: 1, 5: 0}, {7: 1}),
+    ):
+        regs, _ = _eval_pcode(ctx, bytes.fromhex(raw), pc, initial, {})
+        assert {r: regs[r] for r in expected} == expected, (raw, regs, expected)
+        count += 1
+    for value in (0, 1, 2, 420, 0x7fffffff, 0x80000000, mask):
+        for raw, dest in (("5ce30e", 7), ("5c630e", 3)):
+            regs, _ = _eval_pcode(ctx, bytes.fromhex(raw), pc, {3: value}, {})
+            assert regs[dest] == 32 - value.bit_length(), (raw, value, regs)
+            count += 1
+    print(f"  [PASS] {count} carry, borrow and clz cases")
 
 
 def _branches(ctx):
@@ -239,6 +311,7 @@ def main():
         summary = ", ".join(f"r{r}=0x{emu_regs[r]:X}" for r in check_regs)
         print(f"  [PASS] {name:52s} | {summary}")
 
+    _arithmetic(ctx)
     _branches(ctx)
 
     from aeon_export import discover_all_functions

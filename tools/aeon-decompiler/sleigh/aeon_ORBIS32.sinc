@@ -10,7 +10,7 @@ macro halfAdd(result, left, right) {
 }
 
 macro fullAdd(result, left, right) {
-	local carry2 = zext(CY);
+	local carry2:4 = zext(CY);
 	halfAdd(result, left, right);
 	CY = CY || carry(result, carry2);
 	OV = OV ^^ scarry(result, carry2);
@@ -21,6 +21,16 @@ macro halfSub(result, left, right) {
 	CY = left < right;
 	OV = sborrow(left, right);
 	result = left - right;
+}
+
+# CY is a borrow on subtraction. Consume the old flag before writing the
+# result, including when the destination aliases either input.
+macro fullSub(result, left, right) {
+	local borrowIn:4 = zext(CY);
+	halfSub(result, left, right);
+	CY = CY || (result < borrowIn);
+	OV = OV ^^ sborrow(result, borrowIn);
+	result = result - borrowIn;
 }
 
 macro mul64s(result, left, right) {
@@ -172,13 +182,13 @@ with : i16_decoder = 4 {
 	}
 
 	:bt.mov i16_rD, i16_rA is i16_opcode = 0x22 & i16_rD & i16_rA { i16_rD = i16_rA; }
-	:bt.add i16_rD, i16_rA is i16_opcode = 0x23 & i16_rD & i16_rA { i16_rD = i16_rD + i16_rA; }
+	:bt.add i16_rD, i16_rA is i16_opcode = 0x23 & i16_rD & i16_rA { halfAdd(i16_rD, i16_rD, i16_rA); }
 
 	:bt.j i16_rel_simm0_10 is i16_opcode = 0x24 & i16_rel_simm0_10  { goto i16_rel_simm0_10; }
 	:bt.movhi i16_rD, i16_simm0_5 is i16_opcode = 0x25 & i16_rD & i16_simm0_5 { i16_rD = i16_simm0_5 << 16; }
 	:bt.movi i16_rD, i16_simm0_5 is i16_opcode = 0x26 & i16_rD & i16_simm0_5 { i16_rD = i16_simm0_5; }
 
-	:bt.addi i16_rD, i16_simm0_5 is i16_opcode = 0x27 & i16_rD & i16_simm0_5 { i16_rD = i16_rD + i16_simm0_5; }
+	:bt.addi i16_rD, i16_simm0_5 is i16_opcode = 0x27 & i16_rD & i16_simm0_5 { halfAdd(i16_rD, i16_rD, i16_simm0_5); }
 }
 
 # 0C 81 10 bn.sw 0x10(r1),r4 0b000100 00100 00001 000011 00
@@ -217,7 +227,7 @@ with : i24_decoder = 0 | i24_decoder = 1 | i24_decoder = 2 | i24_decoder = 3 {
 	:bn.sb i24_mB,i24_rD is i24_opcode = 0x06 & i24_rD & i24_mB { *:1 i24_mB = i24_rD[24,8]; }
 
 	# OP_R2_BN_ADDI_PFX 0x07
-	:bn.addi i24_rD, i24_rA, i24_simm0_8 is i24_opcode = 0x07 & i24_rD & i24_rA & i24_simm0_8 { i24_rD = i24_rA + i24_simm0_8; }
+	:bn.addi i24_rD, i24_rA, i24_simm0_8 is i24_opcode = 0x07 & i24_rD & i24_rA & i24_simm0_8 { halfAdd(i24_rD, i24_rA, i24_simm0_8); }
 
 	#:bn.op08 i24_rD, i24_rA, i24_simm0_8 is i24_opcode = 0x08 & i24_rD & i24_rA & i24_simm0_8 { }
 	#:bn.op09 i24_rD, i24_rA, i24_simm0_8 is i24_opcode = 0x09 & i24_rD & i24_rA & i24_simm0_8 { }
@@ -275,10 +285,10 @@ with : i24_decoder = 0 | i24_decoder = 1 | i24_decoder = 2 | i24_decoder = 3 {
 		:bn.divu i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 1 & i24_rD & i24_rA & i24_rB { i24_rD = i24_rA / i24_rB; }
 		:bn.mulu i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 2 & i24_rD & i24_rA & i24_rB { i24_rD = i24_rA * i24_rB; }
 		:bn.muls i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 3 & i24_rD & i24_rA & i24_rB { i24_rD = i24_rA * i24_rB; }
-		:bn.add  i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 4 & i24_rD & i24_rA & i24_rB { i24_rD = i24_rA + i24_rB; }
-		:bn.sub  i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 5 & i24_rD & i24_rA & i24_rB { i24_rD = i24_rA - i24_rB; }
-		:bn.subb i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 6 & i24_rD & i24_rA & i24_rB { i24_rD = i24_rA - i24_rB; } # TODO
-		:bn.addc i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 7 & i24_rD & i24_rA & i24_rB { i24_rD = i24_rA + i24_rB; } # TODO
+		:bn.add  i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 4 & i24_rD & i24_rA & i24_rB { halfAdd(i24_rD, i24_rA, i24_rB); }
+		:bn.sub  i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 5 & i24_rD & i24_rA & i24_rB { halfSub(i24_rD, i24_rA, i24_rB); }
+		:bn.subb i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 6 & i24_rD & i24_rA & i24_rB { fullSub(i24_rD, i24_rA, i24_rB); }
+		:bn.addc i24_rD, i24_rA, i24_rB is i24_uimm0_3 = 7 & i24_rD & i24_rA & i24_rB { fullAdd(i24_rD, i24_rA, i24_rB); }
 	}
 
 	# verified on hw
@@ -362,7 +372,7 @@ with : i24_decoder = 0 | i24_decoder = 1 | i24_decoder = 2 | i24_decoder = 3 {
 			}
 			:bn.op17_A i24_rD, i24_rA is i24_uimm1_4 = 0x5 & i24_rD & i24_rA {  }
 			:bn.op17_C i24_rD, i24_rA is i24_uimm1_4 = 0x6 & i24_rD & i24_rA {  }
-			:bn.op17_E i24_rD, i24_rA is i24_uimm1_4 = 0x7 & i24_rD & i24_rA {  }
+			:bn.clz i24_rD, i24_rA is i24_uimm1_4 = 0x7 & i24_rD & i24_rA { i24_rD = lzcount(i24_rA); }
 			:bn.op17_10 i24_rD, i24_rA is i24_uimm1_4 = 0x8 & i24_rD & i24_rA {  }
 			:bn.op17_12 i24_rD, i24_rA is i24_uimm1_4 = 0x9 & i24_rD & i24_rA {  }
 			:bn.op17_14 i24_rD, i24_rA is i24_uimm1_4 = 0xA & i24_rD & i24_rA {  }
@@ -537,7 +547,7 @@ with : i32_decoder = 5 | i32_decoder = 6 | i32_decoder = 7 {
 	}
 
 	:bg.xori i32_rD, i32_rA, i32_uimm0_16 is i32_opcode = 0x36 & i32_rD & i32_rA & i32_uimm0_16 { i32_rD = i32_rA ^ i32_uimm0_16; }
-	:bg.addci_maybe i32_rD, i32_rA, i32_simm0_16 is i32_opcode = 0x37 & i32_rD & i32_rA & i32_simm0_16 { fullAdd(i32_rD, i32_rA, i32_simm0_16); }
+	:bg.addic i32_rD, i32_rA, i32_simm0_16 is i32_opcode = 0x37 & i32_rD & i32_rA & i32_simm0_16 { fullAdd(i32_rD, i32_rA, i32_simm0_16); }
 
     with : i32_opcode = 0x38 {
         :bg.opcode_38 i32_rD is i32_rD {}
@@ -616,7 +626,7 @@ with : i32_decoder = 5 | i32_decoder = 6 | i32_decoder = 7 {
     }
 
     # OP_R2_BG_ADDI_PFX 0x3F
-    :bg.addi i32_rD, i32_rA, i32_simm0_16 is i32_opcode = 0x3F & i32_rD & i32_rA & i32_simm0_16 { i32_rD = i32_rA + i32_simm0_16; }
+    :bg.addi i32_rD, i32_rA, i32_simm0_16 is i32_opcode = 0x3F & i32_rD & i32_rA & i32_simm0_16 { halfAdd(i32_rD, i32_rA, i32_simm0_16); }
 
 }
 

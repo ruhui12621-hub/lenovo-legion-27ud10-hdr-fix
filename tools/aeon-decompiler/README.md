@@ -35,6 +35,39 @@ python "$dec/aeon_export.py" -i work/before.bin -o work/single --symbols "$dec/p
 
 扫描先从复位入口沿控制流解码，再处理预设和手动地址。可以指定函数内部的合法指令起点。若预设入口与已解码指令重叠，默认警告并跳过。显式请求该入口或使用 `--strict` 会报错并返回非零状态。`--strict` 也会报告导出失败。边界检查只覆盖已经解码的代码，无法证明孤立地址一定是函数入口。
 
+## 调用约定与函数原型
+
+通用 [SLEIGH 语义](sleigh/aeon_ORBIS32.sinc) 将算术进借位 `CY`、有符号溢出 `OV` 和比较标志 `F` 分开。普通加减和立即数加法产生标志，`bn.addc`、`bn.subb` 和 `bg.addic` 先读旧的 `CY` 再生成新值，`bn.clz` 计算 32 位前导零个数。[调用约定](sleigh/aeon.cspec) 使用 r3 至 r8 传参，调用可以改写这六个寄存器。64 位返回值的低字在 r3，高字在 r4。上述规则即使不加载预设也生效。
+
+知道某个函数的类型时，可以在 `--symbols` 的 JSON 中加上 `prototypes`。以下片段适用于 27UD-10 原厂运行时。
+
+```json
+{
+  "functions": {
+    "0x3E9EE8": "SoftI32_ToF64",
+    "0x3E9CA5": "SoftF64_Div"
+  },
+  "prototypes": {
+    "0x3E9EE8": {"return": "double", "params": ["int"]},
+    "0x3E9CA5": {"return": "double", "params": ["double", "double"]}
+  }
+}
+```
+
+- 每个原型都要有对应的 `functions` 入口。导出器会把带类型的寄存器存储信息交给原生 Ghidra，影响函数本身及其调用者。只有名字的条目继续由反编译器推断类型。单独用 `--only` 导出调用者时也可使用被调函数原型。
+- 支持 `int`、`uint`、`float`、`void*`、`double`、`longlong`、`ulonglong`。三个 64 位类型各占两个相邻寄存器，按参数顺序连续分配，低字在前。空数组表示无参数，`void` 只用于返回值。超过六个寄存器字、变参、按值传结构体或依赖栈参数的函数请只提供名字。
+- [27UD-10 预设](presets/symbols_27ud10.json) 提供 27 个软件浮点辅助函数以及亮度设置和字节复制函数的原型。名称按离线行为标注，`CmpNaNPos` 和 `CmpNaNNeg` 区分任一操作数为 NaN 时返回 +1 或 −1 的比较例程。地址后缀用于区分行为相同的入口。未确认原厂符号名或工具链版本。预设不会自动校验固件版本，其他机型或构建须重新定位并验证。
+- 以 [HDR10 的 MaxLum 路径](../../docs/hdr-auto-fix.md) 为例，`0x3A7407` 调用整数转双精度函数，`0x3A740E` 和 `0x3A7412` 顺序保存 r3、r4。输入 420 时模拟得到 `0x00000000` 和 `0x407A4000`，合为 420.0。`0x3A7428` 的除法调用现在能显示为 `SoftF64_Div(dVar1,10000.0)`，结果 0.042。复制描述符的两处调用也能显示沿用的目标指针。调用原型依然需要用指令和回放交叉验证。
+
+```powershell
+python tools/aeon-decompiler/test_discovery.py
+python tools/aeon-patchkit/test_sleigh_vs_emu.py
+python tools/aeon-decompiler/test_prototypes.py
+python "$dec/aeon_export.py" -i work/before.bin -o work/typed --symbols "$dec/presets/symbols_27ud10.json" --only HDR_SetPanelMaxLuminance,HDR_CopyStaticGamutDescriptor,SoftF64_Div,0x3AA72C --strict
+```
+
+[原型测试](test_prototypes.py) 需要原厂参考镜像和原生运行时。它用 [ToneCPU](../../research/verify_hdr10_maxlum.py) 在内存中解释辅助函数，另行检查原生导出的类型和实参。222 组新增的算术与前导零用例用 Python 整数运算对照 P-code。验证范围不含芯片实测和所有可能的调用约定。
+
 ## 如何理解结果
 
 `xrefs.json` 中的 `scope` 标明发现、请求和成功导出的数量。
