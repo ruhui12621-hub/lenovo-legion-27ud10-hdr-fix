@@ -4,6 +4,8 @@ MSI MAG 273QP QD-OLED X24 firmware FW.033 and FW.120 contain the same three **st
 
 **[Peak 1000 and EOTF Boost](#peak-1000-and-eotf-boost)** share the same HDR10 target in the MSI tests. Boost adds a statistics-driven LUT. The original static comparison calls two functions directly. The follow-up starts at the MSI menu callbacks and traces both calibration paths. For Lenovo mode selection and subsequent preset writes, see the [HDR10 detector tests](../research/verify_hdr10_presets.py) and [HDR Auto analysis](hdr-auto-fix.md).
 
+**Follow-up.** [Knee Ratio](#knee-ratio-with-two-zero-fields) explains the third HDR10 curve in both families. [Boost history](#boost-history-and-gain-writes) explains why two updates with no LUT request can have different effects. [What to measure](#what-to-measure-on-a-monitor) connects the replays to calibration and brightness reports.
+
 ## Samples and layout
 
 The [earlier investigation](archive/MST9U6_firmware_static_analysis_20261202.md) cited [SergeyZh's MSI scaler survey](https://github.com/SergeyZh/mpg-341cqpx-qd-oled-re/blob/main/docs/msi-oled-scaler-research.md). We checked both binaries from the [MSI support page](https://www.msi.com/Monitor/MAG-273QP-QD-OLED-X24/support#firmware) against the [Lenovo reference](../research/reference/README.md) and a [reconstructed V10](../src/v10/build_v10.py). The [verification script](../research/verify_mst9u6_lut.py) pins the SHA-256 of all four inputs.
@@ -112,7 +114,7 @@ The history at `0x504858` starts at `16 × x`. With the configured step byte `0x
 
 - **Normal updates.** With (64, 160), entry 512 starts at 8192 and moves to 8194, then 8196. The update interval on a monitor is unknown.
 - **Diagnostic control.** Setting the step byte to zero only in emulator RAM exposes the target of 13085. Restoring 1 and switching to (64, 255) reduces it to 8199 in one update. The upward limit did not constrain that decrease.
-- **Negative controls.** With the ready flag clear or with a black (0, 0) input, the test saw no new Boost LUT request. A missing request tells us nothing about the contents of an already active table.
+- **Negative controls.** With the ready flag clear or with a black (0, 0) input, the test saw no new Boost LUT request. The [follow-up](#boost-history-and-gain-writes) checks separate gain writes and both memory buffers after a nonzero update.
 
 The [56 LUT comparisons](../research/msi_boost/boost.csv) retain execution order. Each row compares both gains and all 1,024 entries against the model, checks the three RGB copies and records the SHA-256 of one submitted channel as little-endian 16-bit words. The `target` phase isolates the curve in RAM. The `normal` and `restore` phases use the firmware's step setting. The rows cover selected inputs, including repeated updates. Code values cannot be converted directly to nits or to a percentage increase over Peak 1000.
 
@@ -137,6 +139,82 @@ The [export records](../research/msi_boost/exports.json) cover four fresh full r
 
 The [FW.033 preset](../tools/aeon-decompiler/presets/symbols_msi_273qp_x24_033.json) and [FW.120 preset](../tools/aeon-decompiler/presets/symbols_msi_273qp_x24_120.json) each supply 57 inferred names and 35 prototypes. All matched the emitted declarations. The replay calls 29 numeric helpers in each binary on known operands, including double-precision power and unordered comparisons, plus the integer interpolator. These tests check selected values and register conventions. The names are research annotations. Address shifts differ by routine group, so use the matching preset only.
 
+## Knee Ratio with two zero fields
+
+**中文结论**　保留 HDR10 标识，母版峰值和 MaxCLL 同时为零时，联想 V10 Auto 和微星 X24 都进入第三条曲线 Knee Ratio。两边的目标分别对齐到 420 和 1010 后，两组各 12 对控制点全部吻合。这里验证了高光映射。联想是否具备微星的动态补偿、面板能发出多少光，仍需独立验证。
+
+The [V10 tests](hdr-auto-fix.md#hdr10-maxlum-and-hard-clip) previously reported `other` when neither Hard Clip nor Compress ran. The [cross-monitor replay](../research/verify_hdr10_knee.py) observes a third generator. Its diagnostic text names the knee ratio. The knee marks where the highlights start to bend away from the straight line.
+
+Keep the HDR10 marker and change only the mastering peak and MaxCLL. Both X24 builds gave identical Peak 1000 and Boost points for each pair of inputs, with no calibration record. The endpoint remained (10000, 1010). The [36 curves](../research/msi_boost/knee.csv) include the extra calibration, TB400 and Lenovo controls.
+
+| Mastering peak | MaxCLL | Generator | Selected points (input → output) |
+| ---: | ---: | --- | --- |
+| 4000 | 1000 | Hard Clip | 1010 → 1010, 10000 → 1010 |
+| 4000 | 2400 | Compress | 1790 → 954, 2400 → 979 |
+| 4000 | 4000 | Compress | 2796 → 954, 4000 → 979 |
+| 4000 | 0 | Compress | Same 12 pairs as 4000 / 4000 |
+| 1000 | 4000 | Hard Clip | Same 12 pairs as 4000 / 1000 |
+| 0 | 2400 | Compress | Same 12 pairs as 4000 / 2400 |
+| 0 | 0 | Knee Ratio | 909 → 909, 2190 → 981, 3876 → 994 |
+
+With one positive field, that field supplied the peak in the tested MSI cases. With two, the smaller value applied, subject to the reference floor. With two zeros, the numeric helper still returned 1010. The configuration flags selected the knee path. The replay checks the actual call, its three register arguments, the two 24-byte copies into X and Y and points 1–11 in the controller buffer. A comparison against MaxCLL alone misses this case.
+
+| Runtime call → destination | X24 FW.033 | X24 FW.120 | Lenovo V10 |
+| --- | --- | --- | --- |
+| Ratio percentage | `0x3C337E → 0x2DED9B` | `0x3C33FC → 0x2DED9B` | `0x37D4E4 → 0x294C7F` |
+| Knee generator | `0x3F47EE → 0x3F3C33` | `0x3F4858 → 0x3F3C9D` | `0x3AAA99 → 0x3A9ED1` |
+| X / Y buffers | `0x5C7D68 / 0x5C7D80` | `0x5C7D68 / 0x5C7D80` | `0x578708 / 0x578720` |
+
+The 51 bytes of the **percentage helper** match across all three runtimes. Calling each copy on every integer target T from 0 through 10000 gave `75 + floor((clamp(T, 400, 1000) − 400) / 40)`. The generator receives the target, the upper input coordinate 10000 and this percentage.
+
+| Test with both fields zero | T | Percent | Knee | Agreement |
+| --- | ---: | ---: | --- | --- |
+| V10 Auto default vs X24 Boost with synthetic record | 420 | 75 | 315 → 315 | 12/12 pairs |
+| V10 Auto with descriptor A changed in emulator RAM vs X24 Peak and Boost defaults | 1010 | 90 | 909 → 909 | 12/12 pairs |
+| X24 TB400 without a record | 417 | 75 | 312 → 312 | Both MSI builds |
+
+## Boost history and gain writes
+
+**中文结论**　黑场和统计未就绪都不请求新表。非零画面之后连续两次给出全零统计，固件保留历史表，另向三个地址依次写入 1612 和 1594。恢复画面后，整张表与连续两次非零输入一致。寄存器实际保持多久、是否影响显示，还没有实机证据。
+
+The [history replay](../research/verify_msi_history.py) starts a fresh CPU for each sequence. The [84 ordered updates](../research/msi_boost/history.csv) cover both builds. This sequence uses Boost, mastering peak 4000, MaxCLL 1000, no calibration record and the original step byte. Each row retains the previous state.
+
+| Mean / peak | Ready | LUT request | Buffer at 512 | Value sent to each gain address |
+| --- | ---: | --- | ---: | ---: |
+| 64 / 160 | 1 | Yes | 8194 | — |
+| 0 / 0 | 0 | No | 8194 | — |
+| 0 / 0 | 1 | No | 8194 | 1612 |
+| 0 / 0 | 1 | No | 8194 | 1594 |
+| 64 / 160 | 1 | Yes | 8196 | — |
+| 0 / 255 | 1 | No | 8196 | 1612 |
+
+With ready clear, the handler returned before generation. With ready set and zero mean, the generator updated each float at `0x2D9248 / 0x2D924C / 0x2D9250` using `(247 × x + 8) / 255`, with single-precision rounding after each operation. It scaled the last float by 1024 and truncated it. With window mask 1, base offset 0 and scale 1024, the simulated writes to `0x24800028 / 0x2480002A / 0x2480002C` all carried that value. The (0, 255) input is a synthetic control.
+
+The 2048-byte history and 6144-byte RGB buffer stayed unchanged across the gap. On resumption both matched a separate run of two consecutive nonzero updates. No write to those three gain addresses occurred on that resumed update. The peripheral stubs do not model whether previous writes remain active. Peak 1000 produced neither these writes nor a Boost load in the controls.
+
+FW.033 calls `0x3843EC` at `0x41E399`. FW.120 calls `0x38441C` at `0x41E403`. Both jump to `0x2E1194`. The original caller pseudo-C omitted one argument. Instructions copy r4 into r5 and r6. A temporary four-argument prototype recovered the window and three equal values. The three calls at `0x2E123E / 0x2E124F / 0x2E1260` reach `0x38BDFA` or `0x38BE2A` respectively.
+
+### Changing just one statistics byte
+
+Keep 15 cells at (64, 160) and change only the last cell. The diagnostic rows disable smoothing in emulator RAM. The normal rows start from a fresh CPU with the firmware's step byte at 1. These are code values at index 512.
+
+| Last cell | Mean | Diagnostic target | Normal sequence |
+| --- | ---: | ---: | --- |
+| (59, 255) / (60, 255) / (61, 255) | 63.6875 / 63.75 / 63.8125 | 8199 / 12940 / 8199 | Six updates at 60, then 61, then 60 end at **8204 → 8199 → 8201** |
+| (64, 254) / (64, 255) | 64 | 12943 / 8199 | Eight updates at 254, one at 255 and two at 254 end at **8208 → 8199 → 8201 → 8203** |
+
+At peak 255 and weight zero, W is 100 times the mean divided by 255. At mean 63.75 the quarter-step search reaches W = 25 exactly. Gain g stays at 1 and h is about 1.58. Either neighboring sample selects s below W, triggering the gain fallback. **Model only:** for positive integer means up to each peak, 217 means at peak 254 gave a target above 8199. At peak 255 only 51, 102, 153, 204 and 255 did. Real statistics can have fractional means.
+
+Holding the peak at 160 and increasing the mean through 12, 16, 32 and 64 gave targets 8199, 9097, 12463 and 13085. At mean 64, equal cells, two blocks of 8 and 120, and alternating 8 and 120 produced identical tables. The unsmoothed (64, 160) curve reached 16383 at index 641, also the scaled peak. At (64, 200) it reached 16383 at 1023. Whether actual pixels occupy the flat part is unknown.
+
+## What to measure on a monitor
+
+- **Brightness and detail.** [DisplayNinja](https://www.displayninja.com/msi-mag-272qp-qd-oled-x50-review/) measured 140 nits in Peak and 322 in Boost for one sunlight scene on MAG 272QP X50 FW.011, but 863 and 845 for a small flash. [KitGuru](https://www.kitguru.net/peripherals/monitors/dominic-moass/msi-mag-272qp-qd-oled-x50-review-500hz-qd-oled/all/1/) found brighter large scenes. [PC Monitors](https://forum.pcmonitors.info/topic/msi-mag-272qp-qd-oled-x50-review/) found highlight detail difficult to retain. The [scaler survey](https://github.com/SergeyZh/mpg-341cqpx-qd-oled-re/blob/main/docs/msi-oled-scaler-research.md) identifies different controllers for the X50 and the 273QP X24. Compare gray ramps at fixed window sizes and record light output across the ramp.
+- **Transitions.** [TechSpot](https://www.techspot.com/review/3009-msi-mag=272qp-x50-500hz/) observed a dip and recovery while enlarging a bright window on the X50. [X24 users](https://www.reddit.com/r/MSI_Gaming/comments/1qhkecf/msi_273qp_x24_new_firmware/) also reported fluctuations. Hold a central patch and refresh rate fixed, disable VRR and vary a peripheral highlight. Repeat in TB400, Peak and Boost, then vary the black interval. Log both directions. The synthetic update count cannot be converted to seconds without measuring cadence.
+- **Calibration.** [X24 reports](https://www.reddit.com/r/Monitors/comments/1rh1ifb/msi_mag_273qp_qdoled_x24_got_brighter_after/) include visible patterns above 2000 and [different thresholds by mode and window](https://www.reddit.com/r/MSI_Gaming/comments/1yz8yt0/msi_273qp_x24_oled_calibration/). Compression and Knee Ratio can keep high inputs distinct with the same endpoint. Identical curve points alone cannot explain a mode difference. Capture the actual HDR10 fields and measure luminance independently. [Microsoft](https://support.microsoft.com/en-us/windows/hardware/display-graphics/calibrate-your-hdr-display-using-the-windows-hdr-calibration-app) warns that post-processing affects the test. [DXGI metadata](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_5/nf-dxgi1_5-idxgiswapchain4-sethdrmetadata) may not reach the display. The slider does not establish what the monitor received or emitted.
+
+The [follow-up export record](../research/msi_boost/followup_exports.json) covers 15 targeted native runs at [f50f70b](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix/commit/f50f70b48e94d9252bc97fe21e72e451101493ff). Each used a fresh directory and `--only` with `--strict`. All requested entries exported. The record includes hashes, commands, temporary prototype changes, 34 direct calls checked against disassembly and discovery xrefs, and two direct jumps.
+
 ## Reproduce offline
 
 Use Python 3.12 with assertions enabled from the repository root. Download the [official FW.033 and FW.120 ZIP](https://download.msi.com/archive/frm_exe/monitor/MAG_273QP_QD-OLED-X24-Firmware_v033_v120.zip) and pass its path to the script. It rebuilds V10 in memory and reads the two BIN members directly from the ZIP.
@@ -153,7 +231,12 @@ The [mode replay](../research/verify_msi_boost.py) uses the same ZIP, the matchi
 ```powershell
 python research/verify_msi_boost.py $zip
 # Expected totals in work/msi-boost/ are 24 HDR10 rows and 56 Boost rows.
+python research/verify_hdr10_knee.py $zip
+python research/verify_msi_history.py $zip
+# Additional outputs in the same directory: knee.csv (36 rows) and history.csv (84).
 ```
+
+The knee test also rebuilds Lenovo V10 in memory. Mode 0 means Auto on V10 and TB400 on MSI. A V10 target of 1010 marks an in-memory descriptor control. In the history file, `buffer512` is a RAM value even when `submitted` is 0. The two hashes cover all 2048 history bytes and all 6144 RGB bytes. Only the diagnostic sequence sets the Boost step to zero.
 
 For full exports, configure the [native runtime](../tools/aeon-decompiler/README.md) and use fresh output directories. The first command below writes both decoded runtimes and the symbol-free exports. The loop adds the version-specific prototypes without importing Lenovo RAM ranges.
 

@@ -184,7 +184,7 @@ MaxCLL describes the brightest content reported in the metadata. The comparison 
 | 400 | Hard Clip | 182 → 182, 290 → 290, 420 → 420, 10000 → 420 |
 | 1000 | Highlight compression | 365 → 275, 655 → 343, 1000 → 377, 10000 → 420 |
 
-On the first curve, the last segment is flat. On the second, inputs 655 and 1000 still have distinct outputs even though both exceed 420. When both metadata fields were zero, neither generator ran in the tested V10 Auto cases.
+On the first curve, the last segment is flat. On the second, inputs 655 and 1000 still have distinct outputs even though both exceed 420. With the HDR10 marker still set and **both mastering peak and MaxCLL zero**, the tested V10 Auto cases use a third generator, [Knee Ratio](mst9u6-comparison.md#knee-ratio-with-two-zero-fields). `0x37D4E4` calls `0x294C7F` for the percentage. `0x3AAA99` calls `0x3A9ED1` with (420, 10000, 75) at the default target. The curve bends at (315, 315) and still distinguishes (1668, 390) from (3460, 404). The [cross-monitor controls](../research/verify_hdr10_knee.py) also test 1010 in emulator RAM. These coordinates do not establish panel luminance.
 
 ### Boundary and isolation tests
 

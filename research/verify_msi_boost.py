@@ -8,7 +8,7 @@ from pathlib import Path
 import struct
 from zipfile import ZipFile
 
-from verify_hdr10_maxlum import ToneCPU
+from verify_hdr10_maxlum import ToneCPU, knee_ratio
 from verify_mst9u6_lut import ROOT, decode
 from aeonemu import RET_MAGIC
 from msi_boost_model import calculate, update
@@ -22,16 +22,20 @@ HISTORY = 0x504858
 class Replay(ToneCPU):
     """Model NVM transport, a statistics buffer and the register/bus boundary."""
 
-    def __init__(self, runtime, key, mode, cll, record=0):
+    def __init__(self, runtime, key, mode, cll, record=0, *, master=4000):
         super().__init__(runtime, size=0x2E00000)
         self.stubs.clear()
         self.key = key
         self.mode = mode
         self.cll = cll
+        self.master = master
+        self.knee_args = None
+        self.knee_copies = []
         self.record = record
         # Address deltas are local to each group, not a global relocation.
         a, p, d, r, e, f, u = (0x7E, 0x2D, 0x6A, 0x30, 0x2C, 0x35, 0x68) if key == "120" else (0,) * 7
         self.delta = d
+        self.knee_pc = 0x3F3C33 + d
         self.tick_pc = 0x383C87 + p
         self.generator = 0x41DC7F + d
         self.load = 0x41DB37 + d
@@ -46,6 +50,11 @@ class Replay(ToneCPU):
             0x3F4481 + d,
             0x3F1C58 + d,
             0x3F1EAF + d,
+            self.knee_pc,
+            0x3F440A + d,
+            0x3F441B + d,
+            0x3F44D8 + d,
+            0x3F47F2 + d,
             0x3F2608 + d,
             0x3CD4BD + a,
             0x3C7762 + a,
@@ -147,10 +156,19 @@ class Replay(ToneCPU):
             0x2DFED9 if record else 0x2DF35C
         ] * 2
         assert (0x3F4481 + d, 0x3F530B + d) in self.events
-        self.branch = "clip" if cll <= self.target else "compress"
-        curve = [addr - d for addr, _ in self.events if addr - d in (0x3F1C58, 0x3F1EAF)]
-        assert curve == [0x3F1C58 if self.branch == "clip" else 0x3F1EAF], curve
-        self.xy = [(self.lh(0x5C7D68 + 2 * i), self.lh(0x5C7D80 + 2 * i)) for i in range(12)]
+        generators = {0x3F1C58: "clip", 0x3F1EAF: "compress", 0x3F3C33: "knee"}
+        (self.branch,) = [generators[addr-d] for addr, _ in self.events if addr-d in generators]
+        self.xy = self.points()
+        if master == cll == 0:
+            assert self.branch == "knee" and (self.knee_pc, 0x3F47EE + d) in self.events
+            assert self.knee_args == (self.target, 10000, knee_ratio(self.target))
+            assert self.knee_copies == [(0x5C7D68, 24), (0x5C7D80, 24)]
+            assert self.before_knee != self.after_knee == self.xy
+        else:
+            peak = min(x for x in (master, cll) if x)
+            assert self.processed == max(self.target, peak)
+            assert self.branch == ("clip" if peak <= self.target else "compress")
+            assert not self.knee_copies
         assert self.xy[1:] == [
             (self.lh(0x80C4A302 + 2 * i), self.lh(0x80C4A31E + 2 * i)) for i in range(1, 12)
         ]
@@ -163,10 +181,25 @@ class Replay(ToneCPU):
     def _off(self, a, n):
         return super()._off(a & 0x7FFFFFFF, n)
 
+    def points(self):
+        return [(self.lh(0x5C7D68 + 2 * i), self.lh(0x5C7D80 + 2 * i)) for i in range(12)]
+
     def step(self):
         if self.pc in self.watch:
             self.events.append((self.pc, self.r[9] - 4))
-            if self.pc == 0x3F2608 + self.delta:
+            pc = self.pc - self.delta
+            if pc == 0x3F4481:
+                assert (self.lh(self.r[3] + 0x16), self.lh(self.r[3] + 0x1A)) == (self.master, self.cll)
+            elif pc == 0x3F44D8:
+                self.processed = self.r[3]
+            elif pc == 0x3F3C33:
+                self.before_knee = self.points()
+                self.knee_args = tuple(self.r[3:6])
+            elif pc in (0x3F440A, 0x3F441B):
+                self.knee_copies.append((self.r[3], self.r[5]))
+            elif pc == 0x3F47F2:
+                self.after_knee = self.points()
+            elif pc == 0x3F2608:
                 src = self._off(self.r[4], 960)
                 ref = self._off(0x5A34B4 if self.record else 0x20B9D0, 960)
                 assert self.mem[src : src + 960] == self.mem[ref : ref + 960]
@@ -212,7 +245,7 @@ class Replay(ToneCPU):
         c.mem[off : off + 32] = bytes(32)
         c.sb(addr + 1, 0x1A)
         c.sb(addr + 3, 2)
-        c.sh(addr + 0x16, 4000)
+        c.sh(addr + 0x16, self.master)
         c.sh(addr + 0x1A, self.cll)
         c.pc = c.r[9]
 

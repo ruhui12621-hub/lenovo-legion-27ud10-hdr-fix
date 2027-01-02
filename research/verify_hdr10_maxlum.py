@@ -14,7 +14,7 @@ import aeondis
 FACTORY_SHA = "aa4284d0e4117760b77be1b2447a08244858262a7c9475f52fe966c3dab3fafc"
 DESCRIPTORS = (0x25D138, 0x25D15E)
 REFERENCE, TARGET = 0x26D280, 0x578706
-CLIP, COMPRESS = 0x3A7ED8, 0x3A812F
+CLIP, COMPRESS, KNEE = 0x3A7ED8, 0x3A812F, 0x3A9ED1
 MASK = 0xFFFFFFFF
 
 
@@ -64,6 +64,11 @@ class ToneCPU(gamma.g.CPU2):
 
 def double(lo, hi):
     return struct.unpack("<d", struct.pack("<II", lo, hi))[0]
+
+
+def knee_ratio(target):
+    """Integer percentage returned by V10 0x294C7F and X24 0x2DED9B."""
+    return 75 + (min(1000, max(400, target)) - 400) // 40
 
 
 def replay(image, name, mode, a=420, b=420, master=1000, cll=1000, record=0,
@@ -123,6 +128,8 @@ def replay(image, name, mode, a=420, b=420, master=1000, cll=1000, record=0,
             comparisons.append((double(*r[3:5]), double(*r[5:7])))
         elif pc in (CLIP, COMPRESS):
             generators.append((pc, r[5], r[9] - 4))
+        elif pc == KNEE:
+            generators.append((pc, tuple(r[3:6]), r[9] - 4))
         elif pc == 0x3B83D8 and r[3] == 0x334:
             writes.append(r[4])
         step()
@@ -139,8 +146,8 @@ def replay(image, name, mode, a=420, b=420, master=1000, cll=1000, record=0,
     assert points[1:] == [(cpu.lh(buf + 0x302 + 2*i), cpu.lh(buf + 0x31E + 2*i))
                           for i in range(1, 12)]
     assert points[-1] == (10000, target)
-    if master and cll:
-        peak = max(ref, min(master, cll))  # Both fields present in these cases.
+    if master or cll:
+        peak = max(ref, min(x for x in (master, cll) if x))
         assert comparisons == [(peak, ref)], comparisons
         if peak <= ref:
             assert generators == [(CLIP, target, 0x3AAA88)]
@@ -149,10 +156,13 @@ def replay(image, name, mode, a=420, b=420, master=1000, cll=1000, record=0,
             assert generators == [(COMPRESS, target, 0x3AA887)]
             assert points[-2][0] == peak and points[-2][1] < target
     else:
-        assert not generators and not comparisons
+        assert not comparisons
+        assert generators == [(KNEE, (target, 10000, knee_ratio(target)), 0x3AAA99)]
+        knee = target * knee_ratio(target) // 100
+        assert points[4] == (knee, knee)
     print(name, MODES[mode], "record", record or "absent", "A/B", a, b,
           "master/MaxCLL", master, cll, "ref/target", ref, target,
-          "generator", hex(generators[0][0]) if generators else "other", points[-4:], flush=True)
+          "generator", hex(generators[0][0]), points[-4:], flush=True)
     return points, bytes(wire)
 
 

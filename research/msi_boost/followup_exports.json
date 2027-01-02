@@ -1,0 +1,477 @@
+{
+  "revision": "f50f70b48e94d9252bc97fe21e72e451101493ff",
+  "python": "3.12.10",
+  "base": "0x200000",
+  "decompiler_sha256": "fddb1ad04e88917b7282e887054d30016bc3659894ec5006258c65eca09c6799",
+  "msi_zip_sha256": "07e5425d34b582aa280e156f199d269678df4f02d8c2dd312b503fb94008e719",
+  "notes": [
+    "Targeted strict exports made during the two studies, before integration of the regression scripts. Commands are relative to the checkout root. Temporary inputs and raw exports lived in its parent directory.",
+    "Extract 033.rt and 120.rt with verify_mst9u6_lut.decode. For v10doc.rt use verify_hdr10_maxlum.gamma.runtime on the rebuilt V10 image. The two temporary test presets extend the matching MSI presets with the JSON entries shown.",
+    "Calls are checked against disassembly and xrefs.json. The gain trampoline uses a direct jump, checked by disassembly. Counts cover the requested functions only."
+  ],
+  "builds": {
+    "033": {
+      "image_sha256": "7ece5d07e3b8b0f528c7d5fbae2566162d5f4924ba5df18aeab0c278468ebe14",
+      "runtime_sha256": "6454b86ff8c3017e4264fa56680d31f3709faf4900fb3d95bfe1554b0dd56ed5",
+      "exports": [
+        {
+          "command": "py -3.12 -u tools/aeon-decompiler/aeon_export.py -i ../033.rt -o ../native033 --base 0x200000 --symbols tools/aeon-decompiler/presets/symbols_msi_273qp_x24_033.json --only Boost_Init,Boost_OnStatistics,Boost_UpdateEnable,Boost_ReadStatsPercent,Boost_GenerateLUT,Boost_LookupReference,Boost_Interpolate,Boost_RequestLoad,OLED_DispatchCompensation,Boost_Configure,OSD_SelectDisplayHDR,HDR_Dispatch --strict --workers 2 --timeout 30",
+          "preset_sha256": "ba04e56cd0d08a88c30fdf259fe64a258772afa13fb238e932c694d9ff227830",
+          "exit_code": 0,
+          "scope": {
+            "discovered": 5774,
+            "requested": 12,
+            "decompiled": 12
+          },
+          "output_sha256": {
+            "all_functions.c": "4df484cba0d48c3e759a3d9872acd9e77509d9d18ba73b4884d540ce0826d19d",
+            "functions_index.txt": "9874290fa6e1efc360bad43130b5bd6e1291841b51fe1bad8e27d353f8e4d9ab",
+            "xrefs.json": "e5b680dca6e190da96f9c82d86b63863a9b2a6e81b895269826642938d74cabf"
+          }
+        },
+        {
+          "command": "py -3.12 -u tools/aeon-decompiler/aeon_export.py -i ../033.rt -o ../extra033 --base 0x200000 --symbols tools/aeon-decompiler/presets/symbols_msi_273qp_x24_033.json --only 0x3843ec --strict --workers 2 --timeout 30",
+          "preset_sha256": "ba04e56cd0d08a88c30fdf259fe64a258772afa13fb238e932c694d9ff227830",
+          "exit_code": 0,
+          "scope": {
+            "discovered": 5774,
+            "requested": 1,
+            "decompiled": 1
+          },
+          "output_sha256": {
+            "all_functions.c": "fa754a4e6b490cb86c8b5ce9cd89e80c7a635da8b3f31a291f21e3ef9707e286",
+            "functions_index.txt": "27409f8ec94faf81d2722a423edf0d1dd53033c38eb6b712bc618a53d7ae588a",
+            "xrefs.json": "03ece76737fc86f9e3822ec30dc5519ec91f83deed09e2e1b0845d3db611ac1a"
+          }
+        },
+        {
+          "command": "py -3.12 -u tools/aeon-decompiler/aeon_export.py -i ../033.rt -o ../typed033 --base 0x200000 --symbols ../test033.json --only Boost_GenerateLUT,Boost_WriteWindowGains --strict --workers 2 --timeout 30",
+          "preset_sha256": "880403ae3a21ba37f1e0edf21922718154927e983cfb66efee80096ea8499ac7",
+          "exit_code": 0,
+          "scope": {
+            "discovered": 5774,
+            "requested": 2,
+            "decompiled": 2
+          },
+          "output_sha256": {
+            "all_functions.c": "9f09df7511465d841ecb0ac2fb98413a3de1a47631eee7b0afe046fd4f5f11aa",
+            "functions_index.txt": "90d50e09101d0a13eb2d2ffa3efc314415e6a970e5cdf39e8ca5fb0fc699f35f",
+            "xrefs.json": "12ed5ec2a5bf354d80e3777e465e2ba3b92e0ba6fccff62563b0dade3b215944"
+          },
+          "temporary_entries": {
+            "functions": {
+              "0x3843EC": "Boost_WriteWindowGains"
+            },
+            "prototypes": {
+              "0x3843EC": {
+                "return": "void",
+                "params": [
+                  "uint",
+                  "uint",
+                  "uint",
+                  "uint"
+                ]
+              }
+            }
+          },
+          "call": "Boost_WriteWindowGains(0,uVar2,uVar2,uVar2);"
+        },
+        {
+          "command": "py -3.12 -u tools/aeon-decompiler/aeon_export.py -i ../033.rt -o ../eotf033 --base 0x200000 --symbols tools/aeon-decompiler/presets/symbols_msi_273qp_x24_033.json --only Boost_Init,Boost_OnStatistics,Boost_UpdateEnable,Boost_ReadStatsPercent,Boost_GenerateLUT,Boost_LookupReference,Boost_Interpolate,Boost_RequestLoad,OLED_DispatchCompensation,Boost_Configure,OSD_SelectDisplayHDR,HDR_Dispatch,HDR10_BuildCurve,HDR10_HardClip,HDR10_Compress,0x3F214B --strict --workers 2 --timeout 30",
+          "preset_sha256": "ba04e56cd0d08a88c30fdf259fe64a258772afa13fb238e932c694d9ff227830",
+          "exit_code": 0,
+          "scope": {
+            "discovered": 5774,
+            "requested": 16,
+            "decompiled": 16
+          },
+          "output_sha256": {
+            "all_functions.c": "1e49d61671a349e40dbd8ddbde543164b12b95ea82aa48aa551b3248d5364f5d",
+            "functions_index.txt": "aa936093dff9350a25507ac14ba9b773c61034333f49000b16066bb6aaf4bc49",
+            "xrefs.json": "6ec19329d3387a1ae8360fae98f7f583d563a401c296a604e63c023bb99c8924"
+          }
+        },
+        {
+          "command": "py -3.12 -u tools/aeon-decompiler/aeon_export.py -i ../033.rt -o ../zero033 --base 0x200000 --symbols tools/aeon-decompiler/presets/symbols_msi_273qp_x24_033.json --only HDR_BuildToneConfig,HDR10_BuildCurve,CopyBytes,0x3F3C33 --strict --workers 2 --timeout 30",
+          "preset_sha256": "ba04e56cd0d08a88c30fdf259fe64a258772afa13fb238e932c694d9ff227830",
+          "exit_code": 0,
+          "scope": {
+            "discovered": 5774,
+            "requested": 4,
+            "decompiled": 4
+          },
+          "output_sha256": {
+            "all_functions.c": "4bb94d1e3adc9d327f97409c317e4869b252710ea0b3b722d911e2750d2258fc",
+            "functions_index.txt": "f15b89d9f9c0f111f907776d42356baaaba8c28b4bfc8421877ca5c0aac20bcc",
+            "xrefs.json": "e4a162ac1ebb2151705fba65d9211c12a5aa645f521a79a3d89492c9affda847"
+          }
+        },
+        {
+          "command": "py -3.12 -u tools/aeon-decompiler/aeon_export.py -i ../033.rt -o ../ratio033 --base 0x200000 --symbols tools/aeon-decompiler/presets/symbols_msi_273qp_x24_033.json --only 0x2DED9B --strict --workers 2 --timeout 30",
+          "preset_sha256": "ba04e56cd0d08a88c30fdf259fe64a258772afa13fb238e932c694d9ff227830",
+          "exit_code": 0,
+          "scope": {
+            "discovered": 5774,
+            "requested": 1,
+            "decompiled": 1
+          },
+          "output_sha256": {
+            "all_functions.c": "ae55476d77dcb486fb9cab6a231bf4fda1abca7849bed92f9b627d09a6a43712",
+            "functions_index.txt": "4a084198ed2dce7d6252e100b07d0198acbbfd39b2a414f97ad70c4964781882",
+            "xrefs.json": "ceb2e0df0ed11ade61264448c0d55d4cbd3ab0a190e1403e85b9feb55fc98d99"
+          }
+        }
+      ],
+      "instructions": {
+        "0x2e123e": {
+          "op": "b.jal",
+          "target": "0x38bdfa",
+          "bytes": "e4 15 57 78"
+        },
+        "0x2e124f": {
+          "op": "b.jal",
+          "target": "0x38bdfa",
+          "bytes": "e4 15 57 56"
+        },
+        "0x2e1260": {
+          "op": "b.jal",
+          "target": "0x38bdfa",
+          "bytes": "e4 15 57 34"
+        },
+        "0x383e7b": {
+          "op": "b.jal",
+          "target": "0x41e72c",
+          "bytes": "e4 13 51 62"
+        },
+        "0x3843ec": {
+          "op": "b.j",
+          "target": "0x2e1194",
+          "bytes": "e7 eb 9b 51"
+        },
+        "0x3c337e": {
+          "op": "b.jal",
+          "target": "0x2ded9b",
+          "bytes": "e7 e3 74 3a"
+        },
+        "0x3f440a": {
+          "op": "b.jal",
+          "target": "0x42e884",
+          "bytes": "e4 07 48 f4"
+        },
+        "0x3f441b": {
+          "op": "b.jal",
+          "target": "0x42e884",
+          "bytes": "e4 07 48 d2"
+        },
+        "0x3f44d4": {
+          "op": "b.jal",
+          "target": "0x3f214b",
+          "bytes": "e7 ff b8 ee"
+        },
+        "0x3f45dc": {
+          "op": "b.jal",
+          "target": "0x3f1eaf",
+          "bytes": "e7 ff b1 a6"
+        },
+        "0x3f47dd": {
+          "op": "b.jal",
+          "target": "0x3f1c58",
+          "bytes": "e7 ff a8 f6"
+        },
+        "0x3f47ee": {
+          "op": "b.jal",
+          "target": "0x3f3c33",
+          "bytes": "e7 ff e8 8a"
+        },
+        "0x3f530b": {
+          "op": "b.jal",
+          "target": "0x3f4481",
+          "bytes": "e7 ff e2 ec"
+        },
+        "0x41dcbb": {
+          "op": "b.jal",
+          "target": "0x41db8a",
+          "bytes": "e7 ff fd 9e"
+        },
+        "0x41e399": {
+          "op": "b.jal",
+          "target": "0x3843ec",
+          "bytes": "e7 ec c0 a6"
+        },
+        "0x41e5f9": {
+          "op": "b.jal",
+          "target": "0x41db37",
+          "bytes": "e7 ff ea 7c"
+        },
+        "0x41e764": {
+          "op": "b.jal",
+          "target": "0x41dc7f",
+          "bytes": "e7 ff ea 36"
+        }
+      }
+    },
+    "120": {
+      "image_sha256": "b5f93752dbe94d04937d26bb68302e121f4f0bd78d34f1361a988da730e0e7c6",
+      "runtime_sha256": "39c2879acd2597e07ef1eb2165d4154cff77fb5b8e5063d11ead16924eb34531",
+      "exports": [
+        {
+          "command": "py -3.12 -u tools/aeon-decompiler/aeon_export.py -i ../120.rt -o ../native120 --base 0x200000 --symbols tools/aeon-decompiler/presets/symbols_msi_273qp_x24_120.json --only Boost_Init,Boost_OnStatistics,Boost_UpdateEnable,Boost_ReadStatsPercent,Boost_GenerateLUT,Boost_LookupReference,Boost_Interpolate,Boost_RequestLoad,OLED_DispatchCompensation,Boost_Configure,OSD_SelectDisplayHDR,HDR_Dispatch --strict --workers 2 --timeout 30",
+          "preset_sha256": "79e59933b2e71f2b9c73d2381eecebc008d11d1af65d914b8c681c52ca6a29f3",
+          "exit_code": 0,
+          "scope": {
+            "discovered": 5774,
+            "requested": 12,
+            "decompiled": 12
+          },
+          "output_sha256": {
+            "all_functions.c": "a460e716d601b7bff0029fe156fa86b4a3446bcac20f083609639e7a9c2b9d31",
+            "functions_index.txt": "5794604c842e907888b35f013c7d8e16122feb440de4d7916bbddbbb3848edfc",
+            "xrefs.json": "77de8215b9decb0f92a1a3c1a9af0f6a418bdf59ec955edc72cd626b206681bc"
+          }
+        },
+        {
+          "command": "py -3.12 -u tools/aeon-decompiler/aeon_export.py -i ../120.rt -o ../extra120 --base 0x200000 --symbols tools/aeon-decompiler/presets/symbols_msi_273qp_x24_120.json --only 0x38441c --strict --workers 2 --timeout 30",
+          "preset_sha256": "79e59933b2e71f2b9c73d2381eecebc008d11d1af65d914b8c681c52ca6a29f3",
+          "exit_code": 0,
+          "scope": {
+            "discovered": 5774,
+            "requested": 1,
+            "decompiled": 1
+          },
+          "output_sha256": {
+            "all_functions.c": "92bc8e30856baeb36d2553517a794c54cdc00db289c53054f6739f13b73e44ed",
+            "functions_index.txt": "18102fb2b32d00cd54c97e6db392c5b17baddb41071e7fb59266dff7c4a8a4f4",
+            "xrefs.json": "9b6ba6ebdd529f26342c86993282b58d26866e160b15a0f095a69ed2107db072"
+          }
+        },
+        {
+          "command": "py -3.12 -u tools/aeon-decompiler/aeon_export.py -i ../120.rt -o ../typed120 --base 0x200000 --symbols ../test120.json --only Boost_GenerateLUT,Boost_WriteWindowGains --strict --workers 2 --timeout 30",
+          "preset_sha256": "715c66551c49577ea4e24149f34241124be6eb57cc530694e52d3e58d30e328f",
+          "exit_code": 0,
+          "scope": {
+            "discovered": 5774,
+            "requested": 2,
+            "decompiled": 2
+          },
+          "output_sha256": {
+            "all_functions.c": "c7c077c315020952730b5529ec2bc92f68ba33efc5d465fc7072d0179032bd18",
+            "functions_index.txt": "9f2dc985d0f91d4cda4523b7725ca2701716b6b65da04660a06ffc86301d7c8e",
+            "xrefs.json": "c5ac7da1378678d9c38e836f850db4138c59707bc3ba259f021933b116ace01d"
+          },
+          "temporary_entries": {
+            "functions": {
+              "0x38441C": "Boost_WriteWindowGains"
+            },
+            "prototypes": {
+              "0x38441C": {
+                "return": "void",
+                "params": [
+                  "uint",
+                  "uint",
+                  "uint",
+                  "uint"
+                ]
+              }
+            }
+          },
+          "call": "Boost_WriteWindowGains(0,uVar2,uVar2,uVar2);"
+        },
+        {
+          "command": "py -3.12 -u tools/aeon-decompiler/aeon_export.py -i ../120.rt -o ../eotf120 --base 0x200000 --symbols tools/aeon-decompiler/presets/symbols_msi_273qp_x24_120.json --only Boost_Init,Boost_OnStatistics,Boost_UpdateEnable,Boost_ReadStatsPercent,Boost_GenerateLUT,Boost_LookupReference,Boost_Interpolate,Boost_RequestLoad,OLED_DispatchCompensation,Boost_Configure,OSD_SelectDisplayHDR,HDR_Dispatch,HDR10_BuildCurve,HDR10_HardClip,HDR10_Compress,0x3F21B5 --strict --workers 2 --timeout 30",
+          "preset_sha256": "79e59933b2e71f2b9c73d2381eecebc008d11d1af65d914b8c681c52ca6a29f3",
+          "exit_code": 0,
+          "scope": {
+            "discovered": 5774,
+            "requested": 16,
+            "decompiled": 16
+          },
+          "output_sha256": {
+            "all_functions.c": "a411f35ada152a66b3ece1839b206c403ac53a14c505c2f8d4c6c647ff96c1e2",
+            "functions_index.txt": "19eb8ef9e4a665602ab27c705d11fbcc31133a34146a4334390317f1505b771b",
+            "xrefs.json": "f6eb28a13bf2e71d35e6a9a057f51c4c1d00b51e4aab5b9ec24606e6e31abc63"
+          }
+        },
+        {
+          "command": "py -3.12 -u tools/aeon-decompiler/aeon_export.py -i ../120.rt -o ../zero120 --base 0x200000 --symbols tools/aeon-decompiler/presets/symbols_msi_273qp_x24_120.json --only HDR_BuildToneConfig,HDR10_BuildCurve,CopyBytes,0x3F3C9D --strict --workers 2 --timeout 30",
+          "preset_sha256": "79e59933b2e71f2b9c73d2381eecebc008d11d1af65d914b8c681c52ca6a29f3",
+          "exit_code": 0,
+          "scope": {
+            "discovered": 5774,
+            "requested": 4,
+            "decompiled": 4
+          },
+          "output_sha256": {
+            "all_functions.c": "a3966887c6a3a4445caa4de95f13e330a9d2f1e1d6574ad9e4df95fc04678768",
+            "functions_index.txt": "ddf7926ee62e942501cc185513dc7d9369884c9c2a3d6bf12b62fb1784caa524",
+            "xrefs.json": "7882cfc0551b25ccd24fef1725a7c4dc57d5eb14cfd94985b22ce9a27dc50231"
+          }
+        },
+        {
+          "command": "py -3.12 -u tools/aeon-decompiler/aeon_export.py -i ../120.rt -o ../ratio120 --base 0x200000 --symbols tools/aeon-decompiler/presets/symbols_msi_273qp_x24_120.json --only 0x2DED9B --strict --workers 2 --timeout 30",
+          "preset_sha256": "79e59933b2e71f2b9c73d2381eecebc008d11d1af65d914b8c681c52ca6a29f3",
+          "exit_code": 0,
+          "scope": {
+            "discovered": 5774,
+            "requested": 1,
+            "decompiled": 1
+          },
+          "output_sha256": {
+            "all_functions.c": "617ca42893b083d48479a9ea67eb57b592e28523f652e7644640020a1c39b402",
+            "functions_index.txt": "4a084198ed2dce7d6252e100b07d0198acbbfd39b2a414f97ad70c4964781882",
+            "xrefs.json": "b724942ca18496121467ad4af3828deed08bd28bbf7148d044ff93cff4979412"
+          }
+        }
+      ],
+      "instructions": {
+        "0x2e123e": {
+          "op": "b.jal",
+          "target": "0x38be2a",
+          "bytes": "e4 15 57 d8"
+        },
+        "0x2e124f": {
+          "op": "b.jal",
+          "target": "0x38be2a",
+          "bytes": "e4 15 57 b6"
+        },
+        "0x2e1260": {
+          "op": "b.jal",
+          "target": "0x38be2a",
+          "bytes": "e4 15 57 94"
+        },
+        "0x383ea8": {
+          "op": "b.jal",
+          "target": "0x41e796",
+          "bytes": "e4 13 51 dc"
+        },
+        "0x38441c": {
+          "op": "b.j",
+          "target": "0x2e1194",
+          "bytes": "e7 eb 9a f1"
+        },
+        "0x3c33fc": {
+          "op": "b.jal",
+          "target": "0x2ded9b",
+          "bytes": "e7 e3 73 3e"
+        },
+        "0x3f4474": {
+          "op": "b.jal",
+          "target": "0x42e8ec",
+          "bytes": "e4 07 48 f0"
+        },
+        "0x3f4485": {
+          "op": "b.jal",
+          "target": "0x42e8ec",
+          "bytes": "e4 07 48 ce"
+        },
+        "0x3f453e": {
+          "op": "b.jal",
+          "target": "0x3f21b5",
+          "bytes": "e7 ff b8 ee"
+        },
+        "0x3f4646": {
+          "op": "b.jal",
+          "target": "0x3f1f19",
+          "bytes": "e7 ff b1 a6"
+        },
+        "0x3f4847": {
+          "op": "b.jal",
+          "target": "0x3f1cc2",
+          "bytes": "e7 ff a8 f6"
+        },
+        "0x3f4858": {
+          "op": "b.jal",
+          "target": "0x3f3c9d",
+          "bytes": "e7 ff e8 8a"
+        },
+        "0x3f5375": {
+          "op": "b.jal",
+          "target": "0x3f44eb",
+          "bytes": "e7 ff e2 ec"
+        },
+        "0x41dd25": {
+          "op": "b.jal",
+          "target": "0x41dbf4",
+          "bytes": "e7 ff fd 9e"
+        },
+        "0x41e403": {
+          "op": "b.jal",
+          "target": "0x38441c",
+          "bytes": "e7 ec c0 32"
+        },
+        "0x41e663": {
+          "op": "b.jal",
+          "target": "0x41dba1",
+          "bytes": "e7 ff ea 7c"
+        },
+        "0x41e7ce": {
+          "op": "b.jal",
+          "target": "0x41dce9",
+          "bytes": "e7 ff ea 36"
+        }
+      }
+    },
+    "V10": {
+      "image_sha256": "3070ade705f88d7451c37a04b7c0d4426cbd122a654c0cb4d0f27bb366af7f92",
+      "runtime_sha256": "d1b6c1346623d5b9d13ad17599c2de03f30062f9233665b5876832f3aa2f7df3",
+      "exports": [
+        {
+          "command": "py -3.12 -u tools/aeon-decompiler/aeon_export.py -i ../v10doc.rt -o ../comparisonV10 --base 0x200000 --symbols tools/aeon-decompiler/presets/symbols_27ud10.json --only 0x3AA72C,0x37D24A,0x3A83CB,0x3A7ED8,0x3A812F --strict --workers 2 --timeout 30",
+          "preset_sha256": "215c4c872bd41cde99415aeae9b620be849fd3ebe1820f152e0093faf1d10971",
+          "exit_code": 0,
+          "scope": {
+            "discovered": 5984,
+            "requested": 5,
+            "decompiled": 5
+          },
+          "output_sha256": {
+            "all_functions.c": "19404b040a9543df0112419e8c83d29731f8da30a92624c6de575dabf3449df6",
+            "functions_index.txt": "5b6767559887d5cba3479dc674e9858f5eefb6ae4e9e2a9aa5711e02a1a85ec0",
+            "xrefs.json": "bdb1fdb747248d59f8f9fa7f5e038b0f61b4e043c6933650f240ab0d38b37ec0"
+          }
+        },
+        {
+          "command": "py -3.12 -u tools/aeon-decompiler/aeon_export.py -i ../v10doc.rt -o ../kneeV10 --base 0x200000 --symbols tools/aeon-decompiler/presets/symbols_27ud10.json --only 0x3A9ED1 --strict --workers 2 --timeout 30",
+          "preset_sha256": "215c4c872bd41cde99415aeae9b620be849fd3ebe1820f152e0093faf1d10971",
+          "exit_code": 0,
+          "scope": {
+            "discovered": 5984,
+            "requested": 1,
+            "decompiled": 1
+          },
+          "output_sha256": {
+            "all_functions.c": "f69640d3c1ef8ad86af5fe116b4ba6a26c1b57079dfb7a8906c0b09fc1af5f38",
+            "functions_index.txt": "6ff640187499f41aa109db344b766b267e24be10b675bbde77f883b7055fc994",
+            "xrefs.json": "e3d07a2da16725ac883d8de14b4c3108330ffcff356d791031272db40c87d496"
+          }
+        },
+        {
+          "command": "py -3.12 -u tools/aeon-decompiler/aeon_export.py -i ../v10doc.rt -o ../ratioV10 --base 0x200000 --symbols tools/aeon-decompiler/presets/symbols_27ud10.json --only 0x294C7F --strict --workers 2 --timeout 30",
+          "preset_sha256": "215c4c872bd41cde99415aeae9b620be849fd3ebe1820f152e0093faf1d10971",
+          "exit_code": 0,
+          "scope": {
+            "discovered": 5984,
+            "requested": 1,
+            "decompiled": 1
+          },
+          "output_sha256": {
+            "all_functions.c": "186016fd155277e4c2028baca0c5b92b7d3936ef313e02bd7baa390e1a8d5d73",
+            "functions_index.txt": "38102fe1b69a73efc307f8d3cb7e6a3696d2cbb70bb4d14df8104bac2c134978",
+            "xrefs.json": "3060ac57cbdd622bc2457cbcb574c152134b37e759caa07f32166300d46efe0b"
+          }
+        }
+      ],
+      "instructions": {
+        "0x37d4e4": {
+          "op": "b.jal",
+          "target": "0x294c7f",
+          "bytes": "e7 e2 ef 36"
+        },
+        "0x3aaa99": {
+          "op": "b.jal",
+          "target": "0x3a9ed1",
+          "bytes": "e7 ff e8 70"
+        }
+      }
+    }
+  }
+}

@@ -89,7 +89,7 @@ print("PASS red-only control")
 - 在 V10 自动模式下固定母版峰值为 4000、目标为 420。MaxCLL 为 400 时，`0x3A7ED8` 生成的曲线从 420 开始变平。MaxCLL 为 1000 时，`0x3A812F` 压缩高光，输入 655 和 1000 分别映到 343 和 377，仍有层次。
 - 保持母版峰值不变，只在模拟内存中把自动和 TB400 共用的字段改为 1000。MaxCLL 为 1000 时，平台从 1000 开始。MaxCLL 为 1001 时，转入高光压缩。裁切函数的指令没有改动。
 
-以上数值来自固件曲线控制点。MaxCLL 是内容元数据中声明的最高亮度，曲线选择与逐像素映射要分开看。母版峰值和 MaxCLL 同时为零的两组测试均未调用上述两个函数。面板亮度档位、1D LUT 和实际峰值还要分别核实。仅凭这些结果不能认定已实现 Peak 1000 或 Boost。参见[参数传递与分离实验](hdr-auto-fix.md#hdr10-maxlum-and-hard-clip)和 [65 组离线复核](../research/verify_hdr10_maxlum.py)。
+以上数值来自固件曲线控制点。MaxCLL 是内容元数据中声明的最高亮度，曲线选择与逐像素映射要分开看。保留 HDR10 标识且母版峰值和 MaxCLL 同时为零时，原来记录为 `other` 的分支实际由 `0x3AAA99` 调用 `0x3A9ED1` 生成 [Knee Ratio 曲线](mst9u6-comparison.md#knee-ratio-with-two-zero-fields)。V10 Auto 默认目标 420，拐点为 (315, 315)。与微星 X24 分别对齐到 420、1010 的两组[离线对照](../research/msi_boost/knee.csv)均有 12 对控制点完全一致，1010 只在模拟内存中测试。面板亮度档位、1D LUT 和实际峰值还要分别核实。仅凭这些结果不能认定已实现 Peak 1000 或 Boost。参见[参数传递与分离实验](hdr-auto-fix.md#hdr10-maxlum-and-hard-clip)和 [65 组离线复核](../research/verify_hdr10_maxlum.py)。
 
 ### 两个白点参数
 
